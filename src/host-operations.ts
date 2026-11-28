@@ -14,7 +14,6 @@ export type Operation =
 
 export abstract class HostOperations {
   protected operation: { kind: Operation } | undefined;
-  protected notice = '';
   protected abstract operationStarted(kind: Operation): void;
   protected abstract operationSettled(status?: Turn['status']): void;
 
@@ -30,7 +29,6 @@ export abstract class HostOperations {
 
   protected beginOperation(kind: Operation) {
     if (this.operation) throw new Error('Wait for the current operation to finish.');
-    if (kind === 'config' || kind === 'connect') this.notice = '';
     const operation = { kind };
     this.operation = operation;
     this.operationStarted(kind);
