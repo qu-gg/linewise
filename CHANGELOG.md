@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.11
+
+Feature release for composer reliability, bounded transcript images, and richer OpenRouter routing.
 
 - Grey out the OpenRouter **Optimal** route and explain why when no provider
   reports both throughput and completion pricing. The reason is a status
@@ -22,6 +24,9 @@
   oversized content leaves a short note. Images persist with the turn, Markdown
   images stay closed, the chat CSP permits only `img-src data:`, and transcript
   images are never resent to the model or treated as provider image support.
+- Keep the local Linux x64, VS Code 1.147.0 and OMP 19.2.1 acceptance profile.
+  Remote-SSH, multi-root lifecycle and other platforms remain outside that
+  profile. No Marketplace distribution is included.
 
 ## 0.1.10
 
