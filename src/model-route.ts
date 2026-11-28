@@ -4,6 +4,7 @@ import {
   openRouterModel,
   optimalRoute,
   routeBaseModel,
+  routeMetricsSummary,
   routeSelector,
   type OptimalRoute,
   type RouteOption,
@@ -56,11 +57,7 @@ const AUTO_OPTION: RouteOption = {
 };
 
 function optimalDescription(route: OptimalRoute): string {
-  const price = (route.completionPrice * 1_000_000).toFixed(2);
-  return `${route.name} · ${route.throughput.toFixed(1)} tok/s · $${price}/M completion`.slice(
-    0,
-    200,
-  );
+  return routeMetricsSummary(route.name, route.throughput, route.completionPrice).slice(0, 200);
 }
 
 function optimalOption(providers: readonly RouteOption[]): RouteOption {

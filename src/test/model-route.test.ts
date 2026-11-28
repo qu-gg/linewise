@@ -104,7 +104,7 @@ test('route presentation defaults to Auto and exposes loaded providers', () => {
   assert.equal(optimal.disabled, undefined);
   assert.match(optimal.description ?? '', /BaseTen/);
   assert.match(optimal.description ?? '', /60\.0 tok\/s/);
-  assert.match(optimal.description ?? '', /\$2\.00\/M completion/);
+  assert.match(optimal.description ?? '', /\$2\.00\/M output/);
   assert.equal(
     routePresentation(
       session(),

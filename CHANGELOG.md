@@ -7,6 +7,11 @@
   affordance described by the route picker, not only a tooltip. A catalog
   refresh that removes all eligible providers resets a pending Optimal route
   to Auto with a short notice instead of launching a stale route.
+- Show each OpenRouter provider's 30-minute p50 throughput, output price, and
+  representative endpoint quantization in the new-chat Route picker. Compact
+  option labels keep the provider identity separate from metrics; full titles
+  list the best endpoint and every endpoint/quantization variant. Missing
+  values are omitted from labels and explained in titles, never invented.
 
 ## 0.1.10
 
