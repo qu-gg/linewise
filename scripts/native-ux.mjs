@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import { approvalFrame, driveChatQuestions, signalFile } from './native-dialogs.mjs';
 import { driveInstalledOnboarding, driveOnboarding } from './native-onboarding.mjs';
 import { driveInlineReview } from './native-inline.mjs';
+import { driveComposer } from './native-composer.mjs';
 
 async function capture(target, output, name) {
   const image = path.join(output, `${name}.png`);
@@ -462,15 +463,15 @@ export async function driveNativeUX(userData, workspace, installed = false) {
     await driveManager(page, workspace, output);
     await driveInlineReview(page, workspace, output, capture);
     await driveUsage(page, workspace, output);
+    await driveComposer(page, output, capture);
     await writeFile(
       path.join(output, 'result.json'),
       JSON.stringify({
-        contextMenu: true,
         onboarding: true,
         questions: true,
         questionAttention: true,
         sessionManager: true,
-        inlineReview: true,
+        composerEditing: true,
         tables: true,
         compactionUsage: true,
         inferenceRequests: 0,

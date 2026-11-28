@@ -39,6 +39,18 @@ test('pasted clipboard images decode into one bounded batch and keep pasted text
       images: [{ mimeType: 'image/png', data: 'iVBORw0KGgoBAgM=' }],
     },
   ]);
+  assert.equal(
+    element('#prompt').dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', {
+        key: 'z',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+    false,
+  );
+  assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');
 });
 
 test('oversized pasted images stay local and explain the 512 KiB limit', async () => {

@@ -25,11 +25,34 @@ export function settleAttentionFocus(root, action) {
   });
 }
 
+export function captureSelection(element) {
+  if (!element) return null;
+  return {
+    start: element.selectionStart,
+    end: element.selectionEnd,
+    direction: element.selectionDirection,
+    scrollTop: element.scrollTop,
+    scrollLeft: element.scrollLeft,
+  };
+}
+
+export function restoreSelection(element, saved) {
+  if (!element || !saved || !Number.isInteger(saved.start)) return;
+  if (typeof element.setSelectionRange === 'function') {
+    const length = typeof element.value === 'string' ? element.value.length : 0;
+    const start = Math.max(0, Math.min(saved.start, length));
+    const end = Math.max(start, Math.min(saved.end ?? start, length));
+    element.setSelectionRange(start, end, saved.direction ?? 'none');
+  }
+  if (Number.isFinite(saved.scrollTop)) element.scrollTop = saved.scrollTop;
+  if (Number.isFinite(saved.scrollLeft)) element.scrollLeft = saved.scrollLeft;
+}
+
 export function captureFocus(root) {
   if (!root.ownerDocument.hasFocus()) return null;
   const active = root.ownerDocument.activeElement;
   if (!root.contains(active)) return null;
-  return { identity: identity(active), start: active.selectionStart, end: active.selectionEnd };
+  return { identity: identity(active), ...captureSelection(active) };
 }
 
 export function restoreFocus(root, saved) {
@@ -43,8 +66,7 @@ export function restoreFocus(root, saved) {
   );
   const next = target && !target.disabled ? target : root.querySelector('#history-prompt, #prompt');
   next?.focus({ preventScroll: true });
-  if (typeof next?.setSelectionRange === 'function' && Number.isInteger(saved.start))
-    next.setSelectionRange(saved.start, saved.end);
+  restoreSelection(next, saved);
 }
 
 function taskStatus(last) {
