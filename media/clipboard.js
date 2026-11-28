@@ -17,12 +17,7 @@ function insertText(text, controls) {
   const end = field.selectionEnd ?? start;
   const next = field.value.slice(0, start) + text + field.value.slice(end);
   const position = start + text.length;
-  field.value = next;
-  field.setSelectionRange(position, position);
-  controls.setDraft(next);
-  controls.remember();
-  const submitButton = document.querySelector('.send');
-  if (submitButton) submitButton.disabled = !controls.canSubmit(next);
+  controls.edit(next, position);
 }
 
 function imageData(file) {

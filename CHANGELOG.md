@@ -12,6 +12,10 @@
   option labels keep the provider identity separate from metrics; full titles
   list the best endpoint and every endpoint/quantization variant. Missing
   values are omitted from labels and explained in titles, never invented.
+- Make composer editing predictable: bounded undo/redo survives full webview
+  rerenders and prompt recall, Home/End and word navigation stay native,
+  caret/selection/scroll survive state updates, and the textarea auto-grows
+  within its bounded height.
 
 ## 0.1.10
 

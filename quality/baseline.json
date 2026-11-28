@@ -14,6 +14,10 @@
       "reason": "UX-12 render synchronizes text, editability, view zones, hunk controls, toolbar state, and overview without replacing the webview.",
       "max": { "cyclomatic": 19 }
     },
+    "media/main.js": {
+      "reason": "UX-10 adds bounded composer undo/redo and composer-selection restoration to the existing single webview entrypoint.",
+      "max": { "fileLines": 518 }
+    },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
       "reason": "UX-12 snapshots combine pending/editability flags with the existing bounded review presentation.",
       "max": { "cyclomatic": 12 }

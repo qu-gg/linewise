@@ -38,32 +38,27 @@ export function recallIntent(event) {
 }
 
 export function bindPromptRecall(app, options) {
-  const { prompts, getDraft, setDraft, canSubmit } = options;
+  const { prompts, getDraft, edit, begin, end } = options;
   let browsing;
 
-  const show = (field, value) => {
-    field.value = value;
-    field.setSelectionRange(0, 0);
-    setDraft(value);
-    const send = app.querySelector('.send');
-    if (send) send.disabled = !canSubmit(value);
+  const older = (list) => {
+    if (!browsing) {
+      browsing = { list, index: 0, draft: getDraft() };
+      begin();
+    } else if (browsing.index < list.length - 1) browsing.index += 1;
+    edit(browsing.list[browsing.index]);
   };
 
-  const older = (event, list) => {
-    if (!browsing) browsing = { list, index: 0, draft: getDraft() };
-    else if (browsing.index < list.length - 1) browsing.index += 1;
-    show(event.target, browsing.list[browsing.index]);
-  };
-
-  const newer = (event) => {
+  const newer = () => {
     if (browsing.index === 0) {
       const draft = browsing.draft;
       browsing = undefined;
-      show(event.target, draft);
+      edit(draft);
+      end();
       return;
     }
     browsing.index -= 1;
-    show(event.target, browsing.list[browsing.index]);
+    edit(browsing.list[browsing.index]);
   };
 
   const keydown = (event) => {
@@ -72,15 +67,17 @@ export function bindPromptRecall(app, options) {
     const list = browsing ? browsing.list : prompts();
     if (!list.length) return;
     event.preventDefault();
-    if (direction === 'older') older(event, list);
-    else newer(event);
+    if (direction === 'older') older(list);
+    else newer();
   };
 
   app.addEventListener('keydown', keydown);
 
   return {
     reset() {
+      if (!browsing) return;
       browsing = undefined;
+      end();
     },
     restore() {
       if (!browsing) return;

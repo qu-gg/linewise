@@ -2,10 +2,13 @@ import { toolbar } from './toolbar.js';
 import { bindPermissions, permissionControl, togglePermissions } from './permissions.js';
 import { changesPanel as reviewPanel, reviewRequest, showChanges } from './review.js';
 import { canSubmit, composer } from './composer.js';
+import { bindComposerEditor } from './composer-editor.js';
 import {
   announcements,
   captureFocus,
+  captureSelection,
   restoreFocus,
+  restoreSelection,
   settleAttentionFocus,
 } from './accessibility.js';
 import { bindApprovals, refreshApproval } from './approvals.js';
@@ -72,13 +75,22 @@ function button(action, name, label, extra = '') {
   return `<button type="button" class="icon-button" data-action="${action}" aria-label="${escape(label)}" title="${escape(label)}" ${blocked ? 'disabled' : ''} ${extra}>${icon(name)}</button>`;
 }
 const send = (type, extra = {}) => vscode.postMessage({ v: 1, type, ...extra });
+const composerEditor = bindComposerEditor(app, {
+  owner: () => draftSession,
+  change: (value, persist = true) => {
+    draft = value;
+    if (persist) remember();
+    const submitButton = app.querySelector('.send');
+    if (submitButton) submitButton.disabled = !canSubmit(state, value);
+  },
+  resetRecall: () => promptRecall.reset(),
+});
 const promptRecall = bindPromptRecall(app, {
   prompts: () => recallPrompts(state.turns, state.promptHistory),
   getDraft: () => draft,
-  setDraft: (value) => {
-    draft = value;
-  },
-  canSubmit: (value) => canSubmit(state, value),
+  edit: (value) => composerEditor.recallApply(value),
+  begin: () => composerEditor.recallBegin(),
+  end: () => composerEditor.recallEnd(),
 });
 bindApprovals(send);
 bindQuestions(send, render);
@@ -109,6 +121,7 @@ function render() {
   const scroll = oldTranscript?.scrollTop ?? 0;
   const dockScroll = document.querySelector('.dock-sections')?.scrollTop ?? 0;
   const focused = captureFocus(app);
+  const composerSelection = captureSelection(app.querySelector('#prompt'));
   const hasDraft = (id) => Boolean((draftSession === id ? draft : drafts[id])?.trim());
   const ui = { escape, icon, button, hasDraft };
   const wide = isWide();
@@ -154,7 +167,9 @@ function render() {
   refreshApproval(app);
   picker.refreshModelPicker(app);
   restoreFocus(app, focused);
+  restoreSelection(app.querySelector('#prompt'), composerSelection);
   promptRecall.restore();
+  composerEditor.sync();
   announce(state);
 }
 
@@ -186,6 +201,7 @@ function submit() {
   notice = '';
   send(state.busy ? 'queuePrompt' : 'prompt', { text: draft });
   promptRecall.reset();
+  composerEditor.clear();
   draft = '';
   remember();
   render();
@@ -258,15 +274,11 @@ app.addEventListener(
   (event) =>
     void pasteImages(event, {
       working,
-      setDraft: (value) => {
-        draft = value;
-      },
       setNotice: (value) => {
         notice = value;
       },
-      canSubmit: (value) => canSubmit(state, value),
       send: (images) => send('pasteImages', { images }),
-      remember,
+      edit: (value, position) => composerEditor.edit(value, position),
       render,
       focus: () => document.querySelector('#prompt')?.focus({ preventScroll: true }),
     }),
@@ -419,9 +431,14 @@ function settleThoughts(turns) {
 function pruneDrafts(ids) {
   if (!Array.isArray(ids)) return;
   const retained = new Set(ids);
-  for (const id of Object.keys(drafts)) if (!retained.has(id)) delete drafts[id];
+  for (const id of Object.keys(drafts)) {
+    if (retained.has(id)) continue;
+    delete drafts[id];
+    composerEditor.forget(id);
+  }
   if (draftSession && !retained.has(draftSession)) {
     promptRecall.reset();
+    composerEditor.clear();
     draft = '';
     editing = null;
     draftSession = undefined;
@@ -475,6 +492,7 @@ const messageActions = {
   editResult,
   draft: (data) => {
     promptRecall.reset();
+    composerEditor.clear();
     draft = data.text;
     remember();
     render();
