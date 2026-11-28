@@ -8,7 +8,7 @@ The explicit enabled set is `read`, `write`, `todo`, `retain`, `recall`, `memory
 
 `write` creates/replaces supported UTF-8 text; native `edit` uses captured pre/post images and a prompt-scoped acknowledged broker. Linewise pins OMP's `edit.mode` to `hashline` for the child process so `read` returns line-addressed snapshots and `edit` anchors. A recoverable validation rejection keeps the read snapshot, matching the documented retry; only session changes and unexpected adapter failures discard it. Native edit refuses a dirty open buffer before staging, so save or close it first, or use `write`. ACP text reads are file-only; directory listings are supplied by OMP's read tool above ACP. Deletes and paired moves require exact preimages, clean sources, and absent destinations. Binary/BOM/oversized/unsupported text and executable-bit mutations are refused. Dirty notebooks block generic serialized-file mutation.
 
-Journal operations are not atomic multi-file transactions. Completed/interrupted operations remain reviewable after later failure. Keep/Undo/Discard revalidate actual content and refuse newer user/external changes. Save participants may produce a conflict rather than silent recorded-result drift.
+Journal operations are not atomic multi-file transactions. Completed/interrupted operations remain reviewable after later failure. Keep/Undo/Discard revalidate actual content. Formatter, command, or user changes are rebased into the pending review from its recorded original; moves, unreadable files, and incomplete operations remain explicit conflicts. Save participants may produce a conflict rather than silent recorded-result drift.
 
 ## Editor And Provider Operations
 

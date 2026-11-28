@@ -19,16 +19,16 @@
       "max": { "cyclomatic": 12 }
     },
     "src/review.ts": {
-      "reason": "UX-12 keeps editable proposal, reset, hunk, and exact-preimage journal paths in one serialized review owner.",
-      "max": { "fileLines": 582 }
+      "reason": "Review rebasing preserves pending images while folding external formatter/user changes into the same serialized owner.",
+      "max": { "fileLines": 600 }
     },
     "src/review.ts::ReviewJournal.commit#1": {
       "reason": "UX-12 commit distinguishes move commits, normal image application, edited proposal baselines, and no-op records.",
       "max": { "cyclomatic": 11 }
     },
     "src/review.ts::ReviewJournal.recoveredState#1": {
-      "reason": "UX-12 recovery distinguishes edited proposals, hunk intent, moves, conflicts, and unreadable files.",
-      "max": { "cyclomatic": 11 }
+      "reason": "Recovery distinguishes edited proposals, external rebases, hunk intent, moves, conflicts, and unreadable files.",
+      "max": { "cyclomatic": 14 }
     },
     "src/state.ts": {
       "reason": "UX-12 persists bounded applied and suggestion proposal images alongside the existing review schema.",

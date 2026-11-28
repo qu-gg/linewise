@@ -101,12 +101,12 @@ export function operationHistory(
   ].slice(-256);
 }
 
-export type PriorAction = 'reuse' | 'drop' | 'conflict';
+export type PriorAction = 'reuse' | 'drop' | 'rebase';
 
 export function reconcilePrior(prior: Change, previous: string | null): PriorAction {
   if (prior.after === previous) return 'reuse';
   if (previous === prior.before) return 'drop';
-  return 'conflict';
+  return 'rebase';
 }
 
 function findPrior(changes: Change[], sessionId: string, target: string): Change | undefined {
@@ -146,13 +146,18 @@ async function dropPrior(
   await persist(changes);
 }
 
-async function conflictPrior(
+async function rebasePrior(
   prior: Change,
+  previous: string | null,
   persist: (changes: readonly Change[]) => Promise<void>,
-): Promise<never> {
-  prior.state = 'conflict';
+): Promise<Change> {
+  prior.after = previous;
+  prior.applied = previous;
+  prior.suggestion = previous;
+  prior.state = 'pending';
+  prior.updatedAt = Date.now();
   await persist([prior]);
-  throw new Error('File has newer changes; resolve its pending review first.');
+  return prior;
 }
 
 async function reusePrior(
@@ -181,6 +186,6 @@ export async function priorChange(
     await dropPrior(changes, prior, persist);
     return undefined;
   }
-  if (action === 'conflict') await conflictPrior(prior, persist);
+  if (action === 'rebase') return rebasePrior(prior, previous, persist);
   return reusePrior(prior, persist);
 }

@@ -52,17 +52,20 @@ test('an external revert to the review baseline supersedes the stale pending cha
   }
 });
 
-test('a conflicted review clears when disk returns to the pending postimage', async () => {
+test('external edits rebase a pending review before the next agent write', async () => {
   const current = await fixture();
   try {
     const target = path.join(current.root, 'recovered.txt');
     current.data.set(target, 'baseline');
     await current.journal.write('session', target, 'agent');
     current.data.set(target, 'external');
-    await assert.rejects(current.journal.write('session', target, 'lost'), /newer changes/);
-    assert.equal(current.journal.list()[0]!.state, 'conflict');
-    current.data.set(target, 'agent');
-    await current.journal.write('session', target, 'next');
+    await current.journal.refresh();
+    const rebased = current.journal.list()[0]!;
+    assert.equal(rebased.before, 'baseline');
+    assert.equal(rebased.after, 'external');
+    assert.equal(rebased.applied, 'external');
+    assert.equal(rebased.state, 'pending');
+    await current.journal.write('session', target, 'next', undefined, 'external');
     const change = current.journal.list()[0]!;
     assert.equal(change.before, 'baseline');
     assert.equal(change.after, 'next');
