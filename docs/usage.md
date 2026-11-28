@@ -38,6 +38,8 @@ Starting a new chat reuses an existing native session identity. **New Session** 
 
 Context usage/cost comes from provider updates, not estimates. Compaction can consume model requests and does not create a machine-state checkpoint. Old/unreported/stale values remain qualified. Memory is host-local by default and may retain facts from abandoned branches.
 
+`omp.context.compactionThresholdTokens` requests an OMP auto-compaction threshold for new sessions. `-1` (the default) leaves OMP's own threshold unchanged; a positive value must be an exact whole number of tokens from 16000 to 1000000, with `256000` and `512000` as common presets. The requested value is written only into the generated per-session config when the connection starts. It never edits OMP's global config, is not persisted elsewhere, and changing the setting does not alter the current connection; a new session picks up the new value. Session Info shows the requested threshold separately from the model's reported context window, whose used/size values and percentage remain provider-reported. OMP may cap or override the requested threshold. This machine-scoped setting ignores workspace overrides.
+
 ## Command Permissions
 
 While idle, open the permission menu beside Memory. It expands inside the chat above the status bar; Allow All and YOLO show their warning and an explicit Enable step in the same panel before applying:

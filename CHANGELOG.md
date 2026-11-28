@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Add the machine-scoped `omp.context.compactionThresholdTokens` setting to
+  request OMP's auto-compaction threshold for new sessions. `-1` keeps OMP's
+  default; valid whole-token values from 16000 to 1000000 are written only into
+  the generated per-session config, never OMP's global config or the active
+  connection. Session Info shows the requested value separately from the
+  provider-reported context window and notes that OMP may cap or override it.
+
 ## 0.1.11
 
 Feature release for composer reliability, bounded transcript images, and richer OpenRouter routing.

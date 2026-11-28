@@ -230,6 +230,12 @@
           "default": true,
           "description": "Offer the active editor as optional context beside the composer. File contents are captured only after an explicit click."
         },
+        "omp.context.compactionThresholdTokens": {
+          "type": "number",
+          "default": -1,
+          "scope": "machine",
+          "markdownDescription": "Requested OMP auto-compaction threshold in tokens for new sessions. `-1` (default) leaves OMP's own threshold unchanged. A positive value must be an exact whole number from 16000 to 1000000; `256000` and `512000` are common presets. The value is written only into the generated per-session config when the connection starts, so it never edits OMP's global config and does not affect the current session. OMP may cap or override the requested threshold. Workspace overrides are ignored."
+        },
         "omp.shell.nodeRuntime": {
           "type": "string",
           "enum": [

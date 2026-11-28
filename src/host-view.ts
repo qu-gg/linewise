@@ -8,6 +8,7 @@ import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
+import { CompactionThresholdState } from './compaction-settings.js';
 import {
   OMP_TESTED_VERSION,
   ompVersionRequirement,
@@ -42,6 +43,7 @@ export class HostView {
   readonly followUps = new FollowUps();
   readonly files: WorkspaceFiles;
   readonly journal: ReviewJournal;
+  readonly compactionThreshold = new CompactionThresholdState();
   private readonly editor: ReviewEditor;
 
   constructor(
@@ -218,6 +220,20 @@ export class HostView {
     return original;
   }
 
+  prepareConnect(fresh: boolean, selected?: SavedSession) {
+    const active = this.active();
+    if (fresh)
+      this.output.appendLine(`New chat: replacing ${active ? active.id : 'no active chat'}.`);
+    return {
+      saved: selected ?? (fresh ? undefined : active),
+      replace: fresh ? active : undefined,
+    };
+  }
+
+  beginCompactionThreshold(): number | undefined {
+    return this.compactionThreshold.read(vscode.workspace.getConfiguration('omp'));
+  }
+
   async switchSession(): Promise<void> {
     await vscode.commands.executeCommand('omp.chat.focus');
     this.chat.post({ v: 1, type: 'showSessions' });
@@ -304,6 +320,7 @@ export class HostView {
       sessionIds: this.sessionIds(),
       sessions: sessionList(this.store.data, (id) => this.attachments.count(id)),
       promptHistory: promptRecents(this.store.data.sessions, this.active()),
+      compactionThresholdTokens: this.compactionThreshold.value,
     };
   }
 

@@ -178,18 +178,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     return this.view.preflight(this.executable(), execute);
   }
 
-  private prepareConnect(fresh: boolean, selected?: SavedSession) {
-    const active = this.view.active();
-    if (fresh)
-      this.output.appendLine(`New chat: replacing ${active ? active.id : 'no active chat'}.`);
-    return {
-      saved: selected ?? (fresh ? undefined : active),
-      replace: fresh ? active : undefined,
-    };
-  }
-
   async connect(fresh = false, selected?: SavedSession, launch?: LaunchRoute): Promise<void> {
-    const { saved, replace } = this.prepareConnect(fresh, selected);
+    const { saved, replace } = this.view.prepareConnect(fresh, selected);
     this.modelRoutes.clearPendingFor(fresh, selected, launch);
     this.activeRoute = undefined;
     assertSessionResumable(saved);
@@ -234,6 +224,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         await this.client?.stop();
       } finally {
         this.client = undefined;
+        this.view.compactionThreshold.clear();
         if (!this.tools?.cleanupFailed) this.tools = undefined;
       }
       throw error;
@@ -409,6 +400,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private async disconnect(): Promise<void> {
     if (this.busy) this.operation = undefined;
     this.activeRoute = undefined;
+    this.view.compactionThreshold.clear();
     this.modelRoutes.clear();
     await this.idleOperation('disconnect', async () => {
       const client = this.client;
