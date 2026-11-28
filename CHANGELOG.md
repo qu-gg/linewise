@@ -6,9 +6,10 @@
   pre-edit conversation is still retained for recovery, but it is archived and
   appears only under **Show archived**; restore it before reopening. This also
   applies to the recovery copy made by **Retry**.
-- Explain elevated-permission resets. An **Edit and Continue** or fork history
-  rollback still resets **Allow All**/**YOLO** to the default mode, but the chat
-  now shows a banner saying so instead of silently changing the status bar.
+- Keep **Allow All** and **YOLO** across **Edit and Continue** and same-session
+  **Retry**. Only forking a conversation resets an elevated mode to the default,
+  and the chat now says so in a status banner instead of silently changing the
+  status bar.
 
 ## 0.1.11
 

@@ -167,6 +167,7 @@ test('successful fork returns the selected prompt as a draft without generation 
     ['past'],
   );
   assert.equal(host.status()!.permissions, 'rules');
+  assert.match(host.status()!.notice, /forking a conversation/);
   assert.deepEqual(sent, ['past', 'future']);
   assert.deepEqual(saved.changes, before.changes);
   assert.deepEqual(fixture.disk.get(target), disk);
@@ -219,16 +220,16 @@ test('forking a prompt preserves a selected Ask permission mode', async (context
   assert.equal(host.status()!.notice, '');
 });
 
-test('editing a prompt resets elevated permissions before the replacement runs', async (context) => {
+test('editing a prompt preserves elevated permissions before the replacement runs', async (context) => {
   const { host, sent } = await recoveryFixture(context, 'archive');
   await host.request({ type: 'permissions', mode: 'yolo', confirmed: true });
   assert.equal(host.status()!.permissions, 'yolo');
   const selected = host.status()!.turns[1]!;
   await host.request({ type: 'editPrompt', id: selected.id, text: 'replacement' });
-  assert.equal(host.status()!.permissions, 'rules');
+  assert.equal(host.status()!.permissions, 'yolo');
   assert.equal(sent.at(-1), 'replacement');
   assert.equal(host.status()!.turns.at(-1)!.prompt, 'replacement');
-  assert.match(host.status()!.notice, /reset to Default/);
+  assert.equal(host.status()!.notice, '');
 });
 
 for (const stage of stages) {

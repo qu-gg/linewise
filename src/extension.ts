@@ -138,7 +138,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         () => this.drainQueue(),
       ),
     editPrompt: (id, text) =>
-      this.view.editPrompt(id, () => this.branchHistory(id, 'before', text)),
+      this.view.editPrompt(id, () => this.branchHistory(id, 'before', text, false)),
     forkTurn: (id, boundary) => this.branchHistory(id, boundary),
     retryTurn: (id) =>
       retryLastTurn(this.view, id, (id, prompt) => this.branchHistory(id, 'before', prompt, false)),
@@ -446,7 +446,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     if (this.permissionMode !== 'all' && this.permissionMode !== 'yolo') return;
     this.tools?.resetPermissions();
     this.permissionMode = this.tools?.permissions ?? defaultPermissionMode();
-    this.notice = 'Command permissions reset to Default after a history edit or fork.';
+    this.notice = 'Command permissions reset to Default after forking a conversation.';
   }
 
   private async finishTools(tools = this.tools): Promise<void> {
