@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Grey out the OpenRouter **Optimal** route and explain why when no provider
+  reports both throughput and completion pricing. The reason is a status
+  affordance described by the route picker, not only a tooltip. A catalog
+  refresh that removes all eligible providers resets a pending Optimal route
+  to Auto with a short notice instead of launching a stale route.
+
 ## 0.1.10
 
 Review-focused release for Local-style inline parity and resilient pending edits.

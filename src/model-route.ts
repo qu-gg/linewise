@@ -21,6 +21,7 @@ export interface RouteCatalog {
   loading: boolean;
   error: string;
   options: RouteOption[];
+  notice: string;
 }
 
 export interface RoutePresentation {
@@ -29,6 +30,7 @@ export interface RoutePresentation {
   options: RouteOption[];
   loading: boolean;
   error: string;
+  notice: string;
 }
 
 export interface AppliedRoute {
@@ -46,6 +48,7 @@ type ModelClient = Pick<OmpClient, 'configOptions'>;
 const AUTO_ROUTE = 'auto';
 const OPTIMAL_ROUTE = 'optimal';
 const NO_OPTIMAL = 'No provider reports both 30-minute throughput and completion price.';
+const OPTIMAL_RESET_NOTICE = 'Optimal became unavailable; switched to Auto.';
 const AUTO_OPTION: RouteOption = {
   value: AUTO_ROUTE,
   name: 'Auto (OpenRouter)',
@@ -73,7 +76,7 @@ function routeOptions(providers: RouteOption[] | undefined): RouteOption[] {
 }
 
 export function emptyRouteCatalog(): RouteCatalog {
-  return { model: '', loading: false, error: '', options: [] };
+  return { model: '', loading: false, error: '', options: [], notice: '' };
 }
 
 export function routeEligible(
@@ -98,7 +101,14 @@ export function routePresentation(
   changes: number,
 ): RoutePresentation {
   if (!routeEligible(session, model, changes))
-    return { visible: false, value: AUTO_ROUTE, options: [], loading: false, error: '' };
+    return {
+      visible: false,
+      value: AUTO_ROUTE,
+      options: [],
+      loading: false,
+      error: '',
+      notice: '',
+    };
   const loaded = catalog.model === model;
   const providers = loaded ? catalog.options : undefined;
   const loading = loaded && catalog.loading;
@@ -109,6 +119,7 @@ export function routePresentation(
     options: routeOptions(providers),
     loading,
     error,
+    notice: loaded ? catalog.notice : '',
   };
 }
 
@@ -154,6 +165,7 @@ export class ModelRoutes {
       throw new Error('OpenRouter provider routing is only available for a new chat.');
     if (value === 'auto') {
       this.pendingRoute = undefined;
+      this.catalog.notice = '';
       return;
     }
     if (value === OPTIMAL_ROUTE) {
@@ -162,6 +174,7 @@ export class ModelRoutes {
           'Optimal routing is unavailable: OpenRouter returned no throughput and completion price.',
         );
       this.pendingRoute = { model, provider: OPTIMAL_ROUTE, label: 'Optimal' };
+      this.catalog.notice = '';
       return;
     }
     const option =
@@ -170,6 +183,23 @@ export class ModelRoutes {
         : undefined;
     if (!option) throw new Error('Choose a provider from the current route list.');
     this.pendingRoute = { model, provider: option.value, label: option.name };
+    this.catalog.notice = '';
+  }
+
+  private catalogAfterRefresh(model: string, options: RouteOption[]): void {
+    const reset = Boolean(
+      this.pendingRoute?.model === model &&
+      this.pendingRoute.provider === OPTIMAL_ROUTE &&
+      !optimalRoute(options),
+    );
+    if (reset) this.pendingRoute = undefined;
+    this.catalog = {
+      model,
+      loading: false,
+      error: '',
+      options,
+      notice: reset ? OPTIMAL_RESET_NOTICE : '',
+    };
   }
 
   async refresh(): Promise<void> {
@@ -177,16 +207,15 @@ export class ModelRoutes {
     const model = this.model() ?? '';
     const session = this.active();
     if (!routeEligible(session, model, session ? this.changes(session) : 0)) {
-      this.catalog = { model, loading: false, error: '', options: [] };
+      this.catalog = { model, loading: false, error: '', options: [], notice: '' };
       return;
     }
     const previous = this.catalog.model === model ? this.catalog.options : [];
-    this.catalog = { model, loading: true, error: '', options: previous };
+    this.catalog = { model, loading: true, error: '', options: previous, notice: '' };
     this.publish();
     try {
       const options = await this.request(model);
-      if (generation === this.generation)
-        this.catalog = { model, loading: false, error: '', options };
+      if (generation === this.generation) this.catalogAfterRefresh(model, options);
     } catch (error) {
       if (generation === this.generation)
         this.catalog = {
@@ -194,6 +223,7 @@ export class ModelRoutes {
           loading: false,
           error: previous.length ? '' : safeError(error),
           options: previous,
+          notice: '',
         };
     }
     this.publish();
@@ -225,10 +255,12 @@ export class ModelRoutes {
     }
     if (pending.provider === OPTIMAL_ROUTE) {
       const optimal = this.optimal();
-      if (!optimal)
-        throw new Error(
-          'Optimal routing is unavailable: OpenRouter returned no throughput and completion price. Choose Auto or a provider.',
-        );
+      if (!optimal) {
+        this.pendingRoute = undefined;
+        this.catalog.notice = OPTIMAL_RESET_NOTICE;
+        this.publish();
+        return undefined;
+      }
       return {
         selector: routeSelector(pending.model, optimal.provider),
         provider: optimal.provider,
