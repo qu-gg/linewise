@@ -3,12 +3,16 @@ import { z } from 'zod';
 export interface RouteOption {
   value: string;
   name: string;
+  /** Display-only summary; route identity stays in `name`. */
+  label?: string;
   description?: string;
   disabled?: boolean;
   /** 30-minute p50 output tokens per second, when OpenRouter reports it. */
   throughput?: number;
   /** USD per completion token, when OpenRouter reports it. */
   completionPrice?: number;
+  /** Representative endpoint quantization, when OpenRouter reports it. */
+  quantization?: string;
 }
 
 /** Best eligible provider under the throughput-per-completion-dollar score. */
@@ -31,6 +35,7 @@ const providerEndpoint = z.object({
   status: z.number().optional(),
   throughput_last_30m: z.unknown().optional(),
   pricing: z.unknown().optional(),
+  quantization: z.unknown().optional(),
 });
 
 const OPENROUTER_PREFIX = 'openrouter/';
@@ -76,16 +81,20 @@ interface EndpointProvider {
   available: boolean;
   throughput?: number;
   completionPrice?: number;
+  quantization?: string;
 }
 
 interface ProviderGroup {
   name: string;
   tags: Set<string>;
+  quantizations: Map<string, string>;
+  endpoints: Map<string, EndpointProvider>;
   available: boolean;
   throughput?: number;
   completionPrice?: number;
   score?: number;
   tag?: string;
+  quantization?: string;
 }
 
 interface EndpointMetrics {
@@ -110,6 +119,32 @@ function positiveMetric(raw: unknown): number | undefined {
     value = Number(value);
   }
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function endpointQuantization(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const value = raw
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .trim()
+    .slice(0, 32);
+  return value || undefined;
+}
+
+/** Stable provider/route summary: name, 30m throughput, output price, quantization. */
+export function routeMetricsSummary(
+  name: string,
+  throughput?: number,
+  completionPrice?: number,
+  quantization?: string,
+): string {
+  const parts = [name];
+  const speed = positiveMetric(throughput);
+  if (speed !== undefined) parts.push(`${speed.toFixed(1)} tok/s`);
+  const price = positiveMetric(completionPrice);
+  if (price !== undefined) parts.push(`$${(price * 1_000_000).toFixed(2)}/M output`);
+  const quant = endpointQuantization(quantization);
+  if (quant) parts.push(quant);
+  return parts.join(' · ');
 }
 
 function endpointThroughput(raw: unknown): number | undefined {
@@ -138,11 +173,19 @@ function endpointMetrics(endpoint: EndpointProvider): EndpointMetrics | undefine
 function endpointProvider(raw: unknown): EndpointProvider | undefined {
   const endpoint = providerEndpoint.safeParse(raw);
   if (!endpoint.success) return undefined;
-  const { tag, provider_name: name, status, throughput_last_30m, pricing } = endpoint.data;
+  const {
+    tag,
+    provider_name: name,
+    status,
+    throughput_last_30m,
+    pricing,
+    quantization,
+  } = endpoint.data;
   const slug = tag.split('/')[0]?.toLowerCase();
   if (!slug || !PROVIDER_SLUG.test(slug)) return undefined;
   const throughput = endpointThroughput(throughput_last_30m);
   const completionPrice = endpointCompletionPrice(pricing);
+  const reportedQuantization = endpointQuantization(quantization);
   return {
     slug,
     name: providerName(name, slug),
@@ -150,22 +193,86 @@ function endpointProvider(raw: unknown): EndpointProvider | undefined {
     available: status === undefined || status >= 0,
     ...(throughput !== undefined ? { throughput } : {}),
     ...(completionPrice !== undefined ? { completionPrice } : {}),
+    ...(reportedQuantization !== undefined ? { quantization: reportedQuantization } : {}),
   };
+}
+
+function metricDetail(value: number | undefined, format: (metric: number) => string): string {
+  const metric = positiveMetric(value);
+  return metric === undefined ? 'not reported' : format(metric);
+}
+
+function providerDescription(
+  provider: ProviderGroup,
+  tags: readonly string[],
+  representative: string | undefined,
+  quantization: string | undefined,
+  throughput: number | undefined,
+  completionPrice: number | undefined,
+): string {
+  const variants = tags
+    .map((tag) => {
+      const quant = provider.quantizations.get(tag);
+      return quant ? `${tag} (${quant})` : tag;
+    })
+    .join(', ');
+  const endpoint = provider.tag
+    ? `best endpoint: ${provider.tag}`
+    : `representative endpoint: ${representative ?? 'not reported'}`;
+  return [
+    `30m p50 output throughput: ${metricDetail(throughput, (metric) => `${metric.toFixed(1)} tok/s`)}`,
+    `completion price: ${metricDetail(completionPrice, (metric) => `$${(metric * 1_000_000).toFixed(2)}/M output`)}`,
+    `quantization: ${quantization ?? 'not reported'}`,
+    endpoint,
+    `variants: ${variants}`,
+    ...(provider.available ? [] : ['unavailable']),
+  ]
+    .join(' · ')
+    .slice(0, 300);
+}
+
+function representativeMetrics(
+  provider: ProviderGroup,
+  representative: string | undefined,
+): Pick<EndpointProvider, 'throughput' | 'completionPrice'> {
+  if (!provider.available) return {};
+  if (provider.score !== undefined)
+    return { throughput: provider.throughput, completionPrice: provider.completionPrice };
+  const endpoint = representative ? provider.endpoints.get(representative) : undefined;
+  return { throughput: endpoint?.throughput, completionPrice: endpoint?.completionPrice };
 }
 
 function providerOptions(providers: Map<string, ProviderGroup>): RouteOption[] {
   return [...providers.entries()]
     .map(([slug, provider]) => {
-      const tags = [...provider.tags].sort().join(', ');
-      const state = provider.available ? '' : 'unavailable';
-      const description = [tags, state].filter(Boolean).join(' · ').slice(0, 200);
+      const tags = [...provider.tags].sort();
+      const representative = provider.tag ?? tags[0];
+      const metrics = representativeMetrics(provider, representative);
+      const quantization =
+        provider.quantization ??
+        (representative ? provider.endpoints.get(representative)?.quantization : undefined);
       return {
         value: slug,
         name: provider.name,
-        ...(description ? { description } : {}),
-        ...(provider.throughput !== undefined && provider.completionPrice !== undefined
-          ? { throughput: provider.throughput, completionPrice: provider.completionPrice }
+        label: routeMetricsSummary(
+          provider.name,
+          metrics.throughput,
+          metrics.completionPrice,
+          quantization,
+        ),
+        description: providerDescription(
+          provider,
+          tags,
+          representative,
+          quantization,
+          metrics.throughput,
+          metrics.completionPrice,
+        ),
+        ...(metrics.throughput !== undefined ? { throughput: metrics.throughput } : {}),
+        ...(metrics.completionPrice !== undefined
+          ? { completionPrice: metrics.completionPrice }
           : {}),
+        ...(quantization !== undefined ? { quantization } : {}),
       };
     })
     .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }));
@@ -179,6 +286,34 @@ function betterEndpoint(candidate: EndpointMetrics, tag: string, current: Provid
   return tag < (current.tag ?? '');
 }
 
+function mergeEndpoint(providers: Map<string, ProviderGroup>, endpoint: EndpointProvider): void {
+  const metrics = endpointMetrics(endpoint);
+  const current = providers.get(endpoint.slug);
+  if (!current) {
+    providers.set(endpoint.slug, {
+      name: endpoint.name,
+      tags: new Set([endpoint.tag]),
+      quantizations: new Map(endpoint.quantization ? [[endpoint.tag, endpoint.quantization]] : []),
+      endpoints: new Map([[endpoint.tag, endpoint]]),
+      available: endpoint.available,
+      ...(metrics ?? {}),
+      ...(metrics ? { tag: endpoint.tag, quantization: endpoint.quantization } : {}),
+    });
+    return;
+  }
+  current.tags.add(endpoint.tag);
+  current.endpoints.set(endpoint.tag, endpoint);
+  current.available ||= endpoint.available;
+  if (endpoint.quantization) current.quantizations.set(endpoint.tag, endpoint.quantization);
+  if (metrics && betterEndpoint(metrics, endpoint.tag, current)) {
+    current.throughput = metrics.throughput;
+    current.completionPrice = metrics.completionPrice;
+    current.score = metrics.score;
+    current.tag = endpoint.tag;
+    current.quantization = endpoint.quantization;
+  }
+}
+
 /** Group OpenRouter's per-endpoint rows into one selectable option per provider slug. */
 export function parseOpenRouterProviders(body: unknown): RouteOption[] {
   const parsed = providerResponse.safeParse(body);
@@ -186,27 +321,7 @@ export function parseOpenRouterProviders(body: unknown): RouteOption[] {
   const providers = new Map<string, ProviderGroup>();
   for (const raw of parsed.data.data.endpoints) {
     const endpoint = endpointProvider(raw);
-    if (!endpoint) continue;
-    const metrics = endpointMetrics(endpoint);
-    const current = providers.get(endpoint.slug);
-    if (current) {
-      current.tags.add(endpoint.tag);
-      current.available ||= endpoint.available;
-      if (metrics && betterEndpoint(metrics, endpoint.tag, current)) {
-        current.throughput = metrics.throughput;
-        current.completionPrice = metrics.completionPrice;
-        current.score = metrics.score;
-        current.tag = endpoint.tag;
-      }
-    } else {
-      providers.set(endpoint.slug, {
-        name: endpoint.name,
-        tags: new Set([endpoint.tag]),
-        available: endpoint.available,
-        ...(metrics ?? {}),
-        ...(metrics ? { tag: endpoint.tag } : {}),
-      });
-    }
+    if (endpoint) mergeEndpoint(providers, endpoint);
   }
   return providerOptions(providers);
 }

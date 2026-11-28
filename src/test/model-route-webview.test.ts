@@ -15,7 +15,7 @@ const routes = [
   {
     value: 'optimal',
     name: 'Optimal',
-    description: 'BaseTen · 60.0 tok/s · $2.00/M completion',
+    description: 'BaseTen · 60.0 tok/s · $2.00/M output',
   },
   { value: 'baseten', name: 'BaseTen', description: 'baseten, baseten/fast' },
   { value: 'nebius', name: 'Nebius', description: 'nebius/fp4' },
@@ -60,6 +60,76 @@ test('new-chat route picker renders providers and sends the selected pin', () =>
   });
   assert.match(element('#model-picker').textContent!, /via BaseTen/);
   assert.equal(element('#model-route').getAttribute('title'), 'baseten, baseten/fast');
+});
+
+test('provider options show compact metrics while the selected route keeps provider identity', () => {
+  const labeled = [
+    routes[0],
+    routes[1],
+    {
+      value: 'baseten',
+      name: 'BaseTen',
+      label: 'BaseTen · 60.0 tok/s · $2.00/M output · fp8',
+      description:
+        '30m p50 output throughput: 60.0 tok/s · completion price: $2.00/M output · quantization: fp8 · best endpoint: baseten/fast · variants: baseten/fast (fp8)',
+    },
+    {
+      value: 'nebius',
+      name: 'Nebius',
+      label: 'Nebius · $0.55/M output · fp4',
+      description: '30m p50 output throughput: not reported · completion price: $0.55/M output',
+    },
+  ];
+  update({
+    configs: [model],
+    modelRoute: { visible: true, value: 'auto', options: labeled, loading: false, error: '' },
+  });
+  const select = element<HTMLSelectElement>('#model-route');
+  const baseten = [...select.options].find((option) => option.value === 'baseten');
+  assert.ok(baseten);
+  assert.equal(baseten.textContent, 'BaseTen · 60.0 tok/s · $2.00/M output · fp8');
+  assert.match(baseten.title, /30m p50 output throughput: 60\.0 tok\/s/);
+  assert.match(baseten.title, /best endpoint: baseten\/fast/);
+  assert.equal(
+    [...select.options].find((option) => option.value === 'nebius')?.textContent,
+    'Nebius · $0.55/M output · fp4',
+  );
+
+  update({
+    modelRoute: { visible: true, value: 'baseten', options: labeled, loading: false, error: '' },
+  });
+  assert.match(element('#model-picker').textContent!, /via BaseTen/);
+  assert.doesNotMatch(element('#model-picker').textContent!, /tok\/s|\/M output|fp8/);
+  assert.match(element('#model-route').getAttribute('title')!, /variants: baseten\/fast \(fp8\)/);
+});
+
+test('provider labels and titles escape reported text', () => {
+  update({
+    configs: [model],
+    modelRoute: {
+      visible: true,
+      value: 'auto',
+      options: [
+        routes[0],
+        {
+          value: 'safe',
+          name: 'Safe',
+          label: 'Safe · <img src=x onerror=bad()> · fp8',
+          description: '30m p50 output throughput: 12.0 tok/s · <script>alert(1)</script>',
+        },
+      ],
+      loading: false,
+      error: '',
+    },
+  });
+  const option = [...element<HTMLSelectElement>('#model-route').options].find(
+    (candidate) => candidate.value === 'safe',
+  );
+  assert.ok(option);
+  assert.equal(option.textContent, 'Safe · <img src=x onerror=bad()> · fp8');
+  assert.equal(option.title, '30m p50 output throughput: 12.0 tok/s · <script>alert(1)</script>');
+  assert.equal(dom.window.document.querySelector('#model-route img'), null);
+  assert.equal(dom.window.document.querySelector('#model-route script'), null);
 });
 
 test('Optimal is disabled when no provider metrics are available', () => {

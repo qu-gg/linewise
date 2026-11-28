@@ -50,6 +50,7 @@ const rankedEndpoints = {
         status: 0,
         throughput_last_30m: { p50: 20 },
         pricing: { completion: '0.000001' },
+        quantization: 'fp8',
       },
       {
         provider_name: 'BaseTen',
@@ -57,6 +58,7 @@ const rankedEndpoints = {
         status: 0,
         throughput_last_30m: { p50: 60 },
         pricing: { completion: '0.000002' },
+        quantization: 'fp4',
       },
       {
         provider_name: 'Scalar',
@@ -64,6 +66,7 @@ const rankedEndpoints = {
         status: 0,
         throughput_last_30m: 30,
         pricing: { completion: '0.000001' },
+        quantization: 'fp8',
       },
       {
         provider_name: 'Zeta',
@@ -71,6 +74,7 @@ const rankedEndpoints = {
         status: 0,
         throughput_last_30m: { p50: 30 },
         pricing: { completion: '0.000001' },
+        quantization: 'fp8',
       },
       {
         provider_name: 'Offline',
@@ -78,6 +82,7 @@ const rankedEndpoints = {
         status: -5,
         throughput_last_30m: { p50: 999 },
         pricing: { completion: '0.0000001' },
+        quantization: 'fp8',
       },
       {
         provider_name: 'NoPrice',
@@ -85,6 +90,7 @@ const rankedEndpoints = {
         status: 0,
         throughput_last_30m: { p50: 5 },
         pricing: { completion: null },
+        quantization: 'fp8',
       },
       {
         provider_name: 'Zero',
@@ -92,6 +98,7 @@ const rankedEndpoints = {
         status: 0,
         throughput_last_30m: { p50: 0 },
         pricing: { completion: '0.000001' },
+        quantization: 'fp8',
       },
     ],
   },
@@ -130,17 +137,23 @@ test('provider parsing groups endpoints by slug and marks unavailable providers'
     {
       value: 'baseten',
       name: 'BaseTen',
-      description: 'baseten, baseten/fast',
+      label: 'BaseTen',
+      description:
+        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · representative endpoint: baseten · variants: baseten, baseten/fast',
     },
     {
       value: 'nebius',
       name: 'Nebius',
-      description: 'nebius/fp4',
+      label: 'Nebius',
+      description:
+        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · representative endpoint: nebius/fp4 · variants: nebius/fp4',
     },
     {
       value: 'unavailable',
       name: 'Unavailable',
-      description: 'unavailable/fp8 · unavailable',
+      label: 'Unavailable',
+      description:
+        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · representative endpoint: unavailable/fp8 · variants: unavailable/fp8 · unavailable',
     },
   ]);
   assert.deepEqual(parseOpenRouterProviders({ data: { endpoints: [] } }), []);
@@ -148,15 +161,18 @@ test('provider parsing groups endpoints by slug and marks unavailable providers'
   assert.throws(() => parseOpenRouterProviders([]), /Invalid/);
 });
 
-test('Optimal ranking uses each provider best throughput per completion price', () => {
+test('provider parsing keeps the best endpoint metrics, quantization and variants', () => {
   const parsed = parseOpenRouterProviders(rankedEndpoints);
   const baseten = parsed.find((option) => option.value === 'baseten');
   assert.ok(baseten);
   assert.equal(baseten.throughput, 60);
   assert.equal(baseten.completionPrice, 0.000002);
-  assert.equal(parsed.find((option) => option.value === 'offline')?.throughput, undefined);
-  assert.equal(parsed.find((option) => option.value === 'noprice')?.completionPrice, undefined);
-  assert.equal(parsed.find((option) => option.value === 'zero')?.throughput, undefined);
+  assert.equal(baseten.label, 'BaseTen · 60.0 tok/s · $2.00/M output · fp4');
+  assert.match(baseten.description ?? '', /30m p50 output throughput: 60\.0 tok\/s/);
+  assert.match(baseten.description ?? '', /completion price: \$2\.00\/M output/);
+  assert.match(baseten.description ?? '', /quantization: fp4/);
+  assert.match(baseten.description ?? '', /best endpoint: baseten\/fast/);
+  assert.match(baseten.description ?? '', /variants: baseten\/fast \(fp4\), baseten\/slow \(fp8\)/);
 
   const optimal = optimalRoute(parsed);
   assert.ok(optimal);
@@ -165,6 +181,83 @@ test('Optimal ranking uses each provider best throughput per completion price', 
   assert.equal(optimal.throughput, 30);
   assert.equal(optimal.completionPrice, 0.000001);
   assert.ok(Math.abs(optimal.score - 30_000_000) < 1);
+});
+
+test('provider labels omit missing metrics while titles explain them', () => {
+  const parsed = parseOpenRouterProviders(rankedEndpoints);
+  const noprice = parsed.find((option) => option.value === 'noprice');
+  assert.ok(noprice);
+  assert.equal(noprice.label, 'NoPrice · 5.0 tok/s · fp8');
+  assert.match(noprice.description ?? '', /completion price: not reported/);
+  assert.equal(noprice.completionPrice, undefined);
+
+  const zero = parsed.find((option) => option.value === 'zero');
+  assert.ok(zero);
+  assert.equal(zero.label, 'Zero · $1.00/M output · fp8');
+  assert.equal(zero.throughput, undefined);
+
+  const offline = parsed.find((option) => option.value === 'offline');
+  assert.ok(offline);
+  assert.equal(offline.label, 'Offline · fp8');
+  assert.equal(offline.throughput, undefined);
+  assert.match(offline.description ?? '', /unavailable/);
+});
+
+test('provider labels surface throughput, output price, and bounded quantization', () => {
+  const [provider] = parseOpenRouterProviders({
+    data: {
+      endpoints: [
+        {
+          provider_name: 'DeepInfra',
+          tag: 'deepinfra/fp8',
+          status: 0,
+          throughput_last_30m: { p50: 42 },
+          pricing: { completion: '0.00000044' },
+          quantization: '\u0000  fp8  ',
+        },
+      ],
+    },
+  });
+  assert.ok(provider);
+  assert.equal(provider.label, 'DeepInfra · 42.0 tok/s · $0.44/M output · fp8');
+  assert.match(provider.description ?? '', /30m p50 output throughput: 42\.0 tok\/s/);
+  assert.match(provider.description ?? '', /completion price: \$0\.44\/M output/);
+  assert.match(provider.description ?? '', /quantization: fp8/);
+  assert.match(provider.description ?? '', /best endpoint: deepinfra\/fp8/);
+  assert.match(provider.description ?? '', /variants: deepinfra\/fp8 \(fp8\)/);
+
+  const [withoutPrice] = parseOpenRouterProviders({
+    data: {
+      endpoints: [
+        {
+          provider_name: 'Metered',
+          tag: 'metered/bf16',
+          status: 0,
+          throughput_last_30m: { p50: 12 },
+          quantization: 'bf16',
+        },
+      ],
+    },
+  });
+  assert.ok(withoutPrice);
+  assert.equal(withoutPrice.label, 'Metered · 12.0 tok/s · bf16');
+  assert.match(withoutPrice.description ?? '', /completion price: not reported/);
+
+  const [bounded] = parseOpenRouterProviders({
+    data: {
+      endpoints: [
+        {
+          provider_name: 'Bounded',
+          tag: 'bounded/fp8',
+          status: 0,
+          quantization: 'q'.repeat(40),
+        },
+      ],
+    },
+  });
+  assert.ok(bounded);
+  assert.equal(bounded.quantization, 'q'.repeat(32));
+  assert.equal(bounded.label, `Bounded · ${'q'.repeat(32)}`);
 });
 
 test('Optimal ranking excludes missing metrics and breaks ties deterministically', () => {
