@@ -138,10 +138,22 @@ function toolActivity(block, { escape, icon, expanded }) {
   return `<details class="tool status-${status.key}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}" ${open ? 'open' : ''}>${toolSummary(visual, status, { escape, icon })}${failureLine(block, escape, icon)}${command ? `<pre class="command">${escape(command)}</pre>` : ''}${block.text ? `<pre class="tool-output">${escape(block.text)}</pre>` : ''}</details>`;
 }
 
+const imageFormats = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/webp': 'WebP' };
+
+function imageActivity(block, { escape, icon }) {
+  if (!block.image)
+    return `<div class="image-note" role="note">${icon('warning')}<span>${escape(block.note ?? 'Image unavailable.')}</span></div>`;
+  const alt = block.title?.trim() || 'Agent image';
+  const format = imageFormats[block.image.mimeType] ?? block.image.mimeType;
+  const source = `data:${block.image.mimeType};base64,${block.image.data}`;
+  return `<figure class="agent-image" data-image-block="${escape(block.id)}"><img src="${source}" alt="${escape(alt)}"><figcaption><span class="image-caption"><strong>${escape(alt)}</strong><span>${escape(format)}</span></span><button type="button" class="image-open" data-action="openImage" data-id="${escape(block.id)}">${icon('link-external')}<span>Open</span></button></figcaption></figure>`;
+}
+
 export function activity(block, current, ui) {
   if (block.kind === 'text') return modelOutput(block, 'progress', ui);
   if (block.kind === 'thought') return thoughtActivity(block, current, ui);
   if (block.kind === 'plan')
     return `<div class="plan-block" role="group" aria-label="Plan"><pre class="plan">${ui.escape(block.text)}</pre></div>`;
+  if (block.kind === 'image') return imageActivity(block, ui);
   return block.toolKind === 'execute' ? terminalActivity(block, ui) : toolActivity(block, ui);
 }

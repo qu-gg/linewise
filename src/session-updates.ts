@@ -1,8 +1,48 @@
 import type { SessionNotification } from '@agentclientprotocol/sdk';
+import { randomUUID } from 'node:crypto';
 import { stripVTControlCharacters } from 'node:util';
+import { imageSchema } from './image-policy.js';
 import { appendChunk } from './state.js';
 import type { ChatBlock, Turn } from './state.js';
 import { pauseTextStream } from './stream-metrics.js';
+
+const IMAGE_NOTE = 'Image omitted: unsupported, invalid, or larger than 512 KiB.';
+
+function imageLabel(raw: string | null | undefined, fallback: string): string {
+  return (
+    (raw ?? '')
+      .replace(/[\p{Cc}\p{Cf}]/gu, '')
+      .trim()
+      .slice(0, 200) || fallback
+  );
+}
+
+function addImage(
+  current: Turn,
+  id: string,
+  title: string,
+  content: { mimeType: string; data: string },
+): void {
+  let block = current.blocks.find((candidate) => candidate.id === id && candidate.kind === 'image');
+  if (!block) {
+    block = {
+      id,
+      kind: 'image',
+      text: '',
+      title: imageLabel(title, 'Agent image'),
+    };
+    current.blocks.push(block);
+  }
+  block.title = imageLabel(title, block.title ?? 'Agent image');
+  const parsed = imageSchema.safeParse({ mimeType: content.mimeType, data: content.data });
+  if (parsed.success) {
+    block.image = parsed.data;
+    delete block.note;
+  } else {
+    delete block.image;
+    block.note = IMAGE_NOTE;
+  }
+}
 
 export function updateTurn(
   current: Turn,
@@ -11,10 +51,29 @@ export function updateTurn(
   model?: string,
 ): void {
   if (
-    (update.sessionUpdate === 'agent_message_chunk' ||
-      update.sessionUpdate === 'agent_thought_chunk') &&
-    update.content.type === 'text'
+    update.sessionUpdate === 'agent_message_chunk' ||
+    update.sessionUpdate === 'agent_thought_chunk'
   ) {
+    updateAgent(current, update, commands, model);
+  } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+    pauseTextStream(current);
+    updateTool(current, update);
+  } else if (update.sessionUpdate === 'plan') {
+    pauseTextStream(current);
+    updatePlan(current, update);
+  }
+}
+
+function updateAgent(
+  current: Turn,
+  update: Extract<
+    SessionNotification['update'],
+    { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' }
+  >,
+  commands: readonly string[],
+  model?: string,
+): void {
+  if (update.content.type === 'text') {
     appendChunk(
       current,
       update.sessionUpdate === 'agent_thought_chunk' ? 'thought' : 'text',
@@ -22,12 +81,14 @@ export function updateTurn(
       update.messageId ?? undefined,
       { model: outputModel(current.prompt, commands, model) },
     );
-  } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+  } else if (update.content.type === 'image') {
     pauseTextStream(current);
-    updateTool(current, update);
-  } else if (update.sessionUpdate === 'plan') {
-    pauseTextStream(current);
-    updatePlan(current, update);
+    addImage(
+      current,
+      `image:agent:${update.messageId ?? randomUUID()}`,
+      update.sessionUpdate === 'agent_thought_chunk' ? 'Thought image' : 'Agent image',
+      update.content,
+    );
   }
 }
 
@@ -54,6 +115,42 @@ function updatePlan(
   else current.blocks[previous] = block;
 }
 
+function ensureToolBlock(current: Turn, id: string): ChatBlock {
+  const found = current.blocks.find((candidate) => candidate.id === id);
+  if (found) return found;
+  const block = { id, kind: 'tool' as const, text: '' };
+  current.blocks.push(block);
+  return block;
+}
+
+function updateToolContent(
+  current: Turn,
+  block: ChatBlock,
+  update: Extract<
+    SessionNotification['update'],
+    { sessionUpdate: 'tool_call' | 'tool_call_update' }
+  >,
+): void {
+  if (!update.content) return;
+  const text = update.content
+    .flatMap((item) =>
+      item.type === 'content' && item.content.type === 'text' ? [item.content.text] : [],
+    )
+    .join('\n')
+    .slice(0, 16_000);
+  if (text) block.text = text;
+  for (const item of update.content) {
+    if (item.type !== 'content' || item.content.type !== 'image') continue;
+    addImage(
+      current,
+      `image:tool:${update.toolCallId}`,
+      update.title ?? update.name ?? 'Tool result',
+      item.content,
+    );
+    break;
+  }
+}
+
 function updateTool(
   current: Turn,
   update: Extract<
@@ -61,22 +158,12 @@ function updateTool(
     { sessionUpdate: 'tool_call' | 'tool_call_update' }
   >,
 ) {
-  let block = current.blocks.find((candidate) => candidate.id === update.toolCallId);
-  if (!block) {
-    block = { id: update.toolCallId, kind: 'tool', text: '' };
-    current.blocks.push(block);
-  }
+  const block = ensureToolBlock(current, update.toolCallId);
   block.title = update.title ?? block.title ?? update.name ?? 'Tool';
   block.status = update.status ?? block.status ?? 'in_progress';
   block.toolKind = update.kind ?? block.toolKind;
   toolInput(block, update.rawInput, update.name);
-  if (update.content)
-    block.text = update.content
-      .flatMap((item) =>
-        item.type === 'content' && item.content.type === 'text' ? [item.content.text] : [],
-      )
-      .join('\n')
-      .slice(0, 16_000);
+  updateToolContent(current, block, update);
 }
 
 function toolInput(block: ChatBlock, input: unknown, name?: string | null) {

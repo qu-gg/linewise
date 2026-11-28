@@ -12,7 +12,7 @@ import { usageSchema, type Usage } from './usage-schema.js';
 import { recordChunkMetrics, streamMetrics } from './stream-metrics.js';
 const block = z.object({
   id: z.string(),
-  kind: z.enum(['text', 'thought', 'tool', 'plan']),
+  kind: z.enum(['text', 'thought', 'tool', 'plan', 'image']),
   text: z.string(),
   title: z.string().optional(),
   status: z.string().optional(),
@@ -22,6 +22,8 @@ const block = z.object({
   command: z.string().optional(),
   receivedAt: z.number().finite().nonnegative().optional(),
   model: z.string().optional(),
+  image: imageSchema.optional(),
+  note: z.string().max(300).optional(),
   entries: z
     .array(
       z.object({
@@ -337,6 +339,13 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'openInBrowser',
     ]),
   }),
+  z
+    .object({
+      v: z.literal(1),
+      type: z.literal('openImage'),
+      id: z.string().min(1).max(200),
+    })
+    .strict(),
   z.object({
     v: z.literal(1),
     type: z.enum(['prompt', 'queuePrompt']),
