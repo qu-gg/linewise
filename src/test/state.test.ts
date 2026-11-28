@@ -59,6 +59,8 @@ test('streamed chunks merge without IDs and stay separate across thinking and to
 
 test('sidebar messages reject unrecognized actions and untrusted review paths', () => {
   assert.ok(webviewMessage.safeParse({ v: 1, type: 'prompt', text: 'hello' }).success);
+  assert.ok(webviewMessage.safeParse({ v: 1, type: 'openImage', id: 'image:one' }).success);
+  assert.equal(webviewMessage.safeParse({ v: 1, type: 'openImage', id: '' }).success, false);
   assert.equal(webviewMessage.safeParse({ v: 2, type: 'prompt', text: 'hello' }).success, false);
   assert.equal(
     webviewMessage.safeParse({ v: 1, type: 'write', path: '/private', content: 'no' }).success,
@@ -120,7 +122,15 @@ test('canonical boundaries distinguish identical prompts and forks preserve atta
     prompt: 'same prompt',
     startedAt: 1,
     status: 'completed',
-    blocks: [],
+    blocks: [
+      {
+        id: 'image:local',
+        kind: 'image',
+        text: '',
+        title: 'Local image',
+        image: { mimeType: 'image/png', data: 'iVBORw0KGgoBAgM=' },
+      },
+    ],
     attachment: { label: 'dirty.txt', uri: 'file:///dirty.txt', text: 'unsaved text' },
   };
   bindTurnHistory(current, before, after);
@@ -135,6 +145,7 @@ test('canonical boundaries distinguish identical prompts and forks preserve atta
   const fork = cloneSession(source, 'fork', { ...after, sessionId: 'fork-native' }, 1, 'Fork');
   assert.equal(fork.turns[0]?.history?.sessionId, 'fork-native');
   assert.deepEqual(fork.turns[0]?.attachment, current.attachment);
+  assert.deepEqual(fork.turns[0]?.blocks[0]?.image, current.blocks[0]?.image);
   assert.deepEqual(source, original);
   assert.ok(
     webviewMessage.safeParse({ v: 1, type: 'editPrompt', id: 'local', text: 'changed' }).success,
@@ -277,7 +288,15 @@ test('image attachment bytes survive private state reload and malformed image pa
           prompt: 'Inspect snapshot',
           startedAt: 100,
           status: 'completed',
-          blocks: [],
+          blocks: [
+            {
+              id: 'image:turn',
+              kind: 'image',
+              text: '',
+              title: 'Agent image',
+              image,
+            },
+          ],
           attachment,
           attachments: [attachment],
         },
@@ -288,7 +307,7 @@ test('image attachment bytes survive private state reload and malformed image pa
     await restored.load();
     assert.deepEqual(restored.data.sessions, store.data.sessions);
     const data = JSON.parse(await readFile(path.join(directory, 'state.json'), 'utf8'));
-    data.sessions[0].turns[0].attachments[0].image.data = 'invalid base64';
+    data.sessions[0].turns[0].blocks[0].image.data = 'invalid base64';
     const corrupted = JSON.stringify(data);
     await writeFile(path.join(directory, 'state.json'), corrupted);
     await assert.rejects(new StateStore(directory).load(), /not been overwritten/);

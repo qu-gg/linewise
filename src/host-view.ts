@@ -348,7 +348,8 @@ export class HostView {
     if (isChatRequest(request)) return void (await this.chat.localAction(request));
     if (['review', 'keep', 'discard', 'keepAll', 'discardAll'].includes(request.type))
       return this.review(request);
-    if (['openFolder', 'copyTool', 'link'].includes(request.type)) return this.utility(request);
+    if (['openFolder', 'copyTool', 'link', 'openImage'].includes(request.type))
+      return this.utility(request);
     return this.actions.dispatch(request);
   }
 
@@ -414,6 +415,7 @@ export class HostView {
       await vscode.commands.executeCommand('vscode.openFolder');
       return;
     }
+    if (request.type === 'openImage') return this.openImage(request.id);
     if (request.type === 'copyTool') return this.copyTool(request.id);
     if (request.type === 'link') {
       const uri = vscode.Uri.parse(request.href);
@@ -421,6 +423,15 @@ export class HostView {
         throw new Error('Only explicit web or email links are supported here.');
       await vscode.env.openExternal(uri);
     }
+  }
+
+  private async openImage(id: string) {
+    const block = this.active()
+      ?.turns.flatMap((current) => current.blocks)
+      .find((candidate) => candidate.id === id && candidate.kind === 'image' && candidate.image);
+    if (!block?.image) throw new Error('Image is no longer available.');
+    const uri = this.files.imageSnapshots.capture(block.image);
+    await vscode.commands.executeCommand('vscode.open', uri);
   }
 
   private async copyTool(id: string) {

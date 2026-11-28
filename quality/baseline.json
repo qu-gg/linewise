@@ -35,8 +35,8 @@
       "max": { "cyclomatic": 14 }
     },
     "src/state.ts": {
-      "reason": "UX-12 persists bounded applied and suggestion proposal images alongside the existing review schema.",
-      "max": { "fileLines": 503 }
+      "reason": "UX-12 review images and UX-09 bounded agent transcript images extend the existing persisted state schema.",
+      "max": { "fileLines": 512 }
     }
   },
   "coverageFloors": {

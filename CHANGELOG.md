@@ -16,6 +16,12 @@
   rerenders and prompt recall, Home/End and word navigation stay native,
   caret/selection/scroll survive state updates, and the textarea auto-grows
   within its bounded height.
+- Render one bounded agent-supplied PNG/JPEG/WebP image from an agent message,
+  thought, or tool result in the transcript. Images use validated `data:`
+  markup, escaped alt/caption text, and an explicit **Open** action; invalid or
+  oversized content leaves a short note. Images persist with the turn, Markdown
+  images stay closed, the chat CSP permits only `img-src data:`, and transcript
+  images are never resent to the model or treated as provider image support.
 
 ## 0.1.10
 

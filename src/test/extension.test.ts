@@ -15,6 +15,8 @@ const { deactivate } = await import('../extension.js');
 test('host activation publishes a CSP-protected view and rejects untrusted sidebar actions', async (context) => {
   const host = await setup(context);
   assert.match(view.webview.html, /default-src 'none'/);
+  assert.match(view.webview.html, /img-src data:;/);
+  assert.doesNotMatch(view.webview.html, /img-src[^;]*(?:https?:|blob:|\*)/);
   assert.match(view.webview.html, /script-src 'nonce-/);
   assert.equal(host.status()!.connected, false);
   await assert.rejects(
