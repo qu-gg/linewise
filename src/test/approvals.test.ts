@@ -95,3 +95,72 @@ test('synchronous cancellation during publication cannot leave a pending request
   assert.equal(await approvals.request(prompt(), signal.signal, () => true), false);
   assert.equal(approvals.snapshot().approvalCount, 0);
 });
+
+test('decision requests resolve allow, skip and only grants offered by the captured prompt', async () => {
+  const approvals = new Approvals(() => {});
+  const file = (grants: ApprovalPrompt['grants']): ApprovalPrompt => ({
+    kind: 'file',
+    title: 'Allow outside-workspace write?',
+    summary: '/tmp/file',
+    details: 'diff',
+    notice: 'Outside the workspace.',
+    grants,
+    tempRoot: '/tmp',
+  });
+  const once = approvals.requestDecision(
+    file(['temp-write-session', 'write-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow');
+  assert.equal(await once, 'allow');
+  const read = approvals.requestDecision(
+    file(['read-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'read-session');
+  assert.equal(await read, 'read-session');
+  const write = approvals.requestDecision(
+    file(['write-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow', 'write-session');
+  assert.equal(await write, 'write-session');
+  const forged = approvals.requestDecision(
+    file(['read-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow', 'write-session');
+  assert.equal(await forged, 'skip');
+  assert.equal(approvals.snapshot().approvalCount, 0);
+  const unoffered = approvals.requestDecision(
+    file(['read-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'temp-write-session');
+  assert.equal(await unoffered, 'skip');
+  assert.equal(approvals.snapshot().approvalCount, 0);
+});
+
+test('the boolean request adapter allows only once and decision overflow fails closed', async () => {
+  const approvals = new Approvals(() => {});
+  const allowed = approvals.request(prompt(), new AbortController().signal, () => true);
+  approvals.decide(approvals.snapshot().approval!.id, 'allow');
+  assert.equal(await allowed, true);
+  const skipped = approvals.request(prompt(), new AbortController().signal, () => true);
+  approvals.decide(approvals.snapshot().approval!.id, 'skip');
+  assert.equal(await skipped, false);
+  const pending = Array.from({ length: 8 }, () =>
+    approvals.requestDecision(prompt(), new AbortController().signal, () => true),
+  );
+  assert.equal(
+    await approvals.requestDecision(prompt(), new AbortController().signal, () => true),
+    'skip',
+  );
+  approvals.cancel();
+  assert.deepEqual(await Promise.all(pending), Array(8).fill('skip'));
+});

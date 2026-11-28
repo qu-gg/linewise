@@ -23,10 +23,6 @@ export abstract class HostOperations {
   protected get connecting() {
     return this.operation?.kind === 'connect' || this.operation?.kind === 'select';
   }
-  protected get historyChanging() {
-    return this.operation?.kind === 'history';
-  }
-
   protected beginOperation(kind: Operation) {
     if (this.operation) throw new Error('Wait for the current operation to finish.');
     const operation = { kind };

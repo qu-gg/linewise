@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { assertNotControlPath } from './control-paths.js';
 import { PathGuard } from './review.js';
 
 export function hasShebang(content: string): boolean {
@@ -77,6 +78,7 @@ async function resolvePath(
   mutation = true,
 ): Promise<string> {
   const resolved = (await new PathGuard([]).resolve(path.resolve(cwd, target))).path;
+  assertNotControlPath(resolved);
   if (
     !artifacts ||
     resolved === artifacts ||

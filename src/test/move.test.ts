@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PathGuard, ReviewJournal } from '../review.js';
-import type { Change, TextFiles } from '../review.js';
+import type { ApprovalDecision, Change, FileOperation, TextFiles } from '../review.js';
+import { SessionGrants } from '../session-grants.js';
 
 async function fixture(context: TestContext) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'omp-move-'));
@@ -241,4 +242,62 @@ test('recovery removes an unapplied paired intent only when both original preima
   assert.deepEqual(current.journal.list(), []);
   assert.equal(current.data.get(current.source), 'original');
   assert.equal(current.data.has(current.destination), false);
+});
+
+test('move grants require both paths inside one temp root or a generic write grant', async (context) => {
+  const current = await fixture(context);
+  const tempRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), 'omp-move-grant-')));
+  const elsewhere = await mkdtemp(path.join(os.tmpdir(), 'omp-move-elsewhere-'));
+  context.after(() => rm(elsewhere, { recursive: true, force: true }));
+  context.after(() => rm(tempRoot, { recursive: true, force: true }));
+  const grants = new SessionGrants();
+  grants.bind('owner', 'owner');
+  let decision: ApprovalDecision = 'temp-write-session';
+  const operations: FileOperation[] = [];
+  const journal = new ReviewJournal(
+    current.files,
+    new PathGuard([current.root]),
+    async () => false,
+    async () => {},
+    [],
+    {
+      grants,
+      tempRoot,
+      decide: async (operation) => {
+        operations.push(operation);
+        return decision;
+      },
+    },
+  );
+  const source = path.join(tempRoot, 'grant-source.txt');
+  const destination = path.join(tempRoot, 'grant-destination.txt');
+  current.data.set(source, 'source');
+  await journal.move('owner', source, destination);
+  assert.equal(operations.length, 1);
+  assert.equal(operations[0]!.kind, 'move');
+  assert.equal(current.data.get(destination), 'source');
+  assert.equal(grants.presentation().tempWriteSession, true);
+  const nextSource = path.join(tempRoot, 'grant-next-source.txt');
+  const nextDestination = path.join(tempRoot, 'grant-next-destination.txt');
+  current.data.set(nextSource, 'next');
+  await journal.move('owner', nextSource, nextDestination);
+  assert.equal(operations.length, 1);
+  const asymmetricSource = path.join(tempRoot, 'asymmetric-source.txt');
+  const asymmetricDestination = path.join(elsewhere, 'asymmetric-destination.txt');
+  current.data.set(asymmetricSource, 'asymmetric');
+  await assert.rejects(
+    journal.move('owner', asymmetricSource, asymmetricDestination),
+    /not approved/,
+  );
+  assert.equal(current.data.get(asymmetricSource), 'asymmetric');
+  assert.equal(current.data.has(asymmetricDestination), false);
+  decision = 'write-session';
+  await journal.move('owner', asymmetricSource, asymmetricDestination);
+  assert.equal(current.data.get(asymmetricDestination), 'asymmetric');
+  assert.equal(grants.presentation().writeSession, true);
+  const genericSource = path.join(elsewhere, 'generic-source.txt');
+  const genericDestination = path.join(elsewhere, 'generic-destination.txt');
+  current.data.set(genericSource, 'generic');
+  await journal.move('owner', genericSource, genericDestination);
+  assert.equal(current.data.get(genericDestination), 'generic');
 });

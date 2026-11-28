@@ -36,6 +36,7 @@ import type { PermissionMode } from './terminal-policy.js';
 import type { Provenance } from './review-types.js';
 import { browserApproval, commandApproval } from './approval-prompts.js';
 import type { RequestApproval } from './approvals.js';
+import type { SessionGrants } from './session-grants.js';
 
 export interface ToolScope {
   sessionId: string;
@@ -75,6 +76,7 @@ export class HostTools {
     private readonly mutationDirectory?: string,
     private readonly requestApproval: RequestApproval = async () => false,
     private readonly requestQuestions: RequestQuestions = askQuestions,
+    private readonly grants?: SessionGrants,
   ) {}
   begin(scope: ToolScope): void {
     setNodeRuntimeMode(this.nodeRuntime());
@@ -87,6 +89,8 @@ export class HostTools {
       abort,
       signal: AbortSignal.any([scope.signal, abort.signal]),
     };
+    if (!vscode.workspace.isTrusted) this.grants?.clear();
+    this.grants?.bind(scope.sessionId, scope.owner);
   }
 
   get cleanupFailed(): boolean {

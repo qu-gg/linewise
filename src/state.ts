@@ -202,7 +202,6 @@ function historyBookkeeping(entries: HistorySnapshot['entries'], offset: number)
         entry.parentId === (entries[offset + index - 1]?.id ?? null),
     );
 }
-
 function verifyRetainedHistory(
   before: HistorySnapshot['entries'],
   after: HistorySnapshot['entries'],
@@ -291,6 +290,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       type: z.literal('approval'),
       id: z.string().uuid(),
       decision: z.enum(['allow', 'skip']),
+      grant: z.enum(['read-session', 'temp-write-session', 'write-session']).optional(),
     })
     .strict(),
   z

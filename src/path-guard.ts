@@ -1,8 +1,27 @@
+import { realpathSync } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { assertNotControlPath, controlRoots } from './control-paths.js';
+
+export { assertNotControlPath } from './control-paths.js';
+
+/** Canonical temp root shared by enforcement and the approval prompt. */
+export function canonicalTempRoot(
+  resolve: (target: string) => string = realpathSync,
+): string | undefined {
+  try {
+    return resolve(tmpdir());
+  } catch {
+    return undefined;
+  }
+}
 
 export class PathGuard {
-  constructor(private readonly roots: readonly string[]) {}
+  constructor(
+    private readonly roots: readonly string[],
+    private readonly controls: readonly string[] = controlRoots(),
+  ) {}
 
   async authorizeRead(
     target: string,
@@ -25,6 +44,10 @@ export class PathGuard {
       throw new Error('Only absolute filesystem paths without traversal are supported.');
     }
     const resolved = await this.canonical(target);
+    const canonicalControls = await Promise.all(
+      this.controls.map((root) => realpath(root).catch(() => path.resolve(root))),
+    );
+    assertNotControlPath(resolved, canonicalControls);
     const roots = await Promise.all(this.roots.map((root) => realpath(root)));
     const inside = roots.some((root) => {
       const relative = path.relative(root, resolved);

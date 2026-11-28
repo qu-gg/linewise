@@ -1,7 +1,9 @@
 import path from 'node:path';
 import { createTwoFilesPatch } from 'diff';
 import type { ApprovalPrompt } from './approvals.js';
-import type { Approval } from './review.js';
+import { canonicalTempRoot } from './path-guard.js';
+import type { Approval, FileGrant, FileOperation } from './review-types.js';
+import { insidePath } from './review-types.js';
 import type { TerminalCommand } from './terminal.js';
 import type { BrowserRequest } from './browser-policy.js';
 
@@ -62,25 +64,91 @@ export function browserApproval(request: BrowserRequest, executablePath?: string
   };
 }
 
-export function fileApproval(operation: Parameters<Approval>[0]): ApprovalPrompt {
-  const details =
-    operation.kind === 'read'
-      ? 'The requested file content will be sent to the configured model provider.'
-      : createTwoFilesPatch(
-          operation.path,
-          operation.destination ?? operation.path,
-          operation.before ?? '',
-          operation.after ?? '',
-        );
+export interface FileApprovalOptions {
+  grants?: readonly FileGrant[];
+  tempRoot?: string;
+}
+
+function usableRoot(value: string | undefined): string | undefined {
+  return value &&
+    path.isAbsolute(value) &&
+    !value.includes('\0') &&
+    !value.split(/[\\/]/).includes('..')
+    ? path.normalize(value)
+    : undefined;
+}
+
+function fileDetails(operation: FileOperation): string {
+  return operation.kind === 'read'
+    ? 'The requested file content will be sent to the configured model provider.'
+    : createTwoFilesPatch(
+        operation.path,
+        operation.destination ?? operation.path,
+        operation.before ?? '',
+        operation.after ?? '',
+      );
+}
+
+function approvalTempRoot(
+  operation: FileOperation,
+  options: FileApprovalOptions,
+): string | undefined {
+  if (operation.kind === 'read') return undefined;
+  const usable = usableRoot(options.tempRoot);
+  if (usable !== undefined) return usable;
+  return options.tempRoot ? undefined : canonicalTempRoot();
+}
+
+function underTempRoot(operation: FileOperation, root: string | undefined): boolean {
+  if (operation.kind === 'read' || root === undefined) return false;
+  if (!insidePath(root, operation.path)) return false;
+  return (
+    operation.kind !== 'move' ||
+    (operation.destination !== undefined && insidePath(root, operation.destination))
+  );
+}
+
+function eligibleGrants(operation: FileOperation, underTemp: boolean): readonly FileGrant[] {
+  if (operation.kind === 'read') return ['read-session'];
+  return underTemp ? ['temp-write-session', 'write-session'] : ['write-session'];
+}
+
+function offeredGrants(
+  eligible: readonly FileGrant[],
+  requested?: readonly FileGrant[],
+): readonly FileGrant[] {
+  return requested ? eligible.filter((grant) => requested.includes(grant)) : eligible;
+}
+
+function fileNotice(operation: FileOperation, grants: readonly FileGrant[]): string {
+  if (operation.kind === 'read')
+    return grants.includes('read-session')
+      ? 'File content will be sent to the configured model. This session only; reads only. It does not authorize commands or writes.'
+      : 'File content will be sent to the configured model. Allow applies once.';
+  const sessionWrite = grants.includes('temp-write-session') || grants.includes('write-session');
+  return sessionWrite
+    ? 'Outside the workspace. This session only: outside-workspace create, edit, delete and move. It does not authorize commands, reads, fetch or browser actions.'
+    : 'Outside the workspace. Allow applies once.';
+}
+
+export function fileApproval(
+  operation: Parameters<Approval>[0],
+  options: FileApprovalOptions = {},
+): ApprovalPrompt {
+  const root = approvalTempRoot(operation, options);
+  const underTemp = underTempRoot(operation, root);
+  const grants = offeredGrants(eligibleGrants(operation, underTemp), options.grants);
   return {
     kind: 'file',
     title: `Allow outside-workspace ${operation.kind}?`,
     summary: visible(operation.path),
     destination: operation.destination === undefined ? undefined : visible(operation.destination),
-    details: visible(details),
-    notice:
-      operation.kind === 'read'
-        ? 'File content will be sent to the configured model. Allow applies once.'
-        : 'Outside the workspace. Allow applies once.',
+    details: visible(fileDetails(operation)),
+    notice: fileNotice(operation, grants),
+    grants,
+    tempRoot:
+      underTemp && grants.includes('temp-write-session') && root !== undefined
+        ? visible(root)
+        : undefined,
   };
 }
