@@ -166,7 +166,7 @@ The extension ID remains `vs-omp-local.vs-omp`, and settings/command IDs retain 
 
 ## Control And Limits
 
-Review is independent of Git. Pending edits accumulate across prompts; stale or externally changed records are hidden from the actionable list and never overwrite newer user or external changes. Keep/Undo covers journaled file-tool changes, **not shell side effects or conversation history**.
+Review is independent of Git. Pending edits accumulate across prompts; formatter, command, or user changes are rebased into the pending review from its recorded original instead of blocking later agent edits. Moves and unreadable/incomplete journal operations remain explicit conflicts. Keep/Undo covers journaled file-tool changes, **not shell side effects or conversation history**.
 
 Commands run with your host permissions, **not in an OS sandbox**. Command Rules is the default; Ask, window-scoped Allow All, and explicitly confirmed YOLO are available. YOLO's static denylist is best effort, not a destruction detector. File-tool outside-workspace approval and URL/browser consent remain separate.
 

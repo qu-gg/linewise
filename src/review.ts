@@ -353,13 +353,17 @@ export class ReviewJournal {
     return this.serial(async () => {
       let updated = false;
       for (const change of [...this.changes]) {
+        const previous = change.after;
         const state = await this.recoveredState(change);
         if (state === null) {
           this.changes = this.changes.filter((candidate) => candidate.id !== change.id);
           updated = true;
-        } else if (change.state !== state) {
-          change.state = state;
-          updated = true;
+        } else {
+          if (change.state !== state) {
+            change.state = state;
+            updated = true;
+          }
+          if (change.after !== previous) updated = true;
         }
       }
       if (updated) await this.persist(this.list());
@@ -509,6 +513,16 @@ export class ReviewJournal {
     );
   }
 
+  private rebaseExternal(change: Change, current: string | null): void {
+    const previousHunks = reviewHunks(change);
+    change.after = current;
+    change.applied = current;
+    change.suggestion = current;
+    change.updatedAt = Date.now();
+    change.state = 'pending';
+    change.hunkIds = hunkIdentities({ ...change, state: 'pending' }, previousHunks);
+  }
+
   private async recoveredState(change: Change): Promise<Change['state'] | null> {
     try {
       if (change.destination) {
@@ -526,7 +540,10 @@ export class ReviewJournal {
         if (change.state === 'conflict') return 'conflict';
         return change.before === change.after ? null : 'pending';
       }
-      return 'conflict';
+      if (current === null || change.after === null) return 'conflict';
+      this.checkText(current);
+      this.rebaseExternal(change, current);
+      return change.before === current ? null : 'pending';
     } catch {
       return 'conflict';
     }

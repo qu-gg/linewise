@@ -7,8 +7,12 @@
   viewport slider, VS Code diff theme tokens, and edit-before-Keep proposals.
   Edited proposals remain pending review content until Keep, support Reset to
   suggestion, and keep whole-file Keep/Undo available while hunk controls are
-  disabled. The review journal records the exact applied bytes and refuses
-  stale or externally changed preimages.
+  disabled. The review journal records the exact applied bytes.
+- Rebase pending file reviews across external formatter, command, or user
+  edits instead of blocking the next agent edit. The next write continues from
+  current disk; Keep accepts the current file and Undo restores the recorded
+  original baseline. Moves, unreadable files, and incomplete journal
+  operations remain explicit conflicts.
 
 ## 0.1.9
 

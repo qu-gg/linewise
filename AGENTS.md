@@ -25,6 +25,6 @@ The `read` tool accepts local regular files and directories, not URLs or interna
 
 ## Review Recovery
 
-If an edit reports `File has newer changes` or `Native edit preimage is stale`, read the current file once and retry. Linewise supersedes a stale pending change when disk content has returned to the review baseline; do not force an edit over unrelated user work.
+If an edit reports `Native edit preimage is stale`, read the current file once and retry. External formatter, user, or command edits are rebased into the pending review from the recorded baseline; the next agent edit uses current disk after the fresh read. Moves, unreadable files, and incomplete journal operations remain explicit conflicts.
 
 For release-ready evidence, run **Linewise: Prepare Pull Request**. It requires a clean branch that is not behind `origin/main`, runs the repository `check`/`verify`/`test` script with the host runtime, and copies a verification-backed PR body without creating or pushing the pull request.

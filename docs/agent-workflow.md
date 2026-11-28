@@ -6,11 +6,11 @@ Linewise appends a small trusted baseline to every agent session, independent of
 
 ## Review Recovery
 
-An external formatter, Git checkout, or editor save can change a file while a review is pending. If disk content returns to the review baseline, the next agent edit supersedes the stale pending record instead of blocking. **Discard** is a no-op when disk already matches the baseline; genuinely different user content still causes a conflict.
+An external formatter, Git checkout, editor save, or user edit can change a file while review is pending. Linewise rebases the pending review from its recorded original to current disk content; the next agent edit after a fresh read uses current disk as its preimage, so formatter and user bytes remain part of the visible proposal instead of blocking further work. If disk returns to the review baseline, the stale record is superseded. Moves, unreadable files, and incomplete journal operations remain explicit conflicts.
 
-If an edit reports `File has newer changes` or `Native edit preimage is stale`, read the current file once and retry. Do not force an edit over unrelated user work.
+If an edit reports `Native edit preimage is stale`, read the current file once and retry. Do not force an edit over unrelated user work.
 
-The Changes list is an actionable projection: it shows only live, non-identical pending agent edits. Conflict snapshots remain in the journal for recovery, but stale or externally changed records do not appear as Keep/Undo rows.
+The Changes list is an actionable projection: it shows live, non-identical pending agent edits. Moves and unreadable/incomplete conflicts remain in the journal for recovery without becoming Keep/Undo rows.
 
 ## Agent Runtime
 

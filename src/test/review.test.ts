@@ -173,16 +173,20 @@ test('rejected outside reads and writes leave targets and journal unchanged', as
   }
 });
 
-test('newer user edits cannot be overwritten by discard or another agent write', async () => {
+test('external edits rebase the pending review so another agent write can continue', async () => {
   const current = await fixture();
   try {
     const target = path.join(current.root, 'test.txt');
+    current.data.set(target, 'baseline');
     await current.journal.write('session', target, 'agent');
     current.data.set(target, 'newer user work');
     await assert.rejects(current.journal.discard(current.journal.list()[0]!.id), /newer user/);
-    await assert.rejects(current.journal.write('session', target, 'overwrite'), /newer changes/);
-    assert.equal(current.data.get(target), 'newer user work');
-    assert.equal(current.journal.list()[0]!.state, 'conflict');
+    await current.journal.write('session', target, 'overwrite', undefined, 'newer user work');
+    assert.equal(current.data.get(target), 'overwrite');
+    const change = current.journal.list()[0]!;
+    assert.equal(change.before, 'baseline');
+    assert.equal(change.after, 'overwrite');
+    assert.equal(change.state, 'pending');
   } finally {
     await current.cleanup();
   }
@@ -386,7 +390,7 @@ test('recovery distinguishes unapplied intent, applied intent, conflicts and unr
     journal.list().map(({ id, state }) => [id, state]),
     [
       ['applied', 'pending'],
-      ['changed', 'conflict'],
+      ['changed', 'pending'],
       ['sticky', 'conflict'],
       ['unreadable', 'conflict'],
     ],
