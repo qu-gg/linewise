@@ -36,7 +36,7 @@ export async function activate(context: vscode.ExtensionContext) {
     owner.perform(() => owner.manageStorage(action)),
   );
   process.env.VS_OMP_STORAGE_ROOT = storage.directory;
-  process.env.VS_OMP_EXTENSION_ROOT = context.extensionUri.fsPath;
+  process.env.VS_OMP_EXTENSION_ROOT = path.join(context.extensionUri.fsPath, 'dist');
   process.env.VS_OMP_ARTIFACTS_ROOT = path.join(storage.directory, 'omp-sessions');
   owner = application = new OmpView(context, storage, output);
   await application.initialize();
