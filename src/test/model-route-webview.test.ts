@@ -40,6 +40,8 @@ test('new-chat route picker renders providers and sends the selected pin', () =>
     ['auto', 'optimal', 'baseten', 'nebius'],
   );
   assert.match(select.title, /OpenRouter default routing/);
+  assert.equal(select.getAttribute('aria-describedby'), null);
+  assert.equal(dom.window.document.querySelector('#model-route-status'), null);
   select.value = 'optimal';
   select.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   assert.deepEqual(messages.at(-1), { v: 1, type: 'modelRoute', value: 'optimal' });
@@ -86,6 +88,39 @@ test('Optimal is disabled when no provider metrics are available', () => {
   assert.equal(optimal.disabled, true);
   assert.match(optimal.title, /No provider reports both/);
   assert.equal(select.value, 'auto');
+  assert.equal(select.getAttribute('aria-describedby'), 'model-route-status');
+  const status = element('#model-route-status');
+  assert.equal(status.getAttribute('role'), 'status');
+  assert.match(status.textContent!, /Optimal unavailable: No provider reports both/);
+  assert.ok(status.querySelector('.codicon-info'));
+});
+
+test('a refresh reset notice replaces the disabled reason and keeps Auto selected', () => {
+  update({
+    configs: [model],
+    modelRoute: {
+      visible: true,
+      value: 'auto',
+      options: [
+        routes[0],
+        {
+          value: 'optimal',
+          name: 'Optimal',
+          description: 'No provider reports both 30-minute throughput and completion price.',
+          disabled: true,
+        },
+        routes[2],
+      ],
+      loading: false,
+      error: '',
+      notice: 'Optimal became unavailable; switched to Auto.',
+    },
+  });
+  const select = element<HTMLSelectElement>('#model-route');
+  assert.equal(select.value, 'auto');
+  assert.equal(select.getAttribute('aria-describedby'), 'model-route-status');
+  assert.match(element('#model-route-status').textContent!, /switched to Auto/);
+  assert.equal([...select.options].find((option) => option.value === 'optimal')!.disabled, true);
 });
 
 test('route picker is disabled while working and hidden when provider lookup fails', () => {

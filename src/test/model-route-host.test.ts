@@ -258,6 +258,8 @@ test('Optimal stays disabled and refuses launch without throughput metrics', asy
   const optimal = host.status()!.modelRoute.options.find((option) => option.value === 'optimal');
   assert.ok(optimal);
   assert.equal(optimal.disabled, true);
+  assert.match(optimal.description ?? '', /No provider reports both/);
+  assert.equal(host.status()!.modelRoute.notice, '');
   await assert.rejects(
     host.request({ type: 'modelRoute', value: 'optimal' }),
     /Optimal routing is unavailable/,

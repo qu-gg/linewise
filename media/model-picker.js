@@ -68,16 +68,31 @@ export function modelPicker(state, { escape, icon, working }) {
   return `<div class="model-control">${trigger}</div>`;
 }
 
+function routeStatusText(route) {
+  if (!route?.visible || !route.options?.length) return '';
+  if (route.notice) return route.notice;
+  const optimal = route.options.find((option) => option.value === 'optimal' && option.disabled);
+  if (!optimal) return '';
+  return `Optimal unavailable: ${optimal.description ?? 'no eligible provider metrics.'}`;
+}
+
+export function modelRouteStatus(state, { escape, icon }) {
+  const text = routeStatusText(state.modelRoute);
+  if (!text) return '';
+  return `<span id="model-route-status" class="model-route-status" role="status">${icon('info')}<span>${escape(text)}</span></span>`;
+}
+
 export function modelRoutePicker(state, { escape, working }) {
   const route = state.modelRoute;
   if (!route?.visible || !route.options?.length) return '';
   const selected = route.options.find((option) => option.value === route.value);
+  const status = routeStatusText(route);
   const title =
     selected?.description ??
     (route.loading
       ? 'Loading OpenRouter providers...'
       : 'OpenRouter provider routing for this new chat');
-  return `<select id="model-route" class="model-route" data-route="1" aria-label="OpenRouter provider" title="${escape(title)}" ${working() ? 'disabled' : ''}>${route.options.map((option) => `<option value="${escape(option.value)}" title="${escape(option.description ?? option.name)}" ${option.value === route.value ? 'selected' : ''} ${option.disabled ? 'disabled' : ''}>${escape(option.name)}</option>`).join('')}</select>`;
+  return `<select id="model-route" class="model-route" data-route="1" aria-label="OpenRouter provider" ${status ? 'aria-describedby="model-route-status"' : ''} title="${escape(title)}" ${working() ? 'disabled' : ''}>${route.options.map((option) => `<option value="${escape(option.value)}" title="${escape(option.description ?? option.name)}" ${option.value === route.value ? 'selected' : ''} ${option.disabled ? 'disabled' : ''}>${escape(option.name)}</option>`).join('')}</select>`;
 }
 
 export function modelPickerPopover(state, { escape, icon }) {

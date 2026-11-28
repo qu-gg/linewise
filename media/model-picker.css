@@ -54,6 +54,21 @@
   opacity: 0.5;
   cursor: default;
 }
+.model-route option:disabled {
+  color: var(--vscode-disabledForeground);
+}
+.model-route-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.model-route-status > span {
+  overflow-wrap: anywhere;
+}
+.model-route-status .codicon {
+  font-size: 12px;
+}
 footer {
   position: relative;
 }

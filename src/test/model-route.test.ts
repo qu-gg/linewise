@@ -88,7 +88,7 @@ test('route presentation defaults to Auto and exposes loaded providers', () => {
   const presentation = routePresentation(
     session(),
     model,
-    { model, loading: false, error: '', options: providers },
+    { model, loading: false, error: '', options: providers, notice: '' },
     undefined,
     0,
   );
@@ -109,7 +109,7 @@ test('route presentation defaults to Auto and exposes loaded providers', () => {
     routePresentation(
       session(),
       model,
-      { model, loading: false, error: 'offline', options: providers },
+      { model, loading: false, error: 'offline', options: providers, notice: '' },
       undefined,
       0,
     ).visible,
@@ -121,7 +121,7 @@ test('Optimal is disabled when no provider reports both metrics', () => {
   const presentation = routePresentation(
     session(),
     model,
-    { model, loading: false, error: '', options: blindProviders },
+    { model, loading: false, error: '', options: blindProviders, notice: '' },
     undefined,
     0,
   );
@@ -183,7 +183,14 @@ test('controller resolves Optimal to the best real provider and refuses stale me
 
   current = blindProviders;
   await routes.refresh();
-  assert.throws(() => routes.pendingLaunch(), /Optimal routing is unavailable/);
+  assert.equal(routes.presentation().value, 'auto');
+  assert.match(routes.presentation().notice, /switched to Auto/);
+  assert.equal(routes.pendingLaunch(), undefined);
+
+  current = providers;
+  await routes.refresh();
+  assert.equal(routes.presentation().notice, '');
+  assert.equal(routes.presentation().options[1]!.disabled, undefined);
 });
 
 test('controller refuses Optimal before any provider reports metrics', async () => {
@@ -191,6 +198,18 @@ test('controller refuses Optimal before any provider reports metrics', async () 
   await routes.refresh();
   assert.throws(() => routes.select('optimal'), /Optimal routing is unavailable/);
   assert.equal(routes.presentation().value, 'auto');
+});
+
+test('launch-time Optimal without metrics resets to Auto with a notice', async () => {
+  const { routes } = controller();
+  await routes.refresh();
+  routes.select('optimal');
+  routes.catalog = { model, loading: false, error: '', options: blindProviders, notice: '' };
+  assert.equal(routes.pendingLaunch(), undefined);
+  assert.equal(routes.presentation().value, 'auto');
+  assert.match(routes.presentation().notice, /switched to Auto/);
+  routes.select('auto');
+  assert.equal(routes.presentation().notice, '');
 });
 
 test('controller refuses provider changes after turns or with pending changes', async () => {
