@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Stop history edits and retries from creating duplicate live sessions. The
+  pre-edit conversation is still retained for recovery, but it is archived and
+  appears only under **Show archived**; restore it before reopening. This also
+  applies to the recovery copy made by **Retry**.
+- Explain elevated-permission resets. An **Edit and Continue** or fork history
+  rollback still resets **Allow All**/**YOLO** to the default mode, but the chat
+  now shows a banner saying so instead of silently changing the status bar.
+
 ## 0.1.11
 
 Feature release for composer reliability, bounded transcript images, and richer OpenRouter routing.

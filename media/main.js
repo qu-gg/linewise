@@ -128,7 +128,7 @@ function render() {
   const manager = wide ? '' : sessionManager(state, ui);
   const sidebar = wide ? sessionSidebar(state, ui) : '';
   const header = toolbar(state, button, escape);
-  const banner = statusBanner(state.error || notice, icon, escape);
+  const banner = statusBanner(state.error || state.notice || notice, icon, escape);
   const transcriptSection = renderTranscript(state, transcriptUi());
   const footer = composer(state, draft, {
     button,

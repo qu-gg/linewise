@@ -104,3 +104,12 @@ test('stable live regions announce status and errors without announcing streamed
   assert.equal(element('[role="alert"]').textContent, 'Action failed');
   observer.disconnect();
 });
+
+test('host notices use the status banner and errors take precedence', () => {
+  update({ notice: 'Command permissions reset to Default after a history edit or fork.' });
+  assert.match(element('.attention').textContent!, /reset to Default/);
+  update({ error: 'A blocking error' });
+  assert.match(element('.attention').textContent!, /A blocking error/);
+  update({ error: '', notice: '' });
+  assert.equal(dom.window.document.querySelector('.attention'), null);
+});

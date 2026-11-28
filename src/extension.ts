@@ -446,6 +446,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     if (this.permissionMode !== 'all' && this.permissionMode !== 'yolo') return;
     this.tools?.resetPermissions();
     this.permissionMode = this.tools?.permissions ?? defaultPermissionMode();
+    this.notice = 'Command permissions reset to Default after a history edit or fork.';
   }
 
   private async finishTools(tools = this.tools): Promise<void> {
@@ -469,10 +470,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     });
     if (id === 'model') void this.modelRoutes.refresh();
   }
-
   snapshot() {
     return {
-      ...connectionPresentation(this.client, this.view.active()),
+      ...connectionPresentation(this.client, this.view.active(), this.notice),
       permissions: this.permissionMode ?? 'rules',
       busy: Boolean(this.operation && !this.connecting),
       connecting: this.connecting,

@@ -37,9 +37,17 @@ interface BranchContext {
 
 async function editConversation({ store, target, forkId, before, snapshot }: BranchContext) {
   const { client, session, entryId, index } = target;
-  store.data.sessions.push(
-    cloneSession(session, forkId, snapshot, session.turns.length, `${session.label} (before edit)`),
+  const backup = cloneSession(
+    session,
+    forkId,
+    snapshot,
+    session.turns.length,
+    `${session.label} (before edit)`,
   );
+  // The pre-edit conversation is a recovery copy, not a live chat. Archive it so
+  // the sidebar does not present it as a duplicate of the session being edited.
+  backup.archivedAt = Date.now();
+  store.data.sessions.push(backup);
   session.historyTransition = { before, entryId, keepTurns: index, archiveId: forkId };
   await store.save();
   await client.closeSession(forkId);

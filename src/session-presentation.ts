@@ -57,9 +57,11 @@ export function applyCompactionUsage(
 export function connectionPresentation(
   client: OmpClient | undefined,
   session: SavedSession | undefined,
+  notice = '',
 ) {
   return {
     connected: Boolean(client?.connected),
+    notice,
     canHistory: Boolean(
       client?.connected && client.historyAvailable && !session?.historyTransition,
     ),
