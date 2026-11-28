@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.10
+
+Review-focused release for Local-style inline parity and resilient pending edits.
 
 - Add Local-style review navigation and editing to the full-file inline editor:
   wrapped proposed text, added/removed overview marks with a draggable
@@ -13,6 +15,9 @@
   current disk; Keep accepts the current file and Undo restores the recorded
   original baseline. Moves, unreadable files, and incomplete journal
   operations remain explicit conflicts.
+- Keep the local Linux x64, VS Code 1.147.0 and OMP 19.2.1 acceptance profile.
+  Remote-SSH, multi-root lifecycle and other platforms remain outside that
+  profile. No Marketplace distribution is included.
 
 ## 0.1.9
 
