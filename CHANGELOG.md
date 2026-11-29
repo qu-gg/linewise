@@ -10,6 +10,8 @@
   tool while the Linewise guard still validates the read-only delegation shape
   and child tools. Live matrix subagents are pinned to the selected model, and
   concurrent guard writes use unique temporary files.
+- Tell host and delegated child models that read paths must be non-empty and
+  that `.` is the workspace root.
 - Enable native OMP `task` for read-only delegated subagents. The child may use
   `read`, `grep`, and `glob` inside its workspace; writes, edits, shells,
   terminals, web, browser, questions, task spawning, rename, code actions,

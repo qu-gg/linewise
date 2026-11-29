@@ -393,7 +393,7 @@ export async function run(): Promise<void> {
   }
   const readout = await prompt(
     api,
-    'Please take a look over the given repository and give a readout on what it does and how it achieves it. Do not create a todo list for this small repository.',
+    'Please take a look over the given repository and give a readout on what it does and how it achieves it. Use read only with an explicit non-empty path; the workspace root is "." and an empty path is invalid. Do not create a todo list for this small repository.',
   );
   assert.match(readout, /parcel.*(?:shipping|quote)|shipping.*calculator/i);
   assert.match(readout, /7|seven/i);
