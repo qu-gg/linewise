@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { liveSettings } from './live-guard.mjs';
 
@@ -56,9 +56,12 @@ const cases = selectedCases(process.argv.slice(2));
 const startedAt = new Date().toISOString();
 const results = [];
 let failed = false;
+let budgetExhausted = 0;
+let workflowFailed = 0;
 
 for (const scenario of cases) {
   console.log(`\n=== live matrix: ${limits.model} / ${scenario} ===`);
+  const resultFile = path.join('reports', 'live', `.case-${process.pid}-${scenario}.json`);
   const result = spawnSync(process.execPath, ['scripts/test-extension.mjs'], {
     cwd: process.cwd(),
     env: {
@@ -66,6 +69,7 @@ for (const scenario of cases) {
       VS_OMP_LIVE_TESTS: '1',
       VS_OMP_LIVE_MODEL: limits.model,
       VS_OMP_LIVE_CASE: scenario,
+      VS_OMP_LIVE_RESULT_FILE: resultFile,
       VS_OMP_LIVE_SECONDS: String(limits.seconds),
       VS_OMP_LIVE_REQUESTS: String(limits.requests),
       VS_OMP_LIVE_TOOLS: String(limits.tools),
@@ -76,25 +80,42 @@ for (const scenario of cases) {
     stdio: 'inherit',
   });
   const passed = result.status === 0;
+  let classification = passed ? 'pass' : 'workflow';
+  try {
+    const recorded = JSON.parse(await readFile(resultFile, 'utf8'));
+    if (recorded.classification) classification = recorded.classification;
+  } catch {
+    // Classification is optional; fall back to workflow.
+  }
+  await rm(resultFile, { force: true });
   failed ||= !passed;
+  if (classification === 'budget') budgetExhausted++;
+  if (classification === 'workflow') workflowFailed++;
   results.push({
     scenario,
     passed,
+    classification,
     status: result.status,
     signal: result.signal,
     requests: limits.requests,
     tools: limits.tools,
     tokens: limits.tokens,
   });
-  if (!passed) console.error(`FAIL: ${limits.model} / ${scenario}`);
+  if (!passed) console.error(`${classification.toUpperCase()}: ${limits.model} / ${scenario}`);
 }
 
+const summary = {
+  passed: results.filter((result) => result.passed).length,
+  budgetExhausted,
+  workflowFailed,
+};
 const report = {
   schema: 1,
   model: limits.model,
   startedAt,
   finishedAt: new Date().toISOString(),
   limits,
+  summary,
   results,
 };
 await mkdir(path.join('reports', 'live'), { recursive: true, mode: 0o700 });
@@ -104,5 +125,8 @@ const file = path.join(
   `matrix-${startedAt.replaceAll(':', '-').replaceAll('.', '-')}.json`,
 );
 await writeFile(file, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
-console.log(`\nLive matrix report: ${file}`);
+console.log(
+  `\nLive matrix summary: ${summary.passed} passed, ${summary.budgetExhausted} budget-exhausted, ${summary.workflowFailed} workflow-failed.`,
+);
+console.log(`Live matrix report: ${file}`);
 if (failed) process.exitCode = 1;

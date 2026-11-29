@@ -42,6 +42,17 @@ if (installed) {
   assert.ok(['fresh-install', 'update-rollback'].includes(path.basename(installed)));
 }
 
+async function classifyLiveFailure(file) {
+  try {
+    const report = JSON.parse(await readFile(file, 'utf8'));
+    return report.refused?.some((reason) => /budget|deadline/i.test(reason))
+      ? 'budget'
+      : 'workflow';
+  } catch {
+    return 'workflow';
+  }
+}
+
 async function isolatedExtension(directory) {
   if (process.env.VS_OMP_VSIX) {
     const extracted = path.join(directory, 'package');
@@ -240,6 +251,14 @@ try {
   throw error;
 } finally {
   if (originalSettings) await writeFile(settingsFile, originalSettings, { mode: 0o600 });
+  if (live && process.env.VS_OMP_LIVE_RESULT_FILE) {
+    const classification = passed ? 'pass' : await classifyLiveFailure(liveReport);
+    await writeFile(
+      process.env.VS_OMP_LIVE_RESULT_FILE,
+      JSON.stringify({ scenario: process.env.VS_OMP_LIVE_CASE, passed, classification }),
+      { mode: 0o600 },
+    );
+  }
   if (passed) await rm(directory, { recursive: true, force: true });
   else console.error(`Retained failed extension-fixture evidence: ${directory}`);
 }
