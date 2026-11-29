@@ -256,8 +256,6 @@ The present implementation is OMP-specific. Harness neutrality is an architectur
 | <a id="sec-04"></a> `SEC-04` | research | Define portable session export/import compatibility.          | Distinguish inspectable export from resumable backup; validate schema, harness/provider identity, private paths, and authority. |
 | <a id="sec-05"></a> `SEC-05` | open     | Add one webview message/CSP boundary regression.              | Unknown actions, stale owners, untrusted content, and unexpected network/worker routes cannot gain host authority.              |
 | <a id="sec-06"></a> `SEC-06` | open     | Document one concrete host/process/network threat scenario.   | State enforceable boundaries and residual risks with a discriminating check, not universal security certification.              |
-| <a id="sec-07"></a> `SEC-07` | open     | Add a native session-grant scope/revocation check.            | Verify session/owner binding, clearing on Stop/session/reload/trust/history, and control-path refusal; no native evidence yet.  |
-| <a id="sec-08"></a> `SEC-08` | open     | Verify the general external-write confirmation natively.      | Read/temp are one-click; all-external writes/deletes/moves need in-card confirmation and still respect control-path refusal.    |
 
 ## Accessibility And Performance
 
