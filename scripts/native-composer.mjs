@@ -34,13 +34,21 @@ export async function driveComposer(page, output, capture) {
         overflow: element.scrollWidth > element.clientWidth + 1,
       };
     });
-  const wide = await measure();
+  const settled = async () => {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const measured = await measure();
+      if (measured.height >= 48 && measured.height <= 160) return measured;
+      await page.waitForTimeout(25);
+    }
+    return measure();
+  };
+  const wide = await settled();
   assert.equal(wide.sizing, 'content');
   assert.ok(wide.height >= 48 && wide.height <= 160);
   assert.ok(wide.scrollHeight > wide.height);
   assert.equal(wide.overflow, false);
   await page.setViewportSize({ width: 320, height: 900 });
-  const narrow = await measure();
+  const narrow = await settled();
   assert.ok(narrow.height >= 48 && narrow.height <= 160);
   assert.equal(narrow.overflow, false);
   await page.setViewportSize(viewport ?? { width: 600, height: 900 });
