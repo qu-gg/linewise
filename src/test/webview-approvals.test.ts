@@ -15,6 +15,16 @@ const command = {
 function choose(action: string) {
   element<HTMLButtonElement>(`[data-approval="${action}"]`).click();
 }
+const outside = {
+  ...command,
+  id: 'file-grant',
+  kind: 'file',
+  destination: '/outside/new.txt',
+  configurable: false,
+  cwd: undefined,
+  grants: ['read-session', 'temp-write-session', 'write-session'],
+  tempRoot: '/tmp/linewise-temp',
+};
 
 test('command approval scrolls with the conversation outside collapsed activity and escapes payloads', () => {
   update({ busy: true, cancellable: true, approval: command, approvalCount: 2 });
@@ -141,6 +151,152 @@ test('file variants have no empty grant menu and composer Enter does not approve
   );
   update({ approval: { ...command, id: 'read-request', kind: 'file', configurable: false } });
   assert.equal(dom.window.document.querySelectorAll('.approval-file').length, 1);
+  update({ approval: { ...command, id: 'empty-grants', kind: 'file', grants: [] } });
+  assert.equal(dom.window.document.querySelector('.approval-menu'), null);
   update({ approval: undefined });
   assert.equal(dom.window.document.querySelector('.approval-card'), null);
+});
+
+test('file grants render the split menu and read/temp choices send exactly once', () => {
+  update({ busy: true, approval: outside });
+  const opener = element('[data-approval="menu"]');
+  const menu = element<HTMLElement>('.approval-menu');
+  assert.equal(opener.getAttribute('aria-haspopup'), 'menu');
+  assert.equal(opener.getAttribute('aria-controls'), menu.id);
+  assert.equal(opener.getAttribute('aria-expanded'), 'false');
+  assert.equal(menu.hidden, true);
+  choose('menu');
+  assert.equal(menu.hidden, false);
+  assert.equal(opener.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(
+    [...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent),
+    [
+      'Allow Once',
+      'Allow All Reads in This Session',
+      `Allow all under ${outside.tempRoot} for this session`,
+      'Allow All External Writes, Deletes and Moves for This Session',
+    ],
+  );
+  const generic = element('[data-approval="write-session"]');
+  assert.equal(generic.classList.contains('approval-external-grant'), true);
+  assert.equal(
+    element('[data-approval="read-session"]').classList.contains('approval-external-grant'),
+    false,
+  );
+  choose('read-session');
+  assert.deepEqual(messages, [
+    { v: 1, type: 'approval', id: outside.id, decision: 'allow', grant: 'read-session' },
+  ]);
+  assert.equal(dom.window.document.activeElement!.id, 'prompt');
+  assert.equal(element<HTMLButtonElement>('[data-approval="allow"]').disabled, true);
+  choose('skip');
+  assert.equal(messages.length, 1);
+
+  update({ approval: { ...outside, id: 'temp-grant' } });
+  choose('menu');
+  choose('temp-write-session');
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'approval',
+    id: 'temp-grant',
+    decision: 'allow',
+    grant: 'temp-write-session',
+  });
+  assert.equal(dom.window.document.activeElement!.id, 'prompt');
+
+  update({ approval: { ...outside, id: 'once-grant' } });
+  choose('menu');
+  choose('allow-once');
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'approval',
+    id: 'once-grant',
+    decision: 'allow',
+  });
+  assert.equal('grant' in messages.at(-1)!, false);
+});
+
+test('generic write grant needs an explicit in-card confirmation and cancel/escape never send', () => {
+  update({ busy: true, approval: outside });
+  choose('menu');
+  choose('write-session');
+  const confirmCard = element<HTMLElement>('.approval-confirm');
+  assert.equal(messages.length, 0);
+  assert.equal(confirmCard.hidden, false);
+  assert.equal(element<HTMLElement>('.approval-decisions').hidden, true);
+  assert.equal(confirmCard.getAttribute('role'), 'alertdialog');
+  assert.equal(confirmCard.getAttribute('aria-labelledby'), `approval-confirm-title-${outside.id}`);
+  assert.equal(
+    confirmCard.getAttribute('aria-describedby'),
+    `approval-confirm-detail-${outside.id}`,
+  );
+  assert.match(
+    confirmCard.textContent!,
+    /creating, editing, deleting and moving every outside path/,
+  );
+  assert.equal(dom.window.document.activeElement!.getAttribute('data-approval'), 'cancel-grant');
+
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+  );
+  assert.equal(messages.length, 0);
+  choose('cancel-grant');
+  assert.equal(messages.length, 0);
+  assert.equal(confirmCard.hidden, true);
+  assert.equal(element<HTMLElement>('.approval-decisions').hidden, false);
+  assert.equal(dom.window.document.activeElement!.id, `approval-menu-${outside.id}`);
+
+  choose('menu');
+  choose('write-session');
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  assert.equal(messages.length, 0);
+  assert.equal(confirmCard.hidden, true);
+  assert.equal(dom.window.document.activeElement!.id, `approval-menu-${outside.id}`);
+
+  choose('menu');
+  choose('write-session');
+  choose('confirm-grant');
+  assert.deepEqual(messages, [
+    { v: 1, type: 'approval', id: outside.id, decision: 'allow', grant: 'write-session' },
+  ]);
+  assert.equal(dom.window.document.activeElement!.id, 'prompt');
+  choose('confirm-grant');
+  choose('write-session');
+  assert.equal(messages.length, 1);
+});
+
+test('grant menu keyboard navigation never arms a grant or confirmation', () => {
+  update({ approval: outside });
+  const opener = element('[data-approval="menu"]');
+  opener.dispatchEvent(
+    new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+  );
+  const menu = element<HTMLElement>('.approval-menu');
+  assert.equal(menu.hidden, false);
+  assert.equal(dom.window.document.activeElement!.getAttribute('data-approval'), 'allow-once');
+  const forward = (key: string) =>
+    dom.window.document.activeElement!.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { key, bubbles: true }),
+    );
+  forward('ArrowDown');
+  assert.equal(dom.window.document.activeElement!.getAttribute('data-approval'), 'read-session');
+  forward('ArrowDown');
+  assert.equal(
+    dom.window.document.activeElement!.getAttribute('data-approval'),
+    'temp-write-session',
+  );
+  forward('End');
+  assert.equal(dom.window.document.activeElement!.getAttribute('data-approval'), 'write-session');
+  forward('Home');
+  assert.equal(dom.window.document.activeElement!.getAttribute('data-approval'), 'allow-once');
+  forward('ArrowUp');
+  assert.equal(dom.window.document.activeElement!.getAttribute('data-approval'), 'write-session');
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  assert.equal(menu.hidden, true);
+  assert.equal(dom.window.document.activeElement!.id, `approval-menu-${outside.id}`);
+  assert.equal(messages.length, 0);
 });

@@ -4,10 +4,50 @@ function control(action, name, label, id, icon) {
   return `<button type="button" class="icon-button" id="approval-${action}-${id}" data-approval="${action}" aria-label="${label}" title="${label}">${icon(name)}</button>`;
 }
 
-function approvalOptions(pending, id, icon) {
-  return pending.configurable
-    ? `${control('menu', 'chevron-down', 'Approval Options', id, icon)}<div class="approval-menu" role="menu" id="approval-options-${id}" aria-label="Approval Options" hidden><button type="button" role="menuitem" id="approval-settings-${id}" data-approval="settings">${icon('settings-gear')}Configure Command Rules...</button></div>`
-    : '';
+function menuItem(action, name, label, id, icon, className = '') {
+  const style = className ? ` class="${className}"` : '';
+  return `<button type="button"${style} role="menuitem" id="approval-${action}-${id}" data-approval="${action}">${icon(name)}${label}</button>`;
+}
+
+function fileGrantItems(pending, id, icon, escape) {
+  const offered = new Set(Array.isArray(pending.grants) ? pending.grants : []);
+  const items = [];
+  if (offered.has('read-session'))
+    items.push(menuItem('read-session', 'eye', 'Allow All Reads in This Session', id, icon));
+  if (offered.has('temp-write-session') && typeof pending.tempRoot === 'string' && pending.tempRoot)
+    items.push(
+      menuItem(
+        'temp-write-session',
+        'folder-library',
+        `Allow all under ${escape(pending.tempRoot)} for this session`,
+        id,
+        icon,
+      ),
+    );
+  if (offered.has('write-session'))
+    items.push(
+      menuItem(
+        'write-session',
+        'files',
+        'Allow All External Writes, Deletes and Moves for This Session',
+        id,
+        icon,
+        'approval-external-grant',
+      ),
+    );
+  return items.length ? [menuItem('allow-once', 'check', 'Allow Once', id, icon), ...items] : [];
+}
+
+function approvalOptions(pending, id, icon, escape) {
+  const items =
+    pending.kind === 'command'
+      ? pending.configurable
+        ? [menuItem('settings', 'settings-gear', 'Configure Command Rules...', id, icon)]
+        : []
+      : fileGrantItems(pending, id, icon, escape);
+  if (!items.length) return '';
+  const optionsId = `approval-options-${id}`;
+  return `<button type="button" class="icon-button" id="approval-menu-${id}" data-approval="menu" aria-label="Approval Options" title="Approval Options" aria-haspopup="menu" aria-controls="${optionsId}" aria-expanded="false">${icon('chevron-down')}</button><div class="approval-menu" role="menu" id="${optionsId}" aria-label="Approval Options" hidden>${items.join('')}</div>`;
 }
 
 function approvalPreview(pending, escape, icon) {
@@ -20,13 +60,31 @@ function approvalHeader(state, id, icon) {
   return `${state.approvalCount > 1 ? `<span class="approval-count">1/${state.approvalCount}</span>` : ''}${control('expand', display.expanded ? 'screen-normal' : 'screen-full', display.expanded ? 'Restore Confirmation Size' : 'Expand Confirmation Up', id, icon)}${control('close', 'close', 'Skip', id, icon)}`;
 }
 
+function grantConfirm(pending, id) {
+  if (
+    pending.kind !== 'file' ||
+    !Array.isArray(pending.grants) ||
+    !pending.grants.includes('write-session')
+  )
+    return '';
+  return `<div class="approval-confirm" role="alertdialog" aria-labelledby="approval-confirm-title-${id}" aria-describedby="approval-confirm-detail-${id}"${display.confirm ? '' : ' hidden'}><p class="approval-confirm-title" id="approval-confirm-title-${id}">Allow all file changes outside the workspace for this session?</p><p class="approval-confirm-detail" id="approval-confirm-detail-${id}">This covers creating, editing, deleting and moving every outside path until this session ends.</p><div class="approval-confirm-actions"><button type="button" class="approval-confirm-allow" id="approval-confirm-grant-${id}" data-approval="confirm-grant">Allow All Outside Changes</button><button type="button" class="approval-confirm-cancel" id="approval-cancel-grant-${id}" data-approval="cancel-grant" aria-label="Cancel allowing all outside changes">Cancel</button></div></div>`;
+}
+
+function approvalMeta(state, pending, escape, icon) {
+  const cwd = pending.cwd
+    ? `<span class="approval-cwd" title="${escape(pending.cwd)}">${escape(pending.cwd)}</span>`
+    : '';
+  return `<div class="approval-meta">${icon('vm')}<span>${escape(state.host ?? 'Local')}</span>${cwd}</div>`;
+}
+
 export function approvalCard(state, { escape, icon }, kind) {
   const pending = state.approval;
   if (display.id !== pending?.id) display = { id: pending?.id };
   if (!pending || pending.kind !== kind) return '';
   const id = escape(pending.id);
   const title = escape(pending.title);
-  return `<section id="approval-card-${id}" class="approval-card ${display.expanded ? 'expanded' : ''}" data-approval-id="${id}" role="region" aria-labelledby="approval-title-${id}" tabindex="-1"><header class="approval-header"><h2 id="approval-title-${id}">${title}</h2><div class="approval-header-actions">${approvalHeader(state, id, icon)}</div></header><div class="approval-body">${approvalPreview(pending, escape, icon)}<details class="approval-details" ${display.details ? 'open' : ''}><summary id="approval-details-${id}" data-approval="details">${icon('chevron-right')}Details</summary><pre>${escape(pending.details)}</pre></details></div><div class="approval-meta">${icon('vm')}<span>${escape(state.host ?? 'Local')}</span>${pending.cwd ? `<span class="approval-cwd" title="${escape(pending.cwd)}">${escape(pending.cwd)}</span>` : ''}</div><p class="approval-notice">${escape(pending.notice)}</p><div class="approval-decisions"><div class="approval-split"><button type="button" class="approval-allow" id="approval-allow-${id}" data-approval="allow">Allow Once</button>${approvalOptions(pending, id, icon)}</div><button type="button" class="approval-skip" id="approval-skip-${id}" data-approval="skip">Skip</button></div></section>`;
+  const decisions = `<div class="approval-decisions"${display.confirm ? ' hidden' : ''}><div class="approval-split"><button type="button" class="approval-allow" id="approval-allow-${id}" data-approval="allow">Allow Once</button>${approvalOptions(pending, id, icon, escape)}</div><button type="button" class="approval-skip" id="approval-skip-${id}" data-approval="skip">Skip</button></div>${grantConfirm(pending, id)}`;
+  return `<section id="approval-card-${id}" class="approval-card ${display.expanded ? 'expanded' : ''}" data-approval-id="${id}" role="region" aria-labelledby="approval-title-${id}" tabindex="-1"><header class="approval-header"><h2 id="approval-title-${id}">${title}</h2><div class="approval-header-actions">${approvalHeader(state, id, icon)}</div></header><div class="approval-body">${approvalPreview(pending, escape, icon)}<details class="approval-details" ${display.details ? 'open' : ''}><summary id="approval-details-${id}" data-approval="details">${icon('chevron-right')}Details</summary><pre>${escape(pending.details)}</pre></details></div>${approvalMeta(state, pending, escape, icon)}<p class="approval-notice">${escape(pending.notice)}</p>${decisions}</section>`;
 }
 
 function setMenu(root, open, focus = false) {
@@ -64,12 +122,32 @@ export function refreshApproval(root) {
   setMenu(card, Boolean(display.menu));
 }
 
-function decision(card, action, send) {
+function setConfirm(card, open, focus = true) {
+  const confirm = card.querySelector('.approval-confirm');
+  const decisions = card.querySelector('.approval-decisions');
+  if (!confirm || !decisions) return;
+  display.confirm = open;
+  if (open) {
+    display.menu = false;
+    setMenu(card, false);
+  }
+  confirm.hidden = !open;
+  decisions.hidden = open;
+  if (!focus) return;
+  if (open) confirm.querySelector('[data-approval="cancel-grant"]')?.focus();
+  else card.querySelector('[data-approval="menu"]')?.focus();
+}
+
+function decision(card, action, send, grant) {
+  if (display.sent) return;
   display.sent = true;
   display.menu = false;
+  setConfirm(card, false, false);
   refreshApproval(card.parentElement);
   document.querySelector('#prompt')?.focus({ preventScroll: true });
-  send('approval', { id: display.id, decision: action === 'allow' ? 'allow' : 'skip' });
+  const message = { id: display.id, decision: action === 'allow' ? 'allow' : 'skip' };
+  if (action === 'allow' && grant) message.grant = grant;
+  send('approval', message);
 }
 
 function clickApproval(event, send) {
@@ -84,6 +162,7 @@ function clickApproval(event, send) {
   event.preventDefault();
   const actions = {
     allow: () => decision(card, 'allow', send),
+    'allow-once': () => decision(card, 'allow', send),
     skip: () => decision(card, 'skip', send),
     close: () => decision(card, 'skip', send),
     menu: () => setMenu(card, !display.menu, true),
@@ -91,6 +170,13 @@ function clickApproval(event, send) {
       setMenu(card, false, true);
       send('approvalSettings', { id: display.id });
     },
+    'read-session': () => decision(card, 'allow', send, 'read-session'),
+    'temp-write-session': () => decision(card, 'allow', send, 'temp-write-session'),
+    'write-session': () => {
+      if (!display.confirm) setConfirm(card, true, true);
+    },
+    'confirm-grant': () => decision(card, 'allow', send, 'write-session'),
+    'cancel-grant': () => setConfirm(card, false, true),
     expand: () => {
       display.expanded = !display.expanded;
       refreshApproval(card.parentElement);
@@ -104,20 +190,40 @@ function clickApproval(event, send) {
   actions[button.dataset.approval]();
 }
 
+function menuItems(card) {
+  return [...card.querySelectorAll('.approval-menu [role="menuitem"]')];
+}
+
+function nextMenuItem(items, key, current) {
+  if (key === 'Home') return 0;
+  if (key === 'End') return items.length - 1;
+  if (key === 'ArrowDown') return current < 0 ? 0 : (current + 1) % items.length;
+  return current <= 0 ? items.length - 1 : current - 1;
+}
+
+function menuNavigation(event, card) {
+  if (!display.menu) return false;
+  if (event.key === 'Tab') {
+    setMenu(card, false, true);
+    return false;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return false;
+  const items = menuItems(card);
+  if (!items.length) return false;
+  event.preventDefault();
+  items[nextMenuItem(items, event.key, items.indexOf(document.activeElement))].focus();
+  return true;
+}
+
 function menuKey(event, card) {
-  if (['ArrowDown', 'ArrowUp'].includes(event.key) && event.target.dataset?.approval === 'menu') {
+  const opener = card.querySelector('[data-approval="menu"]');
+  if (!opener) return false;
+  if (['ArrowDown', 'ArrowUp'].includes(event.key) && event.target === opener) {
     event.preventDefault();
     setMenu(card, true, true);
     return true;
   }
-  if (!display.menu) return false;
-  if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-    event.preventDefault();
-    card.querySelector('[role="menuitem"]').focus();
-    return true;
-  }
-  if (event.key === 'Tab') setMenu(card, false, true);
-  return false;
+  return menuNavigation(event, card);
 }
 
 function keyApproval(event) {
@@ -125,6 +231,7 @@ function keyApproval(event) {
   if (!card || menuKey(event, card)) return;
   if (event.key !== 'Escape') return;
   if (display.menu) setMenu(card, false, true);
+  else if (display.confirm) setConfirm(card, false, true);
   else if (display.expanded) {
     display.expanded = false;
     refreshApproval(card.parentElement);

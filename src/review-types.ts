@@ -1,15 +1,61 @@
+import path from 'node:path';
 import { diffLines } from 'diff';
 
-export type Approval = (
-  operation: {
-    kind: 'read' | 'write' | 'delete' | 'move';
-    path: string;
-    before?: string | null;
-    after?: string | null;
-    destination?: string;
-  },
+export type FileGrant = 'read-session' | 'temp-write-session' | 'write-session';
+
+export type WriteGrant = 'temp' | 'all';
+
+/** Host-owned session file grants consumed by the review journal. */
+export interface SessionGrantsPolicy {
+  readAllowed(): boolean;
+  grantRead(): void;
+  writeAllowed(canonicalPath: string, tempRoot?: string): boolean;
+  grantWrite(grant: WriteGrant, tempRoot?: string): void;
+}
+
+export interface TextFiles {
+  read(target: string): Promise<string | null>;
+  replace(target: string, expected: string | null, content: string | null): Promise<void>;
+  preflightDelete?(target: string): Promise<void>;
+  move?(source: string, destination: string, expected: string, content: string): Promise<void>;
+}
+
+export interface ReviewJournalOptions {
+  grants?: SessionGrantsPolicy;
+  decide?: FileApproval;
+  tempRoot?: string;
+}
+
+export function cleanAbsolute(value: string): boolean {
+  return path.isAbsolute(value) && !value.includes('\0') && !value.split(/[\\/]/).includes('..');
+}
+
+/** True when `target` is `root` itself or a descendant on a path boundary. */
+export function insidePath(root: string, target: string): boolean {
+  if (!cleanAbsolute(root) || !cleanAbsolute(target)) return false;
+  const relative = path.relative(root, target);
+  return (
+    relative === '' ||
+    (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
+}
+
+export type ApprovalDecision = 'allow' | 'skip' | FileGrant;
+
+export interface FileOperation {
+  kind: 'read' | 'write' | 'delete' | 'move';
+  path: string;
+  before?: string | null;
+  after?: string | null;
+  destination?: string;
+}
+
+export type Approval = (operation: FileOperation, signal?: AbortSignal) => Promise<boolean>;
+
+export type FileApproval = (
+  operation: FileOperation,
   signal?: AbortSignal,
-) => Promise<boolean>;
+) => Promise<ApprovalDecision>;
 
 export interface Provenance {
   turnId?: string;
@@ -188,4 +234,134 @@ export async function priorChange(
   }
   if (action === 'rebase') return rebasePrior(prior, previous, persist);
   return reusePrior(prior, persist);
+}
+
+export type Image = Pick<Change, 'path' | 'before' | 'after'>;
+
+/** Build the journal record for a staged write, delete or move. */
+export function createChange(
+  prior: Change | undefined,
+  id: string,
+  sessionId: string,
+  target: string,
+  previous: string | null,
+  content: string | null,
+  provenance?: Provenance,
+  moving = false,
+): Change {
+  return {
+    id: prior?.id ?? id,
+    sessionId,
+    path: target,
+    before: prior ? prior.before : previous,
+    after: content,
+    applied: content,
+    suggestion: content,
+    state: 'applying',
+    updatedAt: Date.now(),
+    operations: operationHistory(prior, previous, content, provenance, moving),
+  };
+}
+
+export function rebaseChange(change: Change, current: string | null): void {
+  change.after = current;
+  change.applied = current;
+  change.suggestion = current;
+  change.updatedAt = Date.now();
+  change.state = 'pending';
+}
+
+export function applyRecoveredHunk(change: Change, current: string | null): Change['state'] | null {
+  if (current === change.hunkIntent!.after) {
+    Object.assign(change, change.hunkIntent);
+    change.applied = change.hunkIntent!.after;
+    change.suggestion = change.hunkIntent!.after;
+  } else if (current !== change.after) return 'conflict';
+  delete change.hunkIntent;
+  return change.before === change.after ? null : 'pending';
+}
+
+export function knownMoveImage(change: Change, image: Image, current: string | null): boolean {
+  if (current === image.after) return true;
+  if (!change.incomplete && !change.resolving) return false;
+  return (
+    current === image.before ||
+    current === change.intermediate ||
+    !!(change.resolving && image.path === change.path && current === change.destination!.after)
+  );
+}
+
+/** Apply an outside-workspace read decision, recording any session grant. */
+export async function decideReadGrant(
+  policy: SessionGrantsPolicy | undefined,
+  decide: FileApproval,
+  target: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (policy?.readAllowed()) return true;
+  const decision = await decide({ kind: 'read', path: target }, signal);
+  signal?.throwIfAborted();
+  if (decision === 'read-session') {
+    policy?.grantRead();
+    return true;
+  }
+  return decision === 'allow';
+}
+
+function tempGrantEligible(
+  decision: ApprovalDecision,
+  targets: readonly string[],
+  tempRoot: string | undefined,
+): boolean {
+  if (decision !== 'temp-write-session' || tempRoot === undefined) return false;
+  return targets.every((target) => insidePath(tempRoot, target));
+}
+
+function applyWriteDecision(
+  policy: SessionGrantsPolicy | undefined,
+  decision: ApprovalDecision,
+  targets: readonly string[],
+  tempRoot: string | undefined,
+): boolean {
+  if (decision === 'allow') return true;
+  if (decision === 'write-session') {
+    policy?.grantWrite('all');
+    return true;
+  }
+  if (!tempGrantEligible(decision, targets, tempRoot)) return false;
+  policy?.grantWrite('temp', tempRoot);
+  return true;
+}
+
+/** Apply an outside-workspace write/delete decision, recording any session grant. */
+export async function decideWriteGrant(
+  policy: SessionGrantsPolicy | undefined,
+  decide: FileApproval,
+  operation: FileOperation,
+  canonicalPath: string,
+  tempRoot: string | undefined,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (policy?.writeAllowed(canonicalPath, tempRoot)) return true;
+  const decision = await decide(operation, signal);
+  signal?.throwIfAborted();
+  return applyWriteDecision(policy, decision, [canonicalPath], tempRoot);
+}
+
+/** Apply an outside-workspace move decision, requiring both paths in one temp root. */
+export async function decideMoveGrant(
+  policy: SessionGrantsPolicy | undefined,
+  decide: FileApproval,
+  source: string,
+  destination: string,
+  before: string,
+  after: string,
+  tempRoot: string | undefined,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (policy?.writeAllowed(source, tempRoot) && policy?.writeAllowed(destination, tempRoot))
+    return true;
+  const decision = await decide({ kind: 'move', path: source, destination, before, after }, signal);
+  signal?.throwIfAborted();
+  return applyWriteDecision(policy, decision, [source, destination], tempRoot);
 }

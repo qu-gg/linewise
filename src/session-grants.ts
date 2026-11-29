@@ -1,0 +1,94 @@
+import path from 'node:path';
+import type { SessionGrantsPolicy, WriteGrant } from './review-types.js';
+import { cleanAbsolute, insidePath } from './review-types.js';
+
+export interface SessionGrantsPresentation {
+  readSession: boolean;
+  tempWriteSession: boolean;
+  writeSession: boolean;
+  tempRoot: string | null;
+}
+
+function normalizedRoot(value: string | undefined): string | null {
+  // `path.resolve` additionally strips trailing separators, so `/tmp/` and
+  // `/tmp` compare as the same canonical root (`/` stays `/`).
+  return value && cleanAbsolute(value) ? path.resolve(value) : null;
+}
+
+export class SessionGrants implements SessionGrantsPolicy {
+  private sessionId: string | null = null;
+  private owner: string | null = null;
+  private read = false;
+  private write: WriteGrant | null = null;
+  private root: string | null = null;
+
+  bind(sessionId: string, owner: string): void {
+    if (!sessionId || !owner) {
+      this.sessionId = null;
+      this.owner = null;
+      this.reset();
+      return;
+    }
+    if (sessionId === this.sessionId && owner === this.owner) return;
+    this.sessionId = sessionId;
+    this.owner = owner;
+    this.reset();
+  }
+
+  clear(): void {
+    this.sessionId = null;
+    this.owner = null;
+    this.reset();
+  }
+
+  readAllowed(): boolean {
+    return this.bound() && this.read;
+  }
+
+  grantRead(): void {
+    if (this.bound()) this.read = true;
+  }
+
+  grantWrite(grant: WriteGrant, tempRoot?: string): void {
+    if (!this.bound()) return;
+    if (grant === 'all') {
+      this.write = 'all';
+      this.root = null;
+      return;
+    }
+    if (this.write === 'all') return;
+    const root = normalizedRoot(tempRoot);
+    this.write = 'temp';
+    this.root = root ?? this.root;
+  }
+
+  writeAllowed(canonicalPath: string, tempRoot?: string): boolean {
+    if (!this.bound()) return false;
+    if (this.write === 'all') return cleanAbsolute(canonicalPath);
+    if (this.write !== 'temp') return false;
+    const requested = normalizedRoot(tempRoot);
+    if (this.root && requested && this.root !== requested) return false;
+    const root = this.root ?? requested;
+    return root !== null && insidePath(root, canonicalPath);
+  }
+
+  presentation(): SessionGrantsPresentation {
+    const active = this.bound();
+    return {
+      readSession: active && this.read,
+      tempWriteSession: active && this.write === 'temp',
+      writeSession: active && this.write === 'all',
+      tempRoot: active && this.write === 'temp' ? this.root : null,
+    };
+  }
+
+  private bound(): boolean {
+    return this.sessionId !== null && this.owner !== null;
+  }
+
+  private reset(): void {
+    this.read = false;
+    this.write = null;
+    this.root = null;
+  }
+}
