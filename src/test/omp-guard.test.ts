@@ -172,7 +172,7 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
       on: (event, handler) => {
         if (event === 'session_start') start = handler as typeof start;
         else if (event === 'before_agent_start') before = handler as unknown as typeof before;
-        else guard = handler as typeof guard;
+        else if (event === 'tool_call') guard = handler as typeof guard;
       },
       setActiveTools: async (names) => {
         tools = names;

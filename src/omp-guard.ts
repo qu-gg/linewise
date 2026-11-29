@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { childSummary } from './child-summary.js';
 import { shellRequest, shellPermission } from './shell-policy.js';
 import { exchangeMutations, stagePermit } from './mutations.js';
 import { PathGuard } from './path-guard.js';
@@ -79,6 +80,9 @@ type GuardContext = {
   agent?: { kind: 'main' | 'sub' };
 };
 
+type GuardContent =
+  { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
+
 type GuardApi = HistoryApi &
   NativeEditApi & {
     on(
@@ -101,6 +105,16 @@ type GuardApi = HistoryApi &
     ): void;
     setActiveTools(names: string[]): Promise<void>;
   };
+
+type ToolResultApi = {
+  on(
+    event: 'tool_result',
+    handler: (
+      event: { toolName: string; details?: unknown; content: GuardContent[] },
+      context?: GuardContext,
+    ) => { content: GuardContent[] } | undefined,
+  ): void;
+};
 
 export function guardReason(event: GuardEvent): string | undefined {
   if (!allowedTools.includes(event.toolName))
@@ -288,4 +302,10 @@ export default async function installGuard(
       }
     },
   );
+  (api as unknown as ToolResultApi).on('tool_result', (event, context) => {
+    if (context?.agent?.kind === 'sub' || event.toolName !== 'task') return;
+    const summary = childSummary(event.details);
+    if (!summary) return;
+    return { content: [...event.content, { type: 'text', text: summary }] };
+  });
 }

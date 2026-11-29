@@ -160,8 +160,8 @@ Source inspection of OMP 19.2.1 shows ACP subscribes only to the parent
 `AgentSession`; child output is not forwarded as `session/update`. At the end of
 a parent turn ACP emits a parent `usage_update` whose cost includes the
 subagent tree. That is aggregate cost, not a child transcript, child context
-window, child review, or child control surface. Linewise currently displays
-only the parent transcript and parent usage/footer.
+window, child review, or child control surface. Linewise displays the parent
+transcript, parent footer, and a bounded runtime-reported child summary.
 
 ## Concurrency, cost, privacy, and retention
 
@@ -178,10 +178,19 @@ in `delegationRequest`; it is enforced before the guard permits the tool call
 and is not a runtime, queue, or cost cap. A local cost budget waits for usable
 per-child attribution.
 
-This slice shows only the parent `task` tool block and its final result. It does
-not add a child roster, child transcript, per-child context window, child review,
-or child Stop control. End-of-turn parent usage still aggregates the child tree;
-that aggregate is not per-child attribution.
+The parent `task` result appends a bounded summary from OMP's
+`TaskToolDetails` results: child id, agent, status, tokens, latest context
+window, and input/output usage when reported. Missing fields are hidden rather
+than zeroed; aggregate parent usage is not copied into per-child lines. This is
+a completion summary, not a live child roster, transcript, review, or Stop
+control. End-of-turn parent usage still aggregates the child tree.
+
+The summary is part of the parent task result, so it inherits that conversation's
+storage, retention, export, and deletion rules; no separate child record or
+artifact is written. It is appended once from the settled result, so rerender or
+resume does not double count. Parent Stop owns the child tree; the native fixture
+starts two delayed children and verifies both abort, while foreign child updates
+remain ignored by the parent turn.
 
 For Linewise, write-capable delegation would need explicit answers for:
 
@@ -208,6 +217,7 @@ real-inference acceptance before any claim beyond this contract.
 | Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`; [`scripts/delegation-child.mjs`](../scripts/delegation-child.mjs) | Verified by the native child fixture with a fake provider and no network                                                                 |
 | Child plugin/tool calls reach the Linewise guard                                                          | Rebinding path plus `src/omp-guard.ts`; guard context exposes `agent.kind === "sub"`                                       | Verified by the native child fixture: `read`/`grep`/`glob` execute; outside-root, private, and mutation calls refuse; parent Stop aborts |
 | Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost       | Source-inspected; **unverified at runtime**                                                                                              |
+| Child usage/status result data                                                                            | `TaskToolDetails.results` via the guard `tool_result` hook; [`src/child-summary.ts`](../src/child-summary.ts)              | Verified by the native child fixture with a fake provider; no real-model claim                                                           |
 | Child edits merge into Linewise review                                                                    | No child provenance or merge path exists; child writes/edit are blocked in this slice                                      | Not supported                                                                                                                            |
 
 The upstream schema and extension docs are re-pinned to `v19.2.1`; older local
@@ -219,27 +229,29 @@ The read-only slice is enabled. Later write/tool-parity work still needs:
 
 1. A child identity carried by every host-mediated mutation, not inferred from
    a shared directory or a process-global guard variable.
-2. A parent-owned child registry with exact Stop, terminal, browser, and
-   process cleanup.
+2. A parent-owned child registry with live status and exact Stop, terminal,
+   browser, and process cleanup for tool parity.
 3. Child approval attenuation that never silently inherits `Allow All`/`YOLO`,
    file/browser/fetch grants, or parent credentials.
 4. A review ownership policy with per-child provenance and an explicit merge
    decision; no child edit may be attributed to the parent by default.
-5. Child output/transcript/usage storage and UI aggregation, including honest
-   unknown/stale fields and retention/deletion.
+5. Child live progress/transcript storage and UI; the current result summary is
+   bounded and uses runtime-reported fields, with no separate retention.
 6. Enforced concurrency, recursion, cost, and output caps in this checkout,
    published as Linewise limits rather than upstream defaults.
 7. An authorized real-inference acceptance run for the enabled profile. The
    deterministic native child fixture covers guard loading, tool scope,
-   outside-root/private/mutation refusal, and parent Stop. Foreign child update
-   rejection is covered by the session-presentation tests.
+   outside-root/private/mutation refusal, two-child Stop, and runtime-reported
+   child result fields. Foreign child update rejection is covered by the
+   session-presentation tests.
 
 The read-only contract is covered by
 [`src/test/delegation.test.ts`](../src/test/delegation.test.ts),
 [`src/test/omp-guard.test.ts`](../src/test/omp-guard.test.ts),
 [`src/test/file-policy.test.ts`](../src/test/file-policy.test.ts),
 [`src/test/host-tools.test.ts`](../src/test/host-tools.test.ts),
-[`src/test/acp.test.ts`](../src/test/acp.test.ts), and
+[`src/test/acp.test.ts`](../src/test/acp.test.ts),
+[`src/test/child-summary.test.ts`](../src/test/child-summary.test.ts), and
 [`src/test/session-presentation.test.ts`](../src/test/session-presentation.test.ts):
 no workspace-task delegation shapes, no child mutation authority, no outside-root
 child reads, no internal URI reads, no foreign session authority, no late child

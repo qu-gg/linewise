@@ -143,10 +143,7 @@ try {
       stopped.map((record) => ({ phase: record.phase, aborted: record.childAborted })),
     );
     assert.equal(result.stopReason, 'cancelled', JSON.stringify(result));
-    assert.ok(
-      stopped.some((record) => record.childAborted === true),
-      stoppedSummary,
-    );
+    assert.ok(stopped.filter((record) => record.childAborted === true).length >= 2, stoppedSummary);
     assert.ok(
       !stopped.some((record) =>
         record.executions?.some((execution) => execution.child && execution.toolName !== 'task'),
@@ -219,6 +216,19 @@ try {
       summary,
     );
     await assert.rejects(access(join(directory, 'child-output.txt')));
+    const taskResult = records
+      .flatMap((record) => record.toolResults ?? [])
+      .find((result) => result.toolName === 'task' && !result.child);
+    assert.equal(taskResult?.details?.results?.length, 1, JSON.stringify(taskResult));
+    assert.ok(taskResult.details.results[0].usage, JSON.stringify(taskResult));
+    assert.ok(
+      records.some((record) =>
+        record.contextResults?.some(
+          (result) => result.toolName === 'task' && /Delegated child usage/.test(result.text),
+        ),
+      ),
+      summary,
+    );
     assert.ok(
       records.some((record) =>
         record.toolResults?.some((result) => result.toolName === 'task' && !result.isError),

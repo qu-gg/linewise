@@ -14,6 +14,11 @@
 - Add a deterministic native child fixture that starts OMP's real child runtime
   with a fake provider and no network. It checks guard loading, exact child tool
   scope, outside-root/private/mutation refusal, and parent Stop abort.
+- Append a bounded, runtime-reported child usage/status summary to the parent
+  `task` result. It shows only child fields OMP reports (`id`, agent, status,
+  tokens, context window, input/output) and hides unknown values instead of
+  inventing zeros. The parent footer remains aggregate-only. The native fixture
+  now starts two children and verifies parent Stop aborts both.
 
 ## 0.1.12
 

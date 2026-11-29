@@ -33,16 +33,44 @@ function resultText(context) {
 
 function parentTool(context) {
   if (toolResults(context).length) return;
+  if (process.env.VS_OMP_DELEGATION_STOP)
+    return {
+      type: 'toolCall',
+      id: toolIdentity(),
+      name: 'task',
+      arguments: {
+        context: 'stop fixture',
+        tasks: [
+          { task: 'DELEGATION_STOP_FIXTURE', solutionSpace: 'child one' },
+          { task: 'DELEGATION_STOP_FIXTURE', solutionSpace: 'child two' },
+        ],
+      },
+    };
   return {
     type: 'toolCall',
     id: toolIdentity(),
     name: 'task',
     arguments: {
       solutionSpace: 'fixture child',
-      task: process.env.VS_OMP_DELEGATION_STOP
-        ? 'DELEGATION_STOP_FIXTURE'
-        : 'DELEGATION_CHILD_FIXTURE',
+      task: 'DELEGATION_CHILD_FIXTURE',
     },
+  };
+}
+
+function taskDetails(details) {
+  if (!details || typeof details !== 'object' || !Array.isArray(details.results)) return;
+  return {
+    usage: details.usage,
+    results: details.results.slice(0, 8).map((result) => ({
+      id: result.id,
+      agent: result.agent,
+      exitCode: result.exitCode,
+      aborted: result.aborted,
+      tokens: result.tokens,
+      contextTokens: result.contextTokens,
+      contextWindow: result.contextWindow,
+      usage: result.usage,
+    })),
   };
 }
 
@@ -200,6 +228,7 @@ function observe(api, observed) {
       child: context?.agent?.kind === 'sub',
       toolName: event.toolName,
       isError: event.isError,
+      ...(event.toolName === 'task' ? { details: taskDetails(event.details) } : {}),
     });
     return record(observed);
   });
