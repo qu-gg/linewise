@@ -71,7 +71,7 @@ export async function nativeSession(
       '--extension',
       path.join(root, 'scripts', provider),
       '--tools',
-      'read,write,todo,retain,recall,memory_edit,edit,bash',
+      'read,write,todo,retain,recall,memory_edit,edit,bash,task,grep,glob',
       '--approval-mode',
       'write',
       '--session-dir',

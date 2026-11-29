@@ -17,6 +17,7 @@ const expectedTools = [
   'ask',
   'browser',
   'rename',
+  'workspace_task',
   'task',
   'fetch',
   'code_action',

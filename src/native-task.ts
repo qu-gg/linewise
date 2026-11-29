@@ -12,7 +12,7 @@ function directory(): string {
 
 export function installNativeTask(api: NativeEditApi): void {
   api.on('tool_call', async (event) => {
-    if (event.toolName === 'task')
+    if (event.toolName === 'workspace_task')
       await stagePermit(
         directory(),
         event.toolCallId,
@@ -20,10 +20,10 @@ export function installNativeTask(api: NativeEditApi): void {
       );
   });
   api.on('tool_result', async (event) => {
-    if (event.toolName === 'task') await cleanupPermit(directory(), event.toolCallId);
+    if (event.toolName === 'workspace_task') await cleanupPermit(directory(), event.toolCallId);
   });
   api.registerTool({
-    name: 'task',
+    name: 'workspace_task',
     label: 'Run Workspace Task',
     approval: 'write',
     defaultInactive: true,

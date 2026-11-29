@@ -1,32 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { TestContext } from 'node:test';
 import { register } from 'node:module';
-import { mkdtemp, mkdir, readFile, rm, symlink } from 'node:fs/promises';
+import { readFile, symlink } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { taskRequest } from '../task-policy.js';
-import { TerminalManager } from '../terminal.js';
-import type { TerminalOptions, TerminalCommand } from '../terminal.js';
 import { installNativeTask } from '../native-task.js';
 import type { NativeEditApi } from '../native-edit.js';
 import {
   fixture,
-  reset,
   Uri,
   ProcessExecution,
   ShellExecution,
   CustomExecution,
-  Task,
   TaskScope,
   tasks,
   Document,
 } from './vscode-fixture.js';
+import { setup } from './tasks-setup.js';
 
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
-const { executeWorkspaceTask, workspaceTaskMetadata } = await import('../host-tasks.js');
+const { workspaceTaskMetadata } = await import('../host-tasks.js');
 const { HostTools } = await import('../host-tools.js');
 
 test('one cancelled command approval cannot launch late or cancel its sibling', async (context) => {
@@ -71,46 +67,6 @@ test('one cancelled command approval cannot launch late or cancel its sibling', 
   await assert.rejects(readFile(path.join(cwd, 'late.txt')), { code: 'ENOENT' });
   await assert.rejects(manager.create(command(''), null, cancelled.signal), /Task cancelled/);
 });
-
-async function setup(context: TestContext, approve?: TerminalOptions['approve']) {
-  reset();
-  const cwd = await mkdtemp(path.join(os.tmpdir(), 'omp-tasks-'));
-  const privateRoot = path.join(cwd, 'private');
-  await mkdir(privateRoot);
-  fixture.roots = [{ name: 'workspace', uri: Uri.file(cwd), index: 0 }];
-  const abort = new AbortController();
-  const current = { active: true };
-  const scope = {
-    sessionId: 'owner',
-    cwd,
-    privateRoot,
-    signal: abort.signal,
-    valid: () => current.active,
-  };
-  const approvals: TerminalCommand[] = [];
-  const manager = new TerminalManager({
-    ...scope,
-    approve: async (command, signal) => {
-      approvals.push(structuredClone(command));
-      return approve ? approve(command, signal) : true;
-    },
-  });
-  const task = (execution: unknown, name = 'check') =>
-    new Task({ type: 'fixture' }, fixture.roots[0], name, 'fixture', execution);
-  const processTask = (source = 'process.stdout.write("task passed");') =>
-    task(
-      new ProcessExecution(process.execPath, ['-e', source], {
-        env: { ELECTRON_RUN_AS_NODE: '1' },
-      }),
-    );
-  const invoke = async (input: unknown = { name: 'check', source: 'fixture' }) =>
-    JSON.parse(await executeWorkspaceTask(taskRequest.parse(input), scope, manager));
-  context.after(async () => {
-    await manager.dispose();
-    await rm(cwd, { recursive: true, force: true });
-  });
-  return { cwd, privateRoot, abort, scope, current, approvals, manager, task, processTask, invoke };
-}
 
 test('read-only task metadata reports capture support and exact duplicate identities', async (context) => {
   const current = await setup(context);
@@ -438,7 +394,7 @@ test('registered task traverses one-use broker permission and actual-command app
       tool = definition;
     },
   } as NativeEditApi);
-  assert.equal(tool.approval, 'write');
+  assert.deepEqual([tool.name, tool.approval], ['workspace_task', 'write']);
   const previous = process.env.VS_OMP_ARTIFACTS_ROOT;
   context.after(() => {
     if (previous === undefined) delete process.env.VS_OMP_ARTIFACTS_ROOT;
@@ -475,7 +431,7 @@ test('registered task traverses one-use broker permission and actual-command app
   await tools.run({ ...current.scope, owner: 'local' }, async () => {
     await handlers.get('tool_call')!({ toolName: 'other' });
     await handlers.get('tool_result')!({ toolName: 'other' });
-    await handlers.get('tool_call')!({ toolName: 'task', toolCallId: id, input });
+    await handlers.get('tool_call')!({ toolName: 'workspace_task', toolCallId: id, input });
     const permission = {
       sessionId: 'owner',
       toolCall: { toolCallId: id, rawInput: input },
@@ -484,9 +440,20 @@ test('registered task traverses one-use broker permission and actual-command app
     assert.deepEqual(await tools.permission(permission as any), {
       outcome: { outcome: 'selected', optionId: 'once' },
     });
+    assert.deepEqual(
+      await tools.permission({
+        sessionId: 'owner',
+        toolCall: {
+          toolCallId: randomUUID(),
+          rawInput: { agent: 'scout', task: 'inspect', solutionSpace: 'open' },
+        },
+        options: [{ kind: 'allow_once', optionId: 'once', name: 'Allow Once' }],
+      } as any),
+      { outcome: { outcome: 'selected', optionId: 'once' } },
+    );
     const result = (await execute()) as { content: { text: string }[] };
     assert.equal(JSON.parse(result.content[0]!.text).exitStatus.exitCode, 0);
-    await handlers.get('tool_result')!({ toolName: 'task', toolCallId: id });
+    await handlers.get('tool_result')!({ toolName: 'workspace_task', toolCallId: id });
   });
   assert.equal(commandApprovals, 1);
   await assert.rejects(

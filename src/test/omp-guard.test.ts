@@ -35,8 +35,63 @@ async function directoryReads(directory: string, read: (target: string) => Promi
 
 type ToolGuard = (
   event: GuardEvent,
-  context: { cwd: string },
+  context: { cwd: string; agent?: { kind: 'main' | 'sub' } },
 ) => Promise<{ block: true; reason: string } | undefined>;
+
+type ChildStart = (
+  event?: unknown,
+  context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
+) => Promise<void>;
+type ChildBefore = (
+  event: { systemPrompt: string },
+  context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
+) => { systemPrompt: string };
+
+async function delegatedGuardChecks(options: {
+  start: ChildStart;
+  guard: ToolGuard;
+  before: ChildBefore;
+  directory: string;
+  activeTools: () => string[];
+  artifacts: string;
+}) {
+  const { start, guard, before, directory, activeTools, artifacts } = options;
+  process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
+  const child = (toolName: string, target: string) =>
+    guard(
+      { toolName, input: { path: target, content: 'text', command: 'true' } },
+      { cwd: directory, agent: { kind: 'sub' } },
+    );
+  await start({}, { cwd: directory, agent: { kind: 'sub' } });
+  assert.deepEqual(activeTools(), ['read', 'grep', 'glob']);
+  const childPrompt = before(
+    { systemPrompt: 'child' },
+    { cwd: directory, agent: { kind: 'sub' } },
+  ).systemPrompt;
+  assert.match(childPrompt, /read, grep, and glob/);
+  assert.doesNotMatch(childPrompt, /VS Code OMP host capabilities/);
+  assert.equal(await child('read', 'normal.txt'), undefined);
+  assert.equal((await child('read', '../outside'))?.block, true);
+  assert.equal(await child('grep', 'normal.txt'), undefined);
+  assert.equal((await child('grep', '../outside'))?.block, true);
+  assert.equal(await child('glob', '*.txt'), undefined);
+  assert.equal((await child('glob', '../*'))?.block, true);
+  for (const toolName of [
+    'write',
+    'edit',
+    'bash',
+    'fetch',
+    'browser',
+    'task',
+    'workspace_task',
+    'todo',
+    'rename',
+    'code_action',
+    'notebook_edit',
+    'ask',
+  ])
+    assert.equal((await child(toolName, 'normal.txt'))?.block, true, toolName);
+}
 
 async function scopedShell(directory: string, guard: ToolGuard) {
   const invoke = (target: string) =>
@@ -96,12 +151,19 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
   const artifacts = path.join(directory, 'private');
   await mkdir(artifacts);
   process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
-  let start!: () => Promise<void>;
+  let start!: (
+    event?: unknown,
+    context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
+  ) => Promise<void>;
   let guard!: (
     event: GuardEvent,
-    context: { cwd: string },
+    context: { cwd: string; agent?: { kind: 'main' | 'sub' } },
   ) => Promise<{ block: true; reason: string } | undefined>;
   let tools: string[] = [];
+  let before!: (
+    event: { systemPrompt: string },
+    context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
+  ) => { systemPrompt: string };
   await installGuard(
     {
       registerTool: () => {},
@@ -109,6 +171,7 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
       appendEntry: () => {},
       on: (event, handler) => {
         if (event === 'session_start') start = handler as typeof start;
+        else if (event === 'before_agent_start') before = handler as unknown as typeof before;
         else guard = handler as typeof guard;
       },
       setActiveTools: async (names) => {
@@ -120,7 +183,7 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
   await start();
   assert.deepEqual(
     tools,
-    'read,write,todo,retain,recall,memory_edit,edit,bash,editor,ask,browser,rename,task,fetch,code_action,notebook_edit'.split(
+    'read,write,todo,retain,recall,memory_edit,edit,bash,editor,ask,browser,rename,workspace_task,task,fetch,code_action,notebook_edit'.split(
       ',',
     ),
   );
@@ -139,4 +202,12 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
   assert.equal(await invoke('todo', ''), undefined);
   await scopedShell(directory, guard);
   assert.equal((await invoke('write', 'normal.txt'))?.block, true);
+  await delegatedGuardChecks({
+    start,
+    guard,
+    before,
+    directory,
+    activeTools: () => tools,
+    artifacts,
+  });
 });

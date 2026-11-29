@@ -241,7 +241,7 @@ export function startupArguments(
     guard,
     ...(fixture ? ['--extension', fixture] : []),
     '--tools',
-    'read,write,todo,retain,recall,memory_edit,edit,bash',
+    'read,write,todo,retain,recall,memory_edit,edit,bash,task,grep,glob',
     '--no-lsp',
     '--no-title',
     '--session-dir',
