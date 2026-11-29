@@ -104,6 +104,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       idle: (kind, action) => this.idleOperation(kind, action),
       busy: () => this.busy,
       available: () => !this.operation,
+      connected: () => Boolean(this.client?.connected && this.view.active()),
+      reconnect: () => this.connect(false),
       drain: () => this.drainQueue(),
       disconnect: () => this.disconnect(),
       resume: (session) => this.connect(false, session),
@@ -156,6 +158,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     },
     terminals: () => this.tools?.pickTerminal(this.view.chat.focusTerminals),
     config: (id, value) => this.configure(id, value),
+    contextLimit: (tokens) => this.view.limits.change(tokens),
     openInBrowser: () => this.openInBrowser(),
     sessionCommand: (command) => this.sessionCommand(command),
   };
@@ -178,19 +181,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     return this.view.preflight(this.executable(), execute);
   }
 
-  private prepareConnect(fresh: boolean, selected?: SavedSession) {
-    const active = this.view.active();
-    if (fresh)
-      this.output.appendLine(`New chat: replacing ${active ? active.id : 'no active chat'}.`);
-    return {
-      saved: selected ?? (fresh ? undefined : active),
-      replace: fresh ? active : undefined,
-    };
-  }
-
   async connect(fresh = false, selected?: SavedSession, launch?: LaunchRoute): Promise<void> {
     this.view.clearGrants();
-    const { saved, replace } = this.prepareConnect(fresh, selected);
+    const { saved, replace } = this.view.prepareConnect(fresh, selected);
     this.modelRoutes.clearPendingFor(fresh, selected, launch);
     this.activeRoute = undefined;
     assertSessionResumable(saved);
@@ -235,6 +228,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         await this.client?.stop();
       } finally {
         this.client = undefined;
+        this.view.limits.threshold.clear();
         if (!this.tools?.cleanupFailed) this.tools = undefined;
       }
       throw error;
@@ -411,6 +405,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private async disconnect(): Promise<void> {
     if (this.busy) this.operation = undefined;
     this.activeRoute = undefined;
+    this.view.limits.threshold.clear();
     this.modelRoutes.clear();
     await this.idleOperation('disconnect', async () => {
       const client = this.client;
@@ -464,6 +459,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       if (id === 'model') {
         this.modelRoutes.modelChanged();
         this.activeRoute = undefined;
+        await this.view.limits.refresh(this.executable(), execute, value);
       }
     });
     if (id === 'model') void this.modelRoutes.refresh();

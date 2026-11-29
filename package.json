@@ -230,6 +230,12 @@
           "default": true,
           "description": "Offer the active editor as optional context beside the composer. File contents are captured only after an explicit click."
         },
+        "omp.context.compactionThresholdTokens": {
+          "type": "number",
+          "default": -1,
+          "scope": "machine",
+          "markdownDescription": "Requested OMP auto-compaction threshold in tokens. `-1` (default, and the **Max** choice in the composer) leaves OMP's model-derived threshold unchanged. The **Context limit** control offers `128000`, `256000`, and `512000` tokens, disables choices above the selected model's context window, and selects Max when a saved request exceeds it. A change is saved to this machine setting and reconnects the current session so its generated per-session config uses the new threshold; it never edits OMP's global config. OMP still caps context at the model's real window. Workspace overrides are ignored."
+        },
         "omp.shell.nodeRuntime": {
           "type": "string",
           "enum": [

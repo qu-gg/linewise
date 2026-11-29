@@ -36,6 +36,7 @@ export function hostSnapshot(view: HostView, state: SnapshotState) {
     historyChanging: operation?.kind === 'history',
     ...sessionPresentation(view.active()),
     ...view.sessionPresentation(),
+    contextLimit: view.limits.presentation(),
     canCompact: state.commands.includes('compact'),
     canInspectContext: state.commands.includes('context'),
     browserUrl: state.browserUrl,

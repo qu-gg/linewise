@@ -8,6 +8,8 @@ import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
+import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
+import { ContextLimitView } from './context-limit-view.js';
 import { SessionGrants } from './session-grants.js';
 import { canonicalTempRoot } from './path-guard.js';
 import {
@@ -30,9 +32,11 @@ interface ViewActions {
   dispatch: (request: SidebarRequest) => Promise<void>;
   perform: (action: () => Promise<void>) => Promise<void>;
   fileOwner: () => () => boolean;
-  idle: (kind: 'context' | 'review', action: () => Promise<void>) => Promise<void>;
+  idle: (kind: 'config' | 'context' | 'review', action: () => Promise<void>) => Promise<void>;
   busy: () => boolean;
   available: () => boolean;
+  connected: () => boolean;
+  reconnect: () => Promise<void>;
   drain: () => Promise<void>;
   disconnect: () => Promise<void>;
   resume: (session: SavedSession) => Promise<void>;
@@ -45,6 +49,7 @@ export class HostView {
   readonly files: WorkspaceFiles;
   readonly grants = new SessionGrants();
   readonly journal: ReviewJournal;
+  readonly limits: ContextLimitView;
   private readonly editor: ReviewEditor;
 
   constructor(
@@ -53,6 +58,14 @@ export class HostView {
     private readonly output: vscode.OutputChannel,
     private readonly actions: ViewActions,
   ) {
+    this.limits = new ContextLimitView(actions, () => this.root().uri.fsPath, output, {
+      get: (key, fallback) => vscode.workspace.getConfiguration('omp').get(key, fallback),
+      persist: async (value) => {
+        await vscode.workspace
+          .getConfiguration('omp')
+          .update(COMPACTION_THRESHOLD_KEY, value, vscode.ConfigurationTarget.Global);
+      },
+    });
     this.chat = new ChatView(
       context,
       output,
@@ -234,6 +247,16 @@ export class HostView {
     return original;
   }
 
+  prepareConnect(fresh: boolean, selected?: SavedSession) {
+    const active = this.active();
+    if (fresh)
+      this.output.appendLine(`New chat: replacing ${active ? active.id : 'no active chat'}.`);
+    return {
+      saved: selected ?? (fresh ? undefined : active),
+      replace: fresh ? active : undefined,
+    };
+  }
+
   async switchSession(): Promise<void> {
     this.clearGrants();
     await vscode.commands.executeCommand('omp.chat.focus');
@@ -330,6 +353,7 @@ export class HostView {
       sessionIds: this.sessionIds(),
       sessions: sessionList(this.store.data, (id) => this.attachments.count(id)),
       promptHistory: promptRecents(this.store.data.sessions, this.active()),
+      compactionThresholdTokens: this.limits.threshold.value,
     };
   }
 

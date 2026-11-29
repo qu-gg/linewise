@@ -3,8 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { questionAnswers } from './questions.js';
-import { historySnapshotSchema } from './history.js';
-import type { HistorySnapshot } from './history.js';
+import { historySnapshotSchema, type HistorySnapshot } from './history.js';
 import { retentionPolicy } from './storage-policy.js';
 import { imageSchema } from './image-policy.js';
 import { permissionMode } from './terminal-policy.js';
@@ -408,6 +407,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
     id: z.enum(['model', 'thinking']),
     value: z.string().min(1).max(300),
   }),
+  z.object({ v: z.literal(1), type: z.literal('contextLimit'), tokens: z.number().int() }).strict(),
   z.object({ v: z.literal(1), type: z.literal('modelCatalog') }).strict(),
   z
     .object({

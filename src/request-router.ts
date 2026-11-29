@@ -17,6 +17,7 @@ export interface RequestHandlers {
   permissionSettings(): Promise<void>;
   terminals(): Promise<void> | undefined;
   config(id: 'model' | 'thinking', value: string): Promise<void>;
+  contextLimit(tokens: number): Promise<void>;
   openInBrowser(): Promise<void>;
   sessionCommand(command: 'compact' | 'context'): Promise<void>;
 }
@@ -80,6 +81,9 @@ async function sessionRequest(request: SidebarRequest, handlers: RequestHandlers
       break;
     case 'config':
       await handlers.config(request.id, request.value);
+      break;
+    case 'contextLimit':
+      await handlers.contextLimit(request.tokens);
       break;
     case 'compact':
       await handlers.sessionCommand('compact');

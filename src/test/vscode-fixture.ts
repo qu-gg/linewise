@@ -226,14 +226,12 @@ export function reset() {
   fixture.viewDisposed = undefined;
   fixture.delivery = true;
 }
-
 export function seedFile(target: string, text: string | Uint8Array, type = FileType.File) {
   fixture.disk.set(target, {
     bytes: typeof text === 'string' ? new TextEncoder().encode(text) : text,
     type,
   });
 }
-
 function existing(uri: Uri) {
   if (fixture.fileError) throw fixture.fileError;
   const file = fixture.disk.get(uri.path);
@@ -296,6 +294,9 @@ export const workspace = {
     get: (name: string, fallback?: unknown) =>
       fixture.configuration.get(`${section}.${name}`) ?? fallback,
     inspect: (name: string) => ({ globalValue: fixture.configuration.get(`${section}.${name}`) }),
+    update: async (name: string, value: unknown) => {
+      fixture.configuration.set(`${section}.${name}`, value);
+    },
   }),
   openTextDocument: async (input: Uri | { content: string; language?: string }) => {
     if (!(input instanceof Uri)) {
@@ -338,7 +339,6 @@ export const workspace = {
     return true;
   },
 };
-
 export class NotebookRange {
   constructor(
     public start: number,
@@ -373,7 +373,6 @@ export const tasks = {
     return run;
   },
 };
-
 function renameFixtureFile(source: Uri, destination: Uri): void {
   if (fixture.disk.has(destination.path)) throw new Error('Destination exists.');
   fixture.disk.set(destination.path, existing(source));
@@ -399,6 +398,7 @@ export class CancellationTokenSource {
   }
 }
 export const ExtensionMode = { Production: 1, Development: 2, Test: 3 };
+export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3 };
 export class RelativePattern {
   constructor(
     readonly base: unknown,

@@ -85,6 +85,17 @@ function usageProgress(usage) {
   return `<progress class="context-progress" aria-label="Context window usage" max="${usage?.size ?? 1}" value="${Math.min(usage?.used ?? 0, usage?.size ?? 1)}"></progress>${usage?.stale ? '<p class="context-note" role="status">Last reported usage. Updates after the next model turn.</p>' : ''}`;
 }
 
+function compactionInfo(state) {
+  const threshold = state.compactionThresholdTokens;
+  if (!Number.isInteger(threshold) || threshold <= 0) return { detail: '', notice: '' };
+  const tokens = new Intl.NumberFormat('en-US').format(threshold);
+  return {
+    detail: `<div><dt>Auto-compacts at</dt><dd title="Requested for this connection. OMP still caps context at the model window.">${tokens} tokens</dd></div>`,
+    notice:
+      '<p class="context-note" role="note">Requested limit; OMP still caps at the model window.</p>',
+  };
+}
+
 function sessionCost(cost) {
   return cost
     ? `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(cost.amount)} ${cost.currency}`
@@ -101,5 +112,6 @@ export function contextPanel(state, open, { escape, icon, button, working }) {
   const inspect = state.canInspectContext
     ? button('inspectContext', 'inspect', 'Inspect Full Context', disabled ? 'disabled' : '')
     : '';
-  return `<section class="context-popover" role="dialog" aria-labelledby="context-title" tabindex="-1"><header><h2 id="context-title">Session Info</h2>${inspect}${button('closeContext', 'close', 'Close Session Info')}</header><dl class="session-cost"><dt>Session cost</dt><dd>${escape(sessionCost(state.context?.cost))}</dd></dl>${throughput(state, escape)}<h3>Context Window</h3>${usageNumbers(state.context)}<dl class="context-details">${configuration(state, escape)}<div><dt>Memory</dt><dd>${state.connected ? 'Local' : 'Disconnected'}</dd></div></dl>${compactControl(state, disabled, icon)}</section>`;
+  const compaction = compactionInfo(state);
+  return `<section class="context-popover" role="dialog" aria-labelledby="context-title" tabindex="-1"><header><h2 id="context-title">Session Info</h2>${inspect}${button('closeContext', 'close', 'Close Session Info')}</header><dl class="session-cost"><dt>Session cost</dt><dd>${escape(sessionCost(state.context?.cost))}</dd></dl>${throughput(state, escape)}<h3>Context Window</h3>${usageNumbers(state.context)}${compaction.notice}<dl class="context-details">${compaction.detail}${configuration(state, escape)}<div><dt>Memory</dt><dd>${state.connected ? 'Local' : 'Disconnected'}</dd></div></dl>${compactControl(state, disabled, icon)}</section>`;
 }

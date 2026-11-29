@@ -9,6 +9,16 @@
 - Keep **Allow All** and **YOLO** across **Edit and Continue**, same-session
   **Retry**, and forked conversations. Elevated modes reset only on extension
   reload or a workspace trust change.
+- Add a **Context limit** selector beside Thinking. It reads the selected
+  model's `contextWindow` from local `omp models --json` catalog data and offers
+  128K, 256K, 512K, and **Max** (the model cap). Choices above the model window
+  are disabled; a saved request above it selects Max. The control is enabled only
+  for a connected, idle session with a known cap. Selecting a value updates the
+  machine-scoped `omp.context.compactionThresholdTokens` setting and reconnects
+  the current session so its generated config uses the new threshold. **Max**
+  writes `-1`, leaving OMP's model-derived limit unchanged. OMP still caps
+  context at the model's real window. The old startup-only limitation and the
+  note that OMP may override the requested value are gone.
 
 ## 0.1.11
 

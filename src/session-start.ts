@@ -17,6 +17,7 @@ import { EXTENSION_HANDLER_TIMEOUT_MS } from './extension-timeout.js';
 import { routeBaseModel } from './model-routes.js';
 import type { LaunchRoute } from './model-route.js';
 import type { PermissionMode } from './terminal-policy.js';
+import { compactionThresholdConfig } from './compaction-settings.js';
 
 export function createConnection(
   files: ConstructorParameters<typeof HostTools>[0],
@@ -182,15 +183,22 @@ export async function resumeArtifact(directory: string, saved?: SavedSession) {
   }
 }
 
-export async function startupConfig(directory: string, backend: unknown, fixture?: string) {
+export async function startupConfig(
+  directory: string,
+  backend: unknown,
+  fixture?: string,
+  compactionThreshold?: unknown,
+) {
   if (!['off', 'local', 'mnemopi'].includes(String(backend)))
     throw new Error('This build supports local or Mnemopi memory, not remote memory services.');
   const offline = fixture || backend === 'off';
+  const compaction = compactionThresholdConfig(compactionThreshold);
   const config = path.join(directory, 'session-config.json');
   await writeFile(
     config,
     JSON.stringify({
       memory: { backend: offline ? 'mnemopi' : backend },
+      ...(compaction ?? {}),
       ...(offline
         ? {
             mnemopi: {
@@ -362,7 +370,12 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
     timeout: 15_000,
     maxBuffer: 65536,
   });
-  const config = await startupConfig(directory, JSON.parse(backend.stdout).value, host.fixture);
+  const config = await startupConfig(
+    directory,
+    JSON.parse(backend.stdout).value,
+    host.fixture,
+    view.limits.begin(),
+  );
   view.assertRoot(root);
   const { tools, client } = createConnection(
     view.files,
@@ -406,6 +419,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
   );
   await persistConnectedSession(view, store, host, binding, replace ?? launch?.replace, launch);
   view.assertRoot(root);
+  await view.limits.refresh(executable, host.run, store.data.lastModel);
   host.refreshRoutes();
 }
 
