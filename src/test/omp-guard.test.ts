@@ -63,12 +63,12 @@ async function delegatedGuardChecks(options: {
       { cwd: directory, agent: { kind: 'sub' } },
     );
   await start({}, { cwd: directory, agent: { kind: 'sub' } });
-  assert.deepEqual(activeTools(), ['read', 'grep', 'glob']);
+  assert.deepEqual(activeTools(), ['read', 'grep', 'glob', 'edit']);
   const childPrompt = before(
     { systemPrompt: 'child' },
     { cwd: directory, agent: { kind: 'sub' } },
   ).systemPrompt;
-  assert.match(childPrompt, /read, grep, and glob/);
+  assert.match(childPrompt, /read, grep, and glob.*parent-reviewed edit/);
   assert.doesNotMatch(childPrompt, /VS Code OMP host capabilities/);
   assert.equal(await child('read', 'normal.txt'), undefined);
   assert.equal((await child('read', '../outside'))?.block, true);
@@ -76,9 +76,15 @@ async function delegatedGuardChecks(options: {
   assert.equal((await child('grep', '../outside'))?.block, true);
   assert.equal(await child('glob', '*.txt'), undefined);
   assert.equal((await child('glob', '../*'))?.block, true);
+  assert.equal(
+    await guard(
+      { toolName: 'edit', input: { input: '[normal.txt#ABCD]\n1.=1:\n+text' } },
+      { cwd: directory, agent: { kind: 'sub' } },
+    ),
+    undefined,
+  );
   for (const toolName of [
     'write',
-    'edit',
     'bash',
     'fetch',
     'browser',

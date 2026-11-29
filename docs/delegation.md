@@ -89,19 +89,24 @@ children](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/extension-loadin
 Linewise now uses that rebinding to identify the child in the guard instead of
 letting the child inherit the parent default set:
 
-- `session_start` sets the child active tools to `read`, `grep`, and `glob`.
+- `session_start` sets the child active tools to `read`, `grep`, `glob`, and
+  `edit`.
 - `tool_call` sees `context.agent.kind === "sub"` and refuses every tool outside
   that set before execution.
 - `read`, `grep`, and `glob` paths are resolved with the same canonical
   workspace/private-artifact checks as the parent; outside-root reads and
-  searches are refused instead of prompting.
+  searches are refused instead of prompting. `edit` uses the same native-edit
+  path capture, seen-line enforcement, private-path refusal, and host mutation
+  exchange as the parent.
 
-The child has no Linewise ACP client bridge. Its `read` can therefore fall back
-to local disk inside the guard-approved workspace, but a child `write` or `edit`
-would otherwise fall back to an unreviewed disk mutation. That is why this slice
-does not expose the parent write/edit/terminal surface. The mutation broker is
-still keyed by one artifact directory and one active-prompt scope; a child request
-must not be served under the parent owner without explicit child provenance.
+The child has no Linewise ACP client bridge. A child `edit` is therefore
+projected into the parent's active review journal: `native-edit` stamps the
+outgoing batch with an opaque `MutationOrigin` carrying the child session id
+and `agent: "sub"`, and `HostTools` records `provenance.child`. The mutation is
+attributed to the parent prompt owner for Keep/Undo, while the child identity
+stays attached to the operation. A child never owns a separate review or
+Keep/Undo surface. `write`, terminal, fetch, and other mutation routes remain
+blocked.
 
 ## Approval attenuation
 
@@ -113,16 +118,17 @@ not in front of the Linewise approval surface.
 Linewise's `rules` / `ask` / `Allow All` / `YOLO` setting is a command
 permission mode, not a general child-authority grant. In this slice:
 
-- the parent native `task` call is accepted as a read-only delegation request
-  under the active prompt; it does not open a second dialog;
-- the child never receives a mutation, terminal, fetch, browser, or memory
-  approval route, so its OMP headless approval mode cannot widen Linewise;
+- the parent native `task` call is accepted under the active prompt; it does not
+  open a second dialog;
+- the child receives no terminal, fetch, browser, memory, `write`, or other
+  mutation approval route beyond the parent review gate, so its OMP headless
+  approval mode cannot widen Linewise;
 - outside-workspace file consent, web fetch consent, browser consent, and
   session grants remain separate and bound to the parent owner/session.
 
-Write-capable child delegation still needs explicit attenuation: which tools a
-child may request, which consent is parent-visible, and which requests always
-refuse rather than blocking forever.
+Parent-reviewed child `edit` is the only mutation route. Every other
+write-capable child request refuses rather than blocking forever, so the
+child's headless OMP approval mode still cannot widen Linewise.
 
 ## Stop, abort, and revival
 
@@ -140,15 +146,11 @@ revival. The current read-only slice does not claim async background children.
 
 Upstream isolated runs can capture patches or branches and merge them into the
 parent checkout. Linewise's journal attributes every write to one active
-session `owner` ([`src/host-tools.ts`](../src/host-tools.ts)) and has no child
-provenance, per-child pending review, or child-to-parent merge operation.
-Accepting a child edit into the parent journal without that identity would make
-Keep/Undo claims about the wrong author and could mix two prompts' changes.
-
-This slice therefore blocks every child write/edit. A later policy must choose:
-no child edits, a separate child review owned by that child, or a parent-visible
-merge with exact provenance. A child's isolated Git branch is not a Linewise
-review owner.
+session `owner` ([`src/host-tools.ts`](../src/host-tools.ts)). Child `edit`
+operations carry `provenance.child.sessionId` while remaining in the parent
+owner's pending review, so the parent accepts or rejects them without a
+separate child review. `write`, `move`, and `delete` stay blocked for children.
+A child's isolated Git branch is not a Linewise review owner.
 
 ## Output, UI, and aggregation
 
@@ -209,16 +211,16 @@ synthetic/native Linewise fixtures. It does not mean a real-model subagent ran;
 runtime behavior still needs an explicit enabled profile and an authorized
 real-inference acceptance before any claim beyond this contract.
 
-| Fact                                                                                                      | Evidence                                                                                                                   | Status                                                                                                                                   |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Native `task` batch/flat schema fields                                                                    | `packages/coding-agent/src/task/types.ts`                                                                                  | Verified from pinned source                                                                                                              |
-| Restricted children rebind parent extension factories; tools cannot widen the restricted set              | `docs/extension-loading.md`                                                                                                | Verified from pinned docs                                                                                                                |
-| Child tool authority starts from explicit `agent.tools` when present; restricted sessions are not widened | `packages/coding-agent/src/task/executor.ts`                                                                               | Verified from pinned source; exact default tool set not runtime-exercised                                                                |
-| Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`; [`scripts/delegation-child.mjs`](../scripts/delegation-child.mjs) | Verified by the native child fixture with a fake provider and no network                                                                 |
-| Child plugin/tool calls reach the Linewise guard                                                          | Rebinding path plus `src/omp-guard.ts`; guard context exposes `agent.kind === "sub"`                                       | Verified by the native child fixture: `read`/`grep`/`glob` execute; outside-root, private, and mutation calls refuse; parent Stop aborts |
-| Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost       | Source-inspected; **unverified at runtime**                                                                                              |
-| Child usage/status result data                                                                            | `TaskToolDetails.results` via the guard `tool_result` hook; [`src/child-summary.ts`](../src/child-summary.ts)              | Verified by the native child fixture with a fake provider; no real-model claim                                                           |
-| Child edits merge into Linewise review                                                                    | No child provenance or merge path exists; child writes/edit are blocked in this slice                                      | Not supported                                                                                                                            |
+| Fact                                                                                                      | Evidence                                                                                                                   | Status                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native `task` batch/flat schema fields                                                                    | `packages/coding-agent/src/task/types.ts`                                                                                  | Verified from pinned source                                                                                                                    |
+| Restricted children rebind parent extension factories; tools cannot widen the restricted set              | `docs/extension-loading.md`                                                                                                | Verified from pinned docs                                                                                                                      |
+| Child tool authority starts from explicit `agent.tools` when present; restricted sessions are not widened | `packages/coding-agent/src/task/executor.ts`                                                                               | Verified from pinned source; exact default tool set not runtime-exercised                                                                      |
+| Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`; [`scripts/delegation-child.mjs`](../scripts/delegation-child.mjs) | Verified by the native child fixture with a fake provider and no network                                                                       |
+| Child plugin/tool calls reach the Linewise guard                                                          | Rebinding path plus `src/omp-guard.ts`; guard context exposes `agent.kind === "sub"`                                       | Verified by the native child fixture: `read`/`grep`/`glob` execute; outside-root, private, and write/mutation calls refuse; parent Stop aborts |
+| Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost       | Source-inspected; **unverified at runtime**                                                                                                    |
+| Child usage/status result data                                                                            | `TaskToolDetails.results` via the guard `tool_result` hook; [`src/child-summary.ts`](../src/child-summary.ts)              | Verified by the native child fixture with a fake provider; no real-model claim                                                                 |
+| Child edits merge into Linewise review                                                                    | `MutationOrigin` in `src/mutations.ts`; child provenance in `src/host-tools.ts`; native-edit unit test                     | Verified by unit tests: child-origin batches reach the broker and the parent callback; no real-model claim                                     |
 
 The upstream schema and extension docs are re-pinned to `v19.2.1`; older local
 contract checkouts are not authoritative.

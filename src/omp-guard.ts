@@ -47,8 +47,9 @@ const allowedTools = [
   'notebook_edit',
 ];
 const childCapabilities =
-  'Delegated child capabilities: read, grep, and glob only, bounded to the current workspace root. ' +
-  'File writes and edits, bash and terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are blocked. ' +
+  'Delegated child capabilities: read, grep, and glob inside the workspace root, plus parent-reviewed edit. ' +
+  'Child edits enter the parent review with an opaque child session id; no separate child review or Keep/Undo exists. ' +
+  'Writes, bash and terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are blocked. ' +
   'Return findings to the parent; the parent owns every mutation.';
 const hostCapabilities =
   'VS Code OMP host capabilities: read accepts local regular files and directories, including images and line selectors, not URLs, proc://, omp:// or xd://. ' +
@@ -247,7 +248,8 @@ export async function childToolReason(event: GuardEvent, cwd: string): Promise<s
       ? 'Child glob searches are limited to the current workspace root.'
       : childPathReason(base, cwd);
   }
-  return 'Delegated child tools are read-only (read, grep, glob).';
+  if (event.toolName === 'edit') return editReason(event.input);
+  return 'Delegated child tools allow read, grep, glob, and parent-reviewed edit only.';
 }
 
 async function initializeTools(api: GuardApi): Promise<void> {
