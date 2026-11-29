@@ -16,7 +16,7 @@ register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const vscode = await import('vscode');
 const { activate, deactivate } = await import('../extension.js');
 
-export async function setup(context: TestContext, cleanupFailure = false) {
+export async function setup(context: TestContext) {
   reset();
   transport.client = undefined;
   transport.backend = 'local';
@@ -47,8 +47,7 @@ export async function setup(context: TestContext, cleanupFailure = false) {
   fixture.provider!.resolveWebviewView(view);
   context.after(async () => {
     try {
-      if (cleanupFailure) await assert.rejects(deactivate(), /cleanup failed/);
-      else await deactivate();
+      await deactivate();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

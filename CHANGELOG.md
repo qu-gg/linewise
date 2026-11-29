@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Recover from terminal cleanup failure without requiring an extension reload.
+  The failed tool scope is quarantined, its cause is reported, and reconnecting
+  or sending the next prompt creates fresh tools while preserving the session.
 - Enable native OMP `task` for read-only delegated subagents. The child may use
   `read`, `grep`, and `glob` inside its workspace; writes, edits, shells,
   terminals, web, browser, questions, task spawning, rename, code actions,

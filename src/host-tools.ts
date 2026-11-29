@@ -68,6 +68,7 @@ export class HostTools {
   private readonly browsers = new SessionBrowser();
   private closing: Promise<void> | undefined;
   private failed = false;
+  private cleanupFailure: unknown;
   private readonly commandPermissions = new CommandPermissions(() => this.assertPermissionIdle());
   constructor(
     private readonly files: Pick<WorkspaceFiles, 'normalize'> &
@@ -96,6 +97,10 @@ export class HostTools {
 
   get cleanupFailed(): boolean {
     return this.failed;
+  }
+
+  get cleanupCause(): unknown {
+    return this.cleanupFailure;
   }
 
   private get privateRoot(): string | undefined {
@@ -483,6 +488,7 @@ export class HostTools {
       .then(() => {})
       .catch((cause: unknown) => {
         this.failed = true;
+        this.cleanupFailure = cause;
         throw new Error('Terminal cleanup failed; tool execution remains disabled.', { cause });
       })
       .finally(() => {
