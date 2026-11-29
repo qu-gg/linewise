@@ -50,6 +50,6 @@ Instruction capture is root-only, bounded, and constrained by host policy. Pinne
 
 ## Remaining Gaps
 
-Remote-SSH remains unvalidated, as do multi-root lifecycle, other platforms/runtime versions, broader model providers, alternate harnesses, physical desktop/screen-reader coverage, existing browser-tab sharing, arbitrary editor-provider commands/file operations, delegated agents, MCP import, and public artifact acceptance.
+Remote-SSH remains unvalidated; the deterministic local simulated profile only exercises host identity, URI/path, storage, and refusal contracts, not remote placement or transport. So do multi-root lifecycle, other platforms/runtime versions, broader model providers, alternate harnesses, physical desktop/screen-reader coverage, existing browser-tab sharing, arbitrary editor-provider commands/file operations, delegated agents, MCP import, and public artifact acceptance.
 
 The [roadmap](ROADMAP.md) prioritizes scoped validation rather than treating partial equivalents as completed families. The [long shared ledger](TODO.md) restores atomic, claimable work and verification IDs. In particular, [PLAT](TODO.md#platform-compatibility), [SSH](TODO.md#remote-ssh), [PRV](TODO.md#model-providers), and [HAR](TODO.md#alternate-open-harnesses) separately track local platform compatibility, remote-host support, model backends, and non-OMP agent loops. A task being planned or claimed does not change this capability matrix; update it only after reviewed evidence.
