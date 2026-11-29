@@ -170,6 +170,14 @@ model/effort selection, soft budgets, output caps, and artifact retention. Those
 are upstream defaults/settings, not Linewise limits. Linewise must not quote a
 default concurrency/depth number as a local guarantee.
 
+Decision for this read-only slice: Linewise does not enforce local child
+concurrency, recursion, queue, cost, or output caps. It defers explicitly to
+OMP's session-scoped settings and does not publish an upstream number as a
+Linewise guarantee. The only local bound is the eight-task `task` request shape
+in `delegationRequest`; it is enforced before the guard permits the tool call
+and is not a runtime, queue, or cost cap. A local cost budget waits for usable
+per-child attribution.
+
 This slice shows only the parent `task` tool block and its final result. It does
 not add a child roster, child transcript, per-child context window, child review,
 or child Stop control. End-of-turn parent usage still aggregates the child tree;

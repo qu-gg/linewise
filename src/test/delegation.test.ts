@@ -73,6 +73,13 @@ test('delegated task policy accepts only bounded read-only child work', () => {
     }).success,
     true,
   );
+  assert.equal(
+    delegationRequest.safeParse({
+      context: 'bounded batch',
+      tasks: Array.from({ length: 8 }, () => ({ task: 'inspect', solutionSpace: 'open' })),
+    }).success,
+    true,
+  );
   for (const input of [
     {},
     { task: 'inspect', steps: ['inspect'], solutionSpace: 'open' },
@@ -80,6 +87,10 @@ test('delegated task policy accepts only bounded read-only child work', () => {
     { task: 'inspect', solutionSpace: 'open', command: 'injected' },
     { context: 'shared', tasks: [] },
     { context: 'shared', tasks: [{ task: 'inspect', solutionSpace: 'open' }], extra: true },
+    {
+      context: 'over limit',
+      tasks: Array.from({ length: 9 }, () => ({ task: 'inspect', solutionSpace: 'open' })),
+    },
   ])
     assert.equal(delegationRequest.safeParse(input).success, false, JSON.stringify(input));
 });
