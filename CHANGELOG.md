@@ -2,15 +2,16 @@
 
 ## Unreleased
 
-- Add a bounded two-session workbench lane. **Add Session** starts a second
-  independent OMP child with its own operation gate, prompt/Stop lifecycle,
-  permission mode, follow-up queue, terminal/browser ownership, grants,
-  approvals/questions, context limit and private mutation/history/config roots.
-  New Session stays sequential in the focused slot. Selecting a live session
-  changes the visible conversation and input target without disconnecting the
-  other; review remains active-only and window-serialized. A third spawn is
-  refused, live sessions are protected from delete/retention, and root/reload/
-  archive/dispose paths retire every controller.
+- Add a multi-session workbench lane. **Add Session** starts another independent
+  OMP child with its own operation gate, prompt/Stop lifecycle, permission mode,
+  follow-up queue, owned terminal/browser pages, grants, approvals/questions,
+  context limit and unique mutation/history/config roots. New Session stays
+  sequential in the focused controller. Selecting a live session changes the
+  visible conversation and input target without disconnecting the others; review
+  remains active-only and window-serialized. Live sessions are protected from
+  delete/retention, and root/reload/archive/dispose paths retire every controller.
+  A browser page handle is rejected by another session, and closing one session
+  revokes only that session's owned pages.
 - Enable native OMP `task` for read-only delegated subagents. The child may use
   `read`, `grep`, and `glob` inside its workspace; writes, edits, shells,
   terminals, web, browser, questions, task spawning, rename, code actions,

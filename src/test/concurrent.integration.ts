@@ -13,10 +13,14 @@ export async function nativeConcurrentSessions(
   assert.ok(second);
   assert.notEqual(second, first);
   assert.equal(api.status()!.connected, true);
+  await request({ type: 'addSession' });
+  const third = api.status()!.sessionId;
+  assert.ok(third);
+  assert.ok(third !== first && third !== second);
   assert.equal(
     (api.status()!.sessions as { connected?: boolean }[]).filter((session) => session.connected)
       .length,
-    2,
+    3,
   );
   await request({ type: 'openSession', id: first });
   assert.equal(api.status()!.sessionId, first);
@@ -25,8 +29,11 @@ export async function nativeConcurrentSessions(
   assert.equal(api.status()!.sessionId, second);
   assert.equal(api.status()!.connected, true);
   await request({ type: 'disconnect' });
+  assert.equal(api.status()!.sessionId, third);
+  assert.equal(api.status()!.connected, true);
+  await request({ type: 'disconnect' });
   assert.equal(api.status()!.connected, false);
   console.log(
-    'PASS: native scripted OMP starts two independent children, focuses a live background session, and disconnects each without stopping the other.',
+    'PASS: native scripted OMP starts three independent children, focuses a live background session, and disconnects each without stopping the others.',
   );
 }

@@ -19,7 +19,7 @@
       "max": { "fileLines": 518 }
     },
     "src/session-controller.ts": {
-      "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so two sessions cannot share lifecycle ownership; splitting this state would recreate cross-session coupling.",
+      "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling.",
       "max": { "fileLines": 620 }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {

@@ -353,7 +353,7 @@ export class HostView {
         }),
       })),
       promptHistory: promptRecents(this.store.data.sessions, this.active()),
-      canAddSession: live < 2,
+      canAddSession: this.actions.windowAvailable(),
       liveSessions: live,
     };
   }

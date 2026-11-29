@@ -109,8 +109,8 @@ test('session picker searches, filters archived sessions, and switches without g
   assert.equal(dom.window.document.activeElement, element('#prompt'));
 });
 
-test('Add Session is explicit and disabled at the two-session cap', () => {
-  update({ sessions, canAddSession: true });
+test('Add Session is explicit and stays available beyond two live sessions', () => {
+  update({ sessions, canAddSession: true, liveSessions: 3 });
   message({ type: 'showSessions' });
   action('add');
   assert.deepEqual(messages.at(-1), { v: 1, type: 'addSession' });

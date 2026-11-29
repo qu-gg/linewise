@@ -60,25 +60,49 @@ test('host commands route New Session, Stop and browser controls through the foc
   await fixture.commands.get('omp.sessions')!();
 });
 
-test('two sessions have distinct identities and control roots and a hard cap', async (context) => {
+test('multiple sessions have distinct identities and control roots without a live cap', async (context) => {
   const { host, one, two } = await twoSessions(context);
-  assert.equal(host.status()!.sessionId, 'two');
-  assert.equal(host.storedState!().sessions.length, 2);
-  assert.equal(transport.clients.length, 2);
+  transport.nextSessionId = 'three';
+  await host.request({ type: 'addSession' });
+  const three = transport.clients.find((client) => client.sessionId === 'three')!;
+  assert.ok(three);
+  assert.equal(host.status()!.sessionId, 'three');
+  assert.equal(host.storedState!().sessions.length, 3);
+  assert.equal(transport.clients.length, 3);
   assert.equal(one.connected, true);
   assert.equal(two.connected, true);
-  assert.notEqual(one.started!.artifacts, two.started!.artifacts);
+  assert.equal(three.connected, true);
+  assert.equal(new Set(transport.clients.map((client) => client.started!.artifacts)).size, 3);
   assert.equal(one.started!.sessionDirectory, two.started!.sessionDirectory);
+  assert.equal(two.started!.sessionDirectory, three.started!.sessionDirectory);
 
   const spawned = transport.clients.length;
-  await assert.rejects(host.request({ type: 'addSession' }), /two live sessions/);
-  assert.equal(transport.clients.length, spawned);
-
   await host.request({ type: 'resumeSession', id: 'one' });
   assert.equal(host.status()!.sessionId, 'one');
   assert.equal(host.status()!.connected, true);
   assert.equal(transport.clients.length, spawned);
   assert.equal(two.connected, true);
+  assert.equal(three.connected, true);
+  assert.equal(host.storedState!().sessions.length, 3);
+});
+
+test('resuming a saved session while another is live adds it without replacing either', async (context) => {
+  const host = await setup(context);
+  transport.nextSessionId = 'one';
+  await host.request({ type: 'connect' });
+  await host.request({ type: 'disconnect' });
+  transport.nextSessionId = 'two';
+  await host.request({ type: 'addSession' });
+  const live = transport.clients.find((client) => client.sessionId === 'two')!;
+  assert.equal(live.connected, true);
+  const spawned = transport.clients.length;
+  transport.nextSessionId = 'one';
+  await host.request({ type: 'resumeSession', id: 'one' });
+  const resumed = transport.clients.filter((client) => client.sessionId === 'one').at(-1)!;
+  assert.equal(host.status()!.sessionId, 'one');
+  assert.equal(resumed.connected, true);
+  assert.equal(live.connected, true);
+  assert.equal(transport.clients.length, spawned + 1);
   assert.equal(host.storedState!().sessions.length, 2);
 });
 

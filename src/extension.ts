@@ -57,6 +57,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private readonly view: HostView;
   private readonly controllers: SessionController[] = [];
   private focusedController: SessionController | undefined;
+  private slotSequence = 0;
   private windowError = '';
   private readonly providerCatalog = new OpenRouterRoutes();
 
@@ -131,18 +132,18 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     return controller;
   }
 
+  private nextSlot(): string {
+    const index = ++this.slotSequence;
+    if (index === 1) return 'primary';
+    if (index === 2) return 'secondary';
+    return `session-${index}`;
+  }
+
   private createController(saved?: SavedSession): SessionController {
-    while (this.controllers.length >= 2) {
-      const stale = this.controllers.find((controller) => !controller.isLive);
-      if (!stale)
-        throw new Error(
-          'Only two live sessions can run in one window. Close one before adding another.',
-        );
-      this.removeController(stale);
+    for (const stale of [...this.controllers]) {
+      if (!stale.isLive && stale !== this.focusedController && stale.sessionId !== saved?.id)
+        this.removeController(stale);
     }
-    const slot = this.controllers.some((controller) => controller.slot === 'primary')
-      ? 'secondary'
-      : 'primary';
     const controller = new SessionController({
       view: this.view,
       store: this.store,
@@ -150,7 +151,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       output: this.output,
       providerCatalog: this.providerCatalog,
       run: execute,
-      slot,
+      slot: this.nextSlot(),
       focused: (focused) => this.setFocused(focused),
       closed: (closed) => this.removeController(closed),
     });
@@ -217,10 +218,12 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
 
   private async resumeSession(saved: SavedSession): Promise<void> {
     if (this.operation) throw new Error('Wait for the current operation to finish.');
-    const live = this.controllerFor(saved.id);
-    if (live?.isLive) return this.focusSession(saved.id);
-    const controller = this.current() ?? this.createController(saved);
-    if (!this.current()) this.setFocused(controller);
+    const existing = this.controllerFor(saved.id);
+    if (existing?.isLive) return this.focusSession(saved.id);
+    const current = this.current();
+    const controller =
+      existing ?? (current && !current.isLive ? current : this.createController(saved));
+    this.setFocused(controller);
     await controller.connect(false, saved);
   }
 
