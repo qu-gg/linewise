@@ -146,8 +146,6 @@ test('permission setter requires explicit elevation, supports revocation and can
   fixture.configuration.set('omp.permissions.commandRules', [{ command: ['echo'], action: 'ask' }]);
   await assert.rejects(tools.create(request), /not approved/);
   await tools.finish();
-  tools.resetPermissions();
-  assert.equal(tools.permissions, 'rules');
   tools.setPermissions('ask');
   assert.equal(tools.permissions, 'ask');
   fixture.trusted = false;

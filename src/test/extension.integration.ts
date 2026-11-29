@@ -429,6 +429,8 @@ async function reopenBranches({
   );
   assert.ok(!JSON.stringify(paired).includes('REPLACEMENT_SENTINEL'));
   assert.ok(archive.label.endsWith('(before edit)'));
+  assert.equal(typeof archive.archivedAt, 'number');
+  await request({ v: 1, type: 'restoreSession', id: archive.id });
   await extension.exports.resume(archive.id);
   await request({ v: 1, type: 'config', id: 'model', value: 'vs-omp-fixture/history' });
   await request({ v: 1, type: 'prompt', text: 'ARCHIVE_CHECK' });

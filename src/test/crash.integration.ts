@@ -86,6 +86,8 @@ async function recover(api: Api, observation: Observation, directory: string) {
   if (!['archive', 'intent-before', 'fork-save', 'fork-selected'].includes(stage))
     assert.ok(archive, 'A durable edit intent must retain its complete archive');
   if (archive) {
+    assert.equal(typeof archive.archivedAt, 'number');
+    await request({ type: 'restoreSession', id: archive.id });
     await api.resume!(archive.id);
     const archived = await observation.client!.history();
     assert.ok(
