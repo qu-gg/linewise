@@ -121,9 +121,11 @@ function reportWriter(file, report) {
   let pending = Promise.resolve();
   return () => {
     const snapshot = JSON.stringify(report);
+    // Task children can construct another guard instance and save concurrently.
+    const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
     pending = pending.then(async () => {
-      await writeFile(`${file}.tmp`, snapshot, { mode: 0o600 });
-      await rename(`${file}.tmp`, file);
+      await writeFile(temporary, snapshot, { mode: 0o600 });
+      await rename(temporary, file);
     });
     return pending;
   };

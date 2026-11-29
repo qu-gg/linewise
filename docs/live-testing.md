@@ -41,7 +41,7 @@ VS_OMP_LIVE_MODEL='openrouter/nvidia/nemotron-3.5-lightning:free' \
 npm run live:matrix -- --all
 ```
 
-`live:matrix` runs each selected case in a fresh disposable workbench, writes a private aggregate report under `reports/live/`, and does not retry failures. It always sets `VS_OMP_LIVE_TESTS=1`; the model and budgets come from the environment. The default matrix is the small `coreCases` set. `--all` includes the existing workflow suite plus the special `readout`, `shell`, `outside`, and `all` cases. Some workflows need tools, vision, a language provider, or a browser; unavailable capabilities must be classified, not treated as a product pass.
+`live:matrix` runs each selected case in a fresh disposable workbench, writes a private aggregate report under `reports/live/`, and does not retry failures. It always sets `VS_OMP_LIVE_TESTS=1`; the model and budgets come from the environment. Delegated task children are pinned to that same model so every provider request stays inside the tested identity and budget. The default matrix is the small `coreCases` set. `--all` includes the existing workflow suite plus the special `readout`, `shell`, `outside`, and `all` cases. Some workflows need tools, vision, a language provider, or a browser; unavailable capabilities must be classified, not treated as a product pass.
 
 ## Budgets And Observation
 
