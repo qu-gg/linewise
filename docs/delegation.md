@@ -188,19 +188,19 @@ For Linewise, write-capable delegation would need explicit answers for:
 ## Verified upstream facts
 
 "Verified" here means checked in the pinned `v19.2.1` source/docs or in the
-existing synthetic Linewise fixture. It does not mean a native subagent was
-run. Runtime behavior still needs an explicit enabled profile and real
-acceptance before any claim beyond this contract.
+synthetic/native Linewise fixtures. It does not mean a real-model subagent ran;
+runtime behavior still needs an explicit enabled profile and an authorized
+real-inference acceptance before any claim beyond this contract.
 
-| Fact                                                                                                      | Evidence                                                                                                             | Status                                                                                          |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Native `task` batch/flat schema fields                                                                    | `packages/coding-agent/src/task/types.ts`                                                                            | Verified from pinned source                                                                     |
-| Restricted children rebind parent extension factories; tools cannot widen the restricted set              | `docs/extension-loading.md`                                                                                          | Verified from pinned docs                                                                       |
-| Child tool authority starts from explicit `agent.tools` when present; restricted sessions are not widened | `packages/coding-agent/src/task/executor.ts`                                                                         | Verified from pinned source; exact default tool set not runtime-exercised                       |
-| Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`                                                              | Source-inspected; no Linewise child runtime fixture                                             |
-| Child plugin/tool calls reach the Linewise guard                                                          | Rebinding path plus `src/omp-guard.ts`; guard context exposes `agent.kind === "sub"`                                 | Source-inspected; synthetic child-context guard checks added; **real child runtime unverified** |
-| Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost | Source-inspected; **unverified at runtime**                                                     |
-| Child edits merge into Linewise review                                                                    | No child provenance or merge path exists; child writes/edit are blocked in this slice                                | Not supported                                                                                   |
+| Fact                                                                                                      | Evidence                                                                                                                   | Status                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Native `task` batch/flat schema fields                                                                    | `packages/coding-agent/src/task/types.ts`                                                                                  | Verified from pinned source                                                                                                              |
+| Restricted children rebind parent extension factories; tools cannot widen the restricted set              | `docs/extension-loading.md`                                                                                                | Verified from pinned docs                                                                                                                |
+| Child tool authority starts from explicit `agent.tools` when present; restricted sessions are not widened | `packages/coding-agent/src/task/executor.ts`                                                                               | Verified from pinned source; exact default tool set not runtime-exercised                                                                |
+| Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`; [`scripts/delegation-child.mjs`](../scripts/delegation-child.mjs) | Verified by the native child fixture with a fake provider and no network                                                                 |
+| Child plugin/tool calls reach the Linewise guard                                                          | Rebinding path plus `src/omp-guard.ts`; guard context exposes `agent.kind === "sub"`                                       | Verified by the native child fixture: `read`/`grep`/`glob` execute; outside-root, private, and mutation calls refuse; parent Stop aborts |
+| Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost       | Source-inspected; **unverified at runtime**                                                                                              |
+| Child edits merge into Linewise review                                                                    | No child provenance or merge path exists; child writes/edit are blocked in this slice                                      | Not supported                                                                                                                            |
 
 The upstream schema and extension docs are re-pinned to `v19.2.1`; older local
 contract checkouts are not authoritative.
@@ -221,9 +221,10 @@ The read-only slice is enabled. Later write/tool-parity work still needs:
    unknown/stale fields and retention/deletion.
 6. Enforced concurrency, recursion, cost, and output caps in this checkout,
    published as Linewise limits rather than upstream defaults.
-7. A synthetic child fixture proving real guard loading, tool scope, foreign ACP
-   rejection, Stop fan-out, and no model request, followed by a separately
-   authorized native acceptance run.
+7. An authorized real-inference acceptance run for the enabled profile. The
+   deterministic native child fixture covers guard loading, tool scope,
+   outside-root/private/mutation refusal, and parent Stop. Foreign child update
+   rejection is covered by the session-presentation tests.
 
 The read-only contract is covered by
 [`src/test/delegation.test.ts`](../src/test/delegation.test.ts),
@@ -235,3 +236,9 @@ The read-only contract is covered by
 no workspace-task delegation shapes, no child mutation authority, no outside-root
 child reads, no internal URI reads, no foreign session authority, no late child
 writes or terminals, and no parent mutation from a foreign notification.
+
+The native child fixture is
+[`scripts/delegation-child.mjs`](../scripts/delegation-child.mjs) with
+[`scripts/delegation-fixture.mjs`](../scripts/delegation-fixture.mjs). It runs
+`scripts/delegation-child.mjs` and `scripts/delegation-child.mjs --stop` in the
+`native` quality suite.

@@ -11,6 +11,9 @@
 - Rename the VS Code task runner extension tool from `task` to `workspace_task`
   so the native OMP `task` tool can be enabled without a name collision.
   `workspace_task` keeps its exact-name/source schema and approval path.
+- Add a deterministic native child fixture that starts OMP's real child runtime
+  with a fake provider and no network. It checks guard loading, exact child tool
+  scope, outside-root/private/mutation refusal, and parent Stop abort.
 
 ## 0.1.12
 
