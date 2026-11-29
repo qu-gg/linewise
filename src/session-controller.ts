@@ -1,0 +1,609 @@
+import * as vscode from 'vscode';
+import type { SessionNotification } from '@agentclientprotocol/sdk';
+import { turnAttachments } from './context.js';
+import { safeError, type OmpClient } from './acp.js';
+import { assertPromptAllowed } from './history.js';
+import type { Attachment, SavedSession, StateStore, Turn } from './state.js';
+import type { HostTools } from './host-tools.js';
+import { configureSession, establishConnection } from './session-start.js';
+import { sessionRoots, type SessionRoots, type SessionSlot } from './session-roots.js';
+import { branchConversation, historyBoundary } from './conversation.js';
+import { runPrompt, startTurn } from './session-prompt.js';
+import { applyNotification } from './session-presentation.js';
+import { hostSnapshot } from './host-snapshot.js';
+import type { HostView, SessionStatus } from './host-view.js';
+import { HostOperations, type Operation } from './host-operations.js';
+import { ModelRoutes, type AppliedRoute, type LaunchRoute } from './model-route.js';
+import { OpenRouterRoutes } from './model-routes.js';
+import { retryLastTurn } from './retry-turn.js';
+import { defaultPermissionMode } from './host-permissions.js';
+import { FollowUps, type QueueRequest } from './follow-ups.js';
+import { SessionGrants } from './session-grants.js';
+import { ContextLimitView } from './context-limit-view.js';
+import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
+import { openIntegratedBrowser } from './integrated-browser.js';
+import type { PermissionMode } from './terminal-policy.js';
+
+export interface SessionControllerHost {
+  view: HostView;
+  store: StateStore;
+  context: vscode.ExtensionContext;
+  output: vscode.OutputChannel;
+  providerCatalog: OpenRouterRoutes;
+  run: (
+    command: string,
+    args: string[],
+    options: { cwd: string; timeout: number; maxBuffer: number },
+  ) => Promise<{ stdout: string }>;
+  slot: SessionSlot;
+  focused(controller: SessionController): void;
+  closed(controller: SessionController): void;
+}
+
+export class SessionController extends HostOperations {
+  private client: OmpClient | undefined;
+  private tools: HostTools | undefined;
+  private currentTurn: Turn | undefined;
+  private turnAbort: AbortController | undefined;
+  private compacting = false;
+  private commands: string[] = [];
+  private error = '';
+  private permissionMode: PermissionMode | undefined;
+  private activeRoute: AppliedRoute | undefined;
+  private liveId: string | undefined;
+  private savedId: string | undefined;
+  private ending = false;
+  private readonly followUps = new FollowUps();
+  private readonly grants = new SessionGrants();
+  private readonly limits: ContextLimitView;
+  private readonly modelRoutes: ModelRoutes;
+
+  constructor(private readonly host: SessionControllerHost) {
+    super();
+    this.limits = new ContextLimitView(
+      {
+        connected: () => Boolean(this.client?.connected),
+        available: () => !this.operation,
+        idle: (kind, action) => this.idleOperation(kind, action),
+        reconnect: () => this.connect(false),
+      },
+      () => this.rootPath(),
+      host.output,
+      {
+        get: (key, fallback) => vscode.workspace.getConfiguration('omp').get(key, fallback),
+        persist: async (value) => {
+          await vscode.workspace
+            .getConfiguration('omp')
+            .update(COMPACTION_THRESHOLD_KEY, value, vscode.ConfigurationTarget.Global);
+        },
+      },
+    );
+    this.modelRoutes = new ModelRoutes(
+      (model) => host.providerCatalog.providers(model),
+      () => this.publish(),
+      () => this.client,
+      () => this.session(),
+      (session) => host.view.journal.list(session.id).length,
+    );
+  }
+
+  protected operationStarted(kind: Operation): void {
+    if (['connect', 'history', 'disconnect'].includes(kind)) this.followUps.clear();
+    this.error = '';
+    this.publish();
+  }
+
+  protected operationSettled(status?: Turn['status']): void {
+    if (status) this.followUps.settle(status);
+    this.publish();
+  }
+
+  get slot(): SessionSlot {
+    return this.host.slot;
+  }
+
+  get sessionId(): string | undefined {
+    return this.liveId ?? this.savedId;
+  }
+
+  get isNew(): boolean {
+    return !this.liveId && !this.savedId;
+  }
+
+  get isLive(): boolean {
+    return Boolean(this.client?.connected || this.connecting);
+  }
+
+  select(saved?: SavedSession): void {
+    this.savedId = saved?.id;
+    this.liveId = undefined;
+  }
+
+  get sessionGrants(): SessionGrants {
+    return this.grants;
+  }
+
+  idle(kind: 'config' | 'context' | 'review', action: () => Promise<void>): Promise<void> {
+    return this.idleOperation(kind, action);
+  }
+
+  drain(): Promise<void> {
+    return this.drainQueue();
+  }
+
+  get isAvailable(): boolean {
+    return !this.operation;
+  }
+
+  get isBusy(): boolean {
+    return this.busy;
+  }
+
+  status(): SessionStatus {
+    const busy = this.operation?.kind === 'prompt';
+    return {
+      connected: Boolean(this.client?.connected),
+      busy,
+      running: busy || this.currentTurn?.status === 'running',
+    };
+  }
+
+  session(): SavedSession | undefined {
+    const id = this.liveId ?? this.savedId;
+    return id ? this.host.store.data.sessions.find((saved) => saved.id === id) : undefined;
+  }
+
+  owner(): string {
+    return this.liveId ?? this.savedId ?? 'new';
+  }
+
+  private rootPath(): string {
+    try {
+      return this.host.view.root(this.session()).uri.fsPath;
+    } catch {
+      return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '';
+    }
+  }
+
+  private executable(): string {
+    return vscode.workspace.getConfiguration('omp').get<string>('executablePath', 'omp');
+  }
+
+  private publish = () => this.host.view.chat.publish();
+
+  private clearGrants(): void {
+    this.grants.clear();
+    this.host.view.chat.cancelOwner(this.owner());
+  }
+
+  private connectionPermissionMode(): PermissionMode {
+    if (!vscode.workspace.isTrusted) this.permissionMode = undefined;
+    return this.permissionMode ?? defaultPermissionMode();
+  }
+
+  async connect(fresh = false, selected?: SavedSession, launch?: LaunchRoute): Promise<void> {
+    this.clearGrants();
+    const { saved, replace } = this.prepareSelection(fresh, selected);
+    this.announceFresh(fresh);
+    this.savedId = saved?.id;
+    this.modelRoutes.clearPendingFor(fresh, selected, launch);
+    this.activeRoute = undefined;
+    if (saved?.archivedAt !== undefined)
+      throw new Error('Restore this archived session before resuming it.');
+    const permissions = this.connectionPermissionMode();
+    const roots = await sessionRoots(this.host.store.directory, this.slot);
+    const operation = this.beginOperation('connect');
+    this.commands = [];
+    try {
+      await this.finishTools();
+      await this.client?.stop();
+      await this.establish(saved, replace, launch, permissions, roots);
+      this.permissionMode = permissions;
+      this.liveId = this.host.store.data.activeSessionId;
+      this.savedId = this.liveId ?? this.savedId;
+      this.applyLaunch(launch);
+      this.host.focused(this);
+    } catch (error) {
+      await this.failedConnection(error);
+    } finally {
+      this.endOperation(operation);
+    }
+  }
+
+  private prepareSelection(
+    fresh: boolean,
+    selected: SavedSession | undefined,
+  ): { saved: SavedSession | undefined; replace: SavedSession | undefined } {
+    return {
+      saved: selected ?? (fresh ? undefined : this.session()),
+      replace: fresh ? this.session() : undefined,
+    };
+  }
+
+  private announceFresh(fresh: boolean): void {
+    if (fresh)
+      this.host.output.appendLine(`New chat: replacing ${this.session()?.id ?? 'no active chat'}.`);
+  }
+
+  private applyLaunch(launch: LaunchRoute | undefined): void {
+    if (launch) this.activeRoute = { provider: launch.provider, label: launch.label };
+  }
+
+  private async establish(
+    saved: SavedSession | undefined,
+    replace: SavedSession | undefined,
+    launch: LaunchRoute | undefined,
+    permissions: PermissionMode,
+    roots: SessionRoots,
+  ): Promise<void> {
+    await establishConnection({
+      view: this.host.view,
+      store: this.host.store,
+      executable: this.executable(),
+      run: this.host.run,
+      guard: vscode.Uri.joinPath(this.host.context.extensionUri, 'dist', 'omp-guard.js').fsPath,
+      fixture:
+        this.host.context.extensionMode === vscode.ExtensionMode.Test
+          ? process.env.VS_OMP_TEST_FIXTURE
+          : undefined,
+      configuredModel: vscode.workspace.getConfiguration('omp').get<string>('model', ''),
+      permissions,
+      saved,
+      replace,
+      launch,
+      owner: () => this.owner(),
+      roots,
+      limits: this.limits,
+      grants: this.grants,
+      update: (notification) => this.update(notification),
+      closed: (closed, owned) => this.clientClosed(closed, owned),
+      setClient: (client, tools) => {
+        this.client = client;
+        this.tools = tools;
+      },
+      setError: (message) => {
+        this.error = message;
+      },
+      log: (message) => this.host.output.append(message),
+      clearPending: () => this.modelRoutes.clearPending(),
+      refreshRoutes: () => {
+        this.liveId = this.host.store.data.activeSessionId;
+        this.savedId = this.liveId ?? this.savedId;
+        void this.modelRoutes.refresh();
+      },
+    });
+  }
+
+  private async failedConnection(error: unknown): Promise<never> {
+    this.error = safeError(error);
+    try {
+      await this.client?.stop();
+    } finally {
+      this.client = undefined;
+      this.limits.threshold.clear();
+      if (!this.tools?.cleanupFailed) this.tools = undefined;
+    }
+    throw error;
+  }
+
+  async prompt(text: string): Promise<void> {
+    await this.followUps.run(
+      () => this.promptNow(text),
+      () => this.drainQueue(),
+    );
+  }
+
+  async queue(request: QueueRequest): Promise<void> {
+    try {
+      await this.followUps.handle(this.owner(), request, {
+        busy: this.busy,
+        idle: !this.operation,
+        capture: () => this.host.view.attachments.capture(this.owner()),
+        clearAttachments: () => this.host.view.attachments.clear(this.owner()),
+        drain: () => this.drainQueue(),
+      });
+    } finally {
+      this.publish();
+    }
+  }
+
+  private async promptNow(
+    text: string,
+    attach = true,
+    originalAttachment?: Attachment | Attachment[],
+  ): Promise<void> {
+    if (this.operation)
+      throw new Error(
+        this.operation.kind === 'config'
+          ? 'Finish the current permission or model change before sending a prompt.'
+          : 'Wait for the current operation before sending a prompt.',
+      );
+    assertPromptAllowed(text);
+    const attachmentOwner = this.owner();
+    const attached = this.host.view.attachments.capture(
+      attachmentOwner,
+      originalAttachment,
+      attach,
+    );
+    const launch = this.modelRoutes.pendingLaunch();
+    if (launch) await this.connect(true, undefined, launch);
+    if (!this.client?.connected) await this.connect();
+    const client = this.client!;
+    const tools = this.tools!;
+    const session = this.session();
+    if (!session) throw new Error('No active session.');
+    const operation = this.beginOperation('prompt');
+    const abort = new AbortController();
+    this.turnAbort = abort;
+    const current = startTurn(session, text, attached);
+    this.currentTurn = current;
+    if (attach) this.host.view.attachments.clear(attachmentOwner);
+    this.publish();
+    try {
+      await runPrompt({
+        client,
+        tools,
+        store: this.host.store,
+        session,
+        current,
+        attached,
+        abort,
+        cwd: vscode.Uri.parse(session.root).fsPath,
+        valid: () => this.client === client && this.currentTurn === current && this.busy,
+        release: () => {
+          if (this.currentTurn === current) {
+            this.currentTurn = undefined;
+            this.turnAbort = undefined;
+          }
+        },
+        finishTools: () => this.finishTools(tools),
+        log: (message) => this.host.output.appendLine(message),
+        sendLive: (message) => this.host.view.chat.post(message),
+      });
+    } finally {
+      this.endOperation(operation, current.status);
+    }
+  }
+
+  async branchHistory(
+    id: string,
+    boundary: 'before' | 'after',
+    replacement?: string,
+  ): Promise<void> {
+    if (this.operation) throw new Error('Wait for the current operation before changing history.');
+    this.clearGrants();
+    const target = historyBoundary(this.client, this.session(), id, boundary);
+    const { selected } = target;
+    const operation = this.beginOperation('history');
+    try {
+      await this.closeBrowser();
+      const cloned = await branchConversation(
+        this.host.store,
+        target,
+        boundary,
+        replacement !== undefined,
+      );
+      if (cloned) {
+        this.liveId = cloned.id;
+        this.savedId = cloned.id;
+        this.host.view.attachments.restore(cloned.id, selected, boundary === 'before');
+        this.host.focused(this);
+      }
+    } finally {
+      this.endOperation(operation);
+    }
+    if (replacement !== undefined)
+      await this.promptNow(replacement, false, turnAttachments(selected));
+    else if (boundary === 'before')
+      this.host.view.chat.post({ v: 1, type: 'draft', text: selected.prompt });
+  }
+
+  async retry(id: string): Promise<void> {
+    await retryLastTurn(this.host.view, id, (turnId, prompt) =>
+      this.branchHistory(turnId, 'before', prompt),
+    );
+  }
+
+  async sessionCommand(command: 'compact' | 'context'): Promise<void> {
+    if (!this.client?.connected || !this.commands.includes(command))
+      throw new Error(`OMP has not advertised /${command} for this session.`);
+    if (this.operation)
+      throw new Error('Wait for the current operation before running a session command.');
+    const usage = command === 'compact' ? this.session()?.usage : undefined;
+    if (usage) usage.stale = true;
+    this.compacting = command === 'compact';
+    this.publish();
+    try {
+      await this.promptNow(`/${command}`, false);
+    } finally {
+      this.compacting = false;
+      this.publish();
+      if (usage) await this.host.store.save();
+    }
+  }
+
+  async permissions(mode: PermissionMode, confirmed: boolean): Promise<void> {
+    await this.idleOperation('config', async () => {
+      if (!this.tools) throw new Error('Start a session before changing permissions.');
+      this.tools.setPermissions(mode, confirmed);
+      this.permissionMode = this.tools.permissions;
+    });
+  }
+
+  async selectModelRoute(value: string): Promise<void> {
+    await this.idleOperation('config', async () => this.modelRoutes.select(value));
+  }
+
+  postModelCatalog(): void {
+    if (this.client && !this.operation) this.host.view.chat.postModelCatalog(this.client);
+  }
+
+  terminals(): Promise<void> | undefined {
+    return this.tools?.pickTerminal(this.host.view.chat.focusTerminals);
+  }
+
+  async configure(id: 'model' | 'thinking', value: string): Promise<void> {
+    await this.idleOperation('config', async () => {
+      await configureSession(this.client, this.host.store, id, value);
+      if (id === 'model') {
+        this.modelRoutes.modelChanged();
+        this.activeRoute = undefined;
+        await this.limits.refresh(this.executable(), this.host.run, value);
+      }
+    });
+    if (id === 'model') void this.modelRoutes.refresh();
+  }
+
+  contextLimit(tokens: number): Promise<void> {
+    return this.limits.change(tokens);
+  }
+
+  async openInBrowser(url?: string): Promise<void> {
+    const target = url ?? this.browserUrl();
+    if (!target) throw new Error('No owned browser page is open.');
+    await openIntegratedBrowser(target, this.host.output);
+  }
+
+  browserUrl(): string | undefined {
+    return this.tools?.browserUrl();
+  }
+
+  closeBrowser = () => this.tools?.closeBrowser() ?? Promise.resolve();
+
+  async cancel(): Promise<void> {
+    if (this.operation && !this.busy) throw new Error('Wait for the current operation to finish.');
+    this.followUps.clear(true);
+    const cancelled = this.client?.cancel();
+    this.turnAbort?.abort();
+    try {
+      await cancelled;
+    } finally {
+      this.clearGrants();
+      await this.finishTools();
+    }
+  }
+
+  async disconnect(): Promise<void> {
+    this.ending = true;
+    if (this.busy) this.operation = undefined;
+    this.activeRoute = undefined;
+    this.limits.threshold.clear();
+    this.modelRoutes.clear();
+    await this.idleOperation('disconnect', async () => {
+      const client = this.client;
+      const stopped = client?.stop();
+      this.turnAbort?.abort();
+      try {
+        await stopped;
+        await client?.cancel();
+      } finally {
+        this.clearGrants();
+        await this.finishTools();
+      }
+    });
+    this.liveId = undefined;
+    this.followUps.clear(true);
+    this.host.closed(this);
+  }
+
+  async dispose(): Promise<void> {
+    this.ending = true;
+    this.followUps.clear();
+    this.operation = { kind: 'shutdown' };
+    try {
+      const stopped = this.client?.stop(true);
+      this.turnAbort?.abort();
+      await stopped;
+    } finally {
+      this.clearGrants();
+      await this.finishTools();
+    }
+  }
+
+  private async finishTools(tools = this.tools): Promise<void> {
+    try {
+      await tools?.finish();
+    } catch (error) {
+      this.error = 'Terminal cleanup failed; tool execution is disabled. See OMP output.';
+      this.host.output.appendLine(this.error);
+      this.publish();
+      throw error;
+    }
+  }
+
+  private update(notification: SessionNotification): void {
+    this.commands = applyNotification(
+      this.client!,
+      this.session(),
+      this.currentTurn,
+      notification,
+      this.commands,
+      this.connecting,
+    );
+    this.publish();
+  }
+
+  private async drainQueue(): Promise<void> {
+    const owner = this.owner();
+    await this.followUps.drain(
+      owner,
+      () => this.owner() === owner && !this.operation && Boolean(this.client?.connected),
+      async (item) => {
+        await this.promptNow(item.text, false, item.attachments);
+      },
+    );
+    this.publish();
+  }
+
+  private clientClosed(client: OmpClient, tools: HostTools): void {
+    if (this.client !== client) return;
+    this.turnAbort?.abort();
+    this.clearGrants();
+    void this.finishTools(tools).catch(() => {});
+    if (!this.ending && !['connect', 'disconnect', 'shutdown'].includes(this.operation?.kind ?? ''))
+      this.error = 'OMP stopped unexpectedly. Reconnect to continue.';
+    this.publish();
+  }
+
+  fileApprovalOwner(): () => boolean {
+    const turn = this.currentTurn;
+    const client = this.client;
+    const operation = this.operation;
+    return () =>
+      !!turn &&
+      this.currentTurn === turn &&
+      this.client === client &&
+      this.operation === operation &&
+      this.busy;
+  }
+
+  clearOwnedGrants(): void {
+    this.grants.clear();
+  }
+
+  setError(message: string): void {
+    this.error = message;
+    this.publish();
+  }
+
+  snapshot() {
+    return hostSnapshot(this.host.view, {
+      client: this.client,
+      operation: this.operation,
+      permissionMode: this.permissionMode,
+      compacting: this.compacting,
+      commands: this.commands,
+      browserUrl: this.tools?.browserUrl() ?? '',
+      host: vscode.env.remoteName ?? 'Local',
+      workspace: vscode.workspace.workspaceFolders?.[0]?.name ?? '',
+      error: this.error,
+      activeRoute: this.activeRoute,
+      modelRoute: this.modelRoutes.presentation(),
+      session: this.session(),
+      owner: this.owner(),
+      followUps: this.followUps,
+      grants: this.grants,
+      limits: this.limits,
+    });
+  }
+}

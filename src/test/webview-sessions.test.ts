@@ -109,6 +109,30 @@ test('session picker searches, filters archived sessions, and switches without g
   assert.equal(dom.window.document.activeElement, element('#prompt'));
 });
 
+test('Add Session is explicit and disabled at the two-session cap', () => {
+  update({ sessions, canAddSession: true });
+  message({ type: 'showSessions' });
+  action('add');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'addSession' });
+  update({ sessions, canAddSession: false });
+  message({ type: 'showSessions' });
+  assert.equal(element<HTMLButtonElement>('[data-session="add"]').disabled, true);
+  action('close');
+});
+
+test('session rows show connected and running status', () => {
+  update({
+    sessions: [
+      { ...sessions[0], connected: true, running: true },
+      { ...sessions[1], archived: false, connected: true, running: false },
+    ],
+  });
+  message({ type: 'showSessions' });
+  assert.equal(dom.window.document.querySelectorAll('.session-live.running').length, 1);
+  assert.equal(dom.window.document.querySelectorAll('.session-live').length, 2);
+  action('close');
+});
+
 test('inactive empty sessions stay out of the picker while the active empty chat remains named', () => {
   const now = Date.now();
   update({

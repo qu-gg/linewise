@@ -35,6 +35,7 @@ interface StartOptions {
   cwd: string;
   args: string[];
   artifacts: string;
+  sessionDirectory?: string;
   storage?: string;
   extension?: string;
   sessionId?: string;
@@ -162,6 +163,7 @@ export class OmpClient {
         PI_EDIT_VARIANT: 'hashline',
         PI_STRICT_EDIT_MODE: '1',
         VS_OMP_ARTIFACTS_ROOT: options.artifacts,
+        VS_OMP_SESSION_DIR: options.sessionDirectory ?? options.artifacts,
         ...(options.storage ? { VS_OMP_STORAGE_ROOT: options.storage } : {}),
         ...(options.extension ? { VS_OMP_EXTENSION_ROOT: options.extension } : {}),
         VS_OMP_HISTORY_DIR: this.historyDirectory,

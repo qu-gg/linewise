@@ -216,7 +216,6 @@ function verifyRetainedHistory(
       'History recovery is ambiguous. Select the archived session; files and reviews are unchanged.',
     );
 }
-
 export function reconcileHistory(
   session: SavedSession,
   snapshot: HistorySnapshot,
@@ -322,6 +321,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'connect',
       'disconnect',
       'new',
+      'addSession',
       'sessions',
       'cancel',
       'attach',

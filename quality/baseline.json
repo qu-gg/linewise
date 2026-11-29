@@ -18,6 +18,10 @@
       "reason": "UX-10 adds bounded composer undo/redo and composer-selection restoration to the existing single webview entrypoint.",
       "max": { "fileLines": 518 }
     },
+    "src/session-controller.ts": {
+      "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so two sessions cannot share lifecycle ownership; splitting this state would recreate cross-session coupling.",
+      "max": { "fileLines": 620 }
+    },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
       "reason": "UX-12 snapshots combine pending/editability flags with the existing bounded review presentation.",
       "max": { "cyclomatic": 12 }

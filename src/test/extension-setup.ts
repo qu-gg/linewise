@@ -19,6 +19,7 @@ const { activate, deactivate } = await import('../extension.js');
 export async function setup(context: TestContext, cleanupFailure = false) {
   reset();
   transport.client = undefined;
+  transport.clients.length = 0;
   transport.backend = 'local';
   transport.version = OMP_TESTED_VERSION;
   transport.configError = undefined;

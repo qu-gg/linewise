@@ -1,16 +1,14 @@
 import * as vscode from 'vscode';
 import { ChatView, isChatRequest } from './chat-view.js';
 import { ContextAttachments, isContextRequest } from './context.js';
-import { FollowUps, isQueueRequest, type QueueRequest } from './follow-ups.js';
+import { isQueueRequest, type QueueRequest } from './follow-ups.js';
 import { PathGuard, ReviewJournal } from './review.js';
 import { webviewMessage, type Attachment, type SavedSession, type StateStore } from './state.js';
 import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
-import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
-import { ContextLimitView } from './context-limit-view.js';
-import { SessionGrants } from './session-grants.js';
+import { ActiveGrants, SessionGrants } from './session-grants.js';
 import { canonicalTempRoot } from './path-guard.js';
 import {
   OMP_TESTED_VERSION,
@@ -27,29 +25,42 @@ import {
 } from './sessions.js';
 
 export type SidebarRequest = ReturnType<typeof webviewMessage.parse>;
+export interface SessionStatus {
+  connected: boolean;
+  busy: boolean;
+  running: boolean;
+}
 interface ViewActions {
   snapshot: () => unknown;
   dispatch: (request: SidebarRequest) => Promise<void>;
   perform: (action: () => Promise<void>) => Promise<void>;
   fileOwner: () => () => boolean;
   idle: (kind: 'config' | 'context' | 'review', action: () => Promise<void>) => Promise<void>;
+  windowIdle: (action: () => Promise<void>) => Promise<void>;
+  queue: (request: QueueRequest) => Promise<void>;
   busy: () => boolean;
   available: () => boolean;
+  windowAvailable: () => boolean;
   connected: () => boolean;
   reconnect: () => Promise<void>;
   drain: () => Promise<void>;
   disconnect: () => Promise<void>;
   resume: (session: SavedSession) => Promise<void>;
+  focusSession: (id: string) => Promise<void>;
+  isLive: (id: string) => boolean;
+  retire: (id: string) => Promise<void>;
+  status: (id: string) => SessionStatus | undefined;
+  liveCount: () => number;
+  grants: () => SessionGrants | undefined;
+  clearGrants: (owner: string) => void;
 }
 
 export class HostView {
   readonly chat: ChatView;
   readonly attachments = new ContextAttachments();
-  readonly followUps = new FollowUps();
   readonly files: WorkspaceFiles;
-  readonly grants = new SessionGrants();
+  readonly grants = new ActiveGrants(() => this.actions.grants());
   readonly journal: ReviewJournal;
-  readonly limits: ContextLimitView;
   private readonly editor: ReviewEditor;
 
   constructor(
@@ -58,14 +69,6 @@ export class HostView {
     private readonly output: vscode.OutputChannel,
     private readonly actions: ViewActions,
   ) {
-    this.limits = new ContextLimitView(actions, () => this.root().uri.fsPath, output, {
-      get: (key, fallback) => vscode.workspace.getConfiguration('omp').get(key, fallback),
-      persist: async (value) => {
-        await vscode.workspace
-          .getConfiguration('omp')
-          .update(COMPACTION_THRESHOLD_KEY, value, vscode.ConfigurationTarget.Global);
-      },
-    });
     this.chat = new ChatView(
       context,
       output,
@@ -74,6 +77,7 @@ export class HostView {
       actions.fileOwner,
       () => this.clearGrants(),
       () => this.journal.tempWriteRoot(),
+      () => this.owner(),
     );
     this.files = new WorkspaceFiles(
       vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/'),
@@ -247,16 +251,6 @@ export class HostView {
     return original;
   }
 
-  prepareConnect(fresh: boolean, selected?: SavedSession) {
-    const active = this.active();
-    if (fresh)
-      this.output.appendLine(`New chat: replacing ${active ? active.id : 'no active chat'}.`);
-    return {
-      saved: selected ?? (fresh ? undefined : active),
-      replace: fresh ? active : undefined,
-    };
-  }
-
   async switchSession(): Promise<void> {
     this.clearGrants();
     await vscode.commands.executeCommand('omp.chat.focus');
@@ -264,12 +258,10 @@ export class HostView {
   }
 
   clearGrants(): void {
+    const owner = this.owner();
     this.grants.clear();
-    this.chat.approvals.cancel();
-  }
-
-  grantsPresentation() {
-    return this.grants.presentation();
+    this.actions.clearGrants(owner);
+    this.chat.cancelOwner(owner);
   }
 
   async preflight(
@@ -303,11 +295,15 @@ export class HostView {
       await branch();
       this.chat.post({ v: 1, type: 'editResult', id, ok: true });
     } catch (error) {
-      const retained =
-        this.active()?.turns.find((current) => current.id === id) ?? this.active()?.turns.at(-1);
-      this.chat.post({ v: 1, type: 'editResult', id, ok: false, turnId: retained?.id });
+      this.reportEditFailure(id);
       throw error;
     }
+  }
+
+  private reportEditFailure(id: string): void {
+    const retained =
+      this.active()?.turns.find((current) => current.id === id) ?? this.active()?.turns.at(-1);
+    this.chat.post({ v: 1, type: 'editResult', id, ok: false, turnId: retained?.id });
   }
 
   async maintain(action: () => Promise<void>) {
@@ -344,38 +340,49 @@ export class HostView {
       );
   }
 
-  sessionIds() {
-    return this.store.data.sessions.map((session) => session.id);
-  }
-
   sessionPresentation() {
+    const live = this.actions.liveCount();
     return {
-      sessionIds: this.sessionIds(),
-      sessions: sessionList(this.store.data, (id) => this.attachments.count(id)),
+      sessionIds: this.store.data.sessions.map((session) => session.id),
+      sessions: sessionList(this.store.data, (id) => this.attachments.count(id)).map((session) => ({
+        ...session,
+        ...(this.actions.status(session.id) ?? {
+          connected: false,
+          busy: false,
+          running: false,
+        }),
+      })),
       promptHistory: promptRecents(this.store.data.sessions, this.active()),
-      compactionThresholdTokens: this.limits.threshold.value,
+      canAddSession: live < 2,
+      liveSessions: live,
     };
   }
 
   private async manageSession(request: SessionRequest) {
-    if (!this.actions.available())
+    if (!this.actions.windowAvailable())
       throw new Error('Wait for the current operation before changing sessions.');
     const saved = this.store.data.sessions.find((session) => session.id === request.id);
     if (!saved) throw new Error('The selected session no longer exists.');
     if (request.type === 'resumeSession') {
       if (saved.archivedAt !== undefined)
         throw new Error('Restore this archived session before resuming it.');
+      if (this.actions.isLive(request.id)) return this.actions.focusSession(request.id);
       this.clearGrants();
       await this.actions.resume(saved);
       return;
     }
     const action = request.type;
-    if (action === 'openSession' || action === 'restoreSession') this.clearGrants();
-    if (action === 'openSession' || (action === 'archiveSession' && this.owner() === request.id))
-      await this.actions.disconnect();
-    await this.actions.idle('context', async () => {
-      if (action === 'openSession') await inspectSession(this.store, request.id);
-      else await editSession(this.store, request.id, action, request.title);
+    if (action === 'openSession') {
+      if (this.actions.isLive(request.id)) return this.actions.focusSession(request.id);
+      await this.actions.windowIdle(async () => {
+        await inspectSession(this.store, request.id);
+        this.chat.publish();
+      });
+      return;
+    }
+    if (action === 'archiveSession') await this.actions.retire(request.id);
+    await this.actions.windowIdle(async () => {
+      await editSession(this.store, request.id, action, request.title);
       this.chat.publish();
     });
   }
@@ -407,13 +414,7 @@ export class HostView {
 
   private async queue(request: QueueRequest) {
     try {
-      await this.followUps.handle(this.owner(), request, {
-        busy: this.actions.busy(),
-        idle: this.actions.available(),
-        capture: () => this.attachments.capture(this.owner()),
-        clearAttachments: () => this.attachments.clear(this.owner()),
-        drain: this.actions.drain,
-      });
+      await this.actions.queue(request);
     } finally {
       this.chat.publish();
     }

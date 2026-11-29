@@ -39,49 +39,84 @@ export class ChatView {
     private readonly fileOwner: () => () => boolean = () => () => false,
     private readonly reset: () => void = () => {},
     private readonly tempRoot: () => string | undefined = canonicalTempRoot,
+    private readonly currentOwner: () => string = () => 'new',
   ) {}
 
-  requestFile(operation: Parameters<Approval>[0], signal?: AbortSignal): Promise<ApprovalDecision> {
+  requestFileFor(
+    owner: string,
+    operation: Parameters<Approval>[0],
+    signal?: AbortSignal,
+  ): Promise<ApprovalDecision> {
     if (!signal) return Promise.resolve('skip');
     const root = this.tempRoot();
-    return this.requestFileDecision(
+    return this.requestFileDecisionFor(
+      owner,
       fileApproval(operation, root === undefined ? {} : { tempRoot: root }),
       signal,
       this.fileOwner(),
     );
   }
 
-  readonly requestApproval: RequestApproval = (prompt, signal, valid) => {
-    const view = this.view;
-    if (!view) return Promise.resolve(false);
-    return this.approvals.request(
-      prompt,
-      signal,
-      () => this.view === view && vscode.workspace.isTrusted && valid(),
-    );
-  };
+  requestFile(operation: Parameters<Approval>[0], signal?: AbortSignal): Promise<ApprovalDecision> {
+    return this.requestFileFor(this.currentOwner(), operation, signal);
+  }
 
-  readonly requestFileDecision: RequestApprovalDecision = (prompt, signal, valid) => {
+  requestApprovalFor(owner: string): RequestApproval {
+    const view = this.view;
+    return (prompt, signal, valid) => {
+      if (!view) return Promise.resolve(false);
+      return this.approvals.request(
+        prompt,
+        signal,
+        () => this.view === view && vscode.workspace.isTrusted && valid(),
+        owner,
+      );
+    };
+  }
+
+  requestFileDecisionFor(
+    owner: string,
+    prompt: Parameters<RequestApprovalDecision>[0],
+    signal: AbortSignal,
+    valid: () => boolean,
+  ): Promise<ApprovalDecision> {
     const view = this.view;
     if (!view) return Promise.resolve('skip');
     return this.approvals.requestDecision(
       prompt,
       signal,
       () => this.view === view && vscode.workspace.isTrusted && valid(),
+      owner,
     );
-  };
+  }
 
-  readonly requestQuestions: Questions['request'] = (request, signal, valid) => {
+  requestApproval: RequestApproval = (prompt, signal, valid) =>
+    this.requestApprovalFor(this.currentOwner())(prompt, signal, valid);
+
+  requestFileDecision: RequestApprovalDecision = (prompt, signal, valid) =>
+    this.requestFileDecisionFor(this.currentOwner(), prompt, signal, valid);
+
+  requestQuestionsFor(owner: string): Questions['request'] {
     const view = this.view;
-    return this.questions.request(
-      request,
-      signal,
-      () => Boolean(view) && this.view === view && vscode.workspace.isTrusted && valid(),
-    );
-  };
+    return (request, signal, valid) =>
+      this.questions.requestFor(owner)(
+        request,
+        signal,
+        () => Boolean(view) && this.view === view && vscode.workspace.isTrusted && valid(),
+      );
+  }
+
+  requestQuestions: Questions['request'] = (request, signal, valid) =>
+    this.requestQuestionsFor(this.currentOwner())(request, signal, valid);
 
   presentation() {
-    return { ...this.approvals.snapshot(), ...this.questions.snapshot() };
+    const owner = this.currentOwner();
+    return { ...this.approvals.snapshot(owner), ...this.questions.snapshot(owner) };
+  }
+
+  cancelOwner(owner: string): void {
+    this.approvals.cancel(owner);
+    this.questions.cancel(undefined, owner);
   }
 
   resolve(view: vscode.WebviewView): void {
@@ -117,20 +152,21 @@ export class ChatView {
       this.focused = request.focused;
       return true;
     }
+    const owner = this.currentOwner();
     if (request.type === 'questionAnswer') {
-      this.questions.answer(request.id, request.answers);
+      this.questions.answer(request.id, request.answers, owner);
       return true;
     }
     if (request.type === 'questionCancel') {
-      this.questions.cancel(request.id);
+      this.questions.cancel(request.id, owner);
       return true;
     }
     if (request.type === 'approval') {
-      this.approvals.decide(request.id, request.decision, request.grant);
+      this.approvals.decide(request.id, request.decision, request.grant, owner);
       return true;
     }
     if (request.type === 'approvalSettings') {
-      const active = this.approvals.snapshot().approval;
+      const active = this.approvals.snapshot(owner).approval;
       if (active?.id === request.id && active.configurable)
         await vscode.commands.executeCommand(
           'workbench.action.openSettings',

@@ -1,6 +1,6 @@
 # Using Linewise
 
-Start with the [README setup](../README.md#try-it) on a disposable workspace. Use **Linewise: Open Chat**, configure `omp.executablePath` in user settings if needed, and select a model. Only one active OMP process/session runs per workbench window.
+Start with the [README setup](../README.md#try-it) on a disposable workspace. Use **Linewise: Open Chat**, configure `omp.executablePath` in user settings if needed, and select a model. A workbench window runs at most two live OMP sessions. **New Session** replaces the focused session sequentially; **Add Session** starts the second one. Selecting either live session changes the visible conversation and input target without stopping the other. Each session has its own prompt/Stop lifecycle, permission mode, queue, terminal/browser ownership and private control roots. Review, Keep and Discard remain focused on the selected session and are window-serialized.
 
 ## Models And Providers
 
