@@ -132,10 +132,14 @@ export function guardReason(event: GuardEvent): string | undefined {
     edit: editReason,
     rename: (input) =>
       renameRequest.safeParse(input).success ? undefined : 'Invalid bounded symbol rename request.',
-    task: (input) =>
-      delegationRequest.safeParse(input).success
+    task: (input) => {
+      const parsed = delegationRequest.safeParse(input);
+      return parsed.success
         ? undefined
-        : 'Invalid delegated read-only task request.',
+        : `Invalid delegated read-only task request: ${parsed.error.issues
+            .map((issue) => `${issue.path.join('.') || 'input'} ${issue.message}`)
+            .join('; ')}`;
+    },
     workspace_task: (input) =>
       taskRequest.safeParse(input).success ? undefined : 'Invalid named workspace task request.',
     fetch: (input) =>

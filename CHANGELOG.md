@@ -20,6 +20,11 @@
   tokens, context window, input/output) and hides unknown values instead of
   inventing zeros. The parent footer remains aggregate-only. The native fixture
   now starts two children and verifies parent Stop aborts both.
+- Auto-approve guard-bounded native `task` calls in the generated OMP config so
+  delegation reaches the guard instead of OMP's ACP elicitation prompt, and accept
+  the inert empty `context` that batch-capable models attach to a single task.
+  Add a two-turn real-model live case for child read, reported usage,
+  parent-reviewed edit, and Discard.
 - Isolate the managed-shell Node shim by host version and rewrite it from the
   current executable, so a stale shim from another VS Code host cannot pin an
   older Node runtime.

@@ -56,7 +56,7 @@ type ActiveScope = ToolScope & {
 };
 
 export const toolConfiguration = {
-  tools: { xdev: false, approvalMode: 'write' },
+  tools: { xdev: false, approvalMode: 'write', approval: { task: 'allow' } },
   bash: { direnv: 'off', autoBackground: { enabled: false } },
   async: { enabled: false },
   launch: { enabled: false },

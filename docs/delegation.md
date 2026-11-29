@@ -1,12 +1,13 @@
 # Delegated OMP Subagents
 
-Status: **read-only delegation is enabled**. Linewise exposes the 17 tools in
+Status: **delegation with read-only child tools and parent-reviewed edits is enabled**. Linewise exposes the 17 tools in
 [docs/tools.md](tools.md), including native `task` and the renamed VS Code
 `workspace_task`. A child may use only `read`, `grep`, and `glob` inside its
-workspace. Child writes, edits, shells, terminals, fetch, browser, ask, task,
-rename, code actions, notebook edits, todo, and memory tools are refused before
-execution. There is still no child roster, child transcript, per-child Stop, or
-write review provenance.
+workspace, plus `edit` through the parent review gate. Child writes, shells,
+terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo,
+and memory tools are refused before execution. There is still no child roster,
+child transcript, or per-child Stop; child edits carry an opaque child session id
+and never get a separate child review.
 
 This document is the ownership contract for the current read-only slice and the
 remaining enablement prerequisites. It does not treat an upstream setting such
@@ -45,17 +46,17 @@ collision is removed: delegation-shaped `workspace_task` calls fail as
 workspace-task validation errors, and workspace-task-shaped native `task` calls
 fail as delegation validation errors.
 
-## Current read-only boundary
+## Current child boundary
 
-| Surface                                | Current behavior                                                                                                                                                                                                                                                          |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native `task`                          | Accepted for a validating batch/flat shape and started from the active parent prompt without a second dialog because children are read-only.                                                                                                                              |
-| Child tools                            | The child guard identifies `context.agent.kind === "sub"` and allows only `read`, `grep`, and `glob`, with paths resolved inside the child workspace. Every mutating, terminal, web, browser, ask, task, rename, code-action, notebook, todo, and memory call is blocked. |
-| Internal URI reads                     | `read` rejects `agent://`, `history://`, `proc://`, `omp://`, `xd://`, and `file://` before filesystem resolution. `fetch` is a separate HTTP(S) tool, not a file/URI bridge.                                                                                             |
-| File writes                            | `write` rejects scheme, selector, wrapper, and traversal targets before journal staging.                                                                                                                                                                                  |
-| Host file/terminal/permission requests | `HostTools` requires the active ACP session ID for read, write, permission, terminal create/output/wait/kill/release, and rejects a foreign `child` ID.                                                                                                                   |
-| Late requests                          | The same host checks reject a child request after the parent prompt's `finish()`; nothing can write or launch a terminal through the retired scope.                                                                                                                       |
-| Foreign session updates                | `applyNotification` drops any notification whose `sessionId` is not the connected ACP session, so it cannot alter the parent turn, usage, config options, or transcript.                                                                                                  |
+| Surface                                | Current behavior                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Native `task`                          | Accepted for a validating batch/flat shape and started from the active parent prompt without a second dialog because child tools are read-only apart from parent-reviewed `edit`.                                                                                                                                        |
+| Child tools                            | The child guard identifies `context.agent.kind === "sub"` and allows only `read`, `grep`, `glob`, and `edit`, with paths resolved inside the child workspace; `edit` enters the parent review. Every other mutating, terminal, web, browser, ask, task, rename, code-action, notebook, todo, and memory call is blocked. |
+| Internal URI reads                     | `read` rejects `agent://`, `history://`, `proc://`, `omp://`, `xd://`, and `file://` before filesystem resolution. `fetch` is a separate HTTP(S) tool, not a file/URI bridge.                                                                                                                                            |
+| File writes                            | `write` rejects scheme, selector, wrapper, and traversal targets before journal staging.                                                                                                                                                                                                                                 |
+| Host file/terminal/permission requests | `HostTools` requires the active ACP session ID for read, write, permission, terminal create/output/wait/kill/release, and rejects a foreign `child` ID.                                                                                                                                                                  |
+| Late requests                          | The same host checks reject a child request after the parent prompt's `finish()`; nothing can write or launch a terminal through the retired scope.                                                                                                                                                                      |
+| Foreign session updates                | `applyNotification` drops any notification whose `sessionId` is not the connected ACP session, so it cannot alter the parent turn, usage, config options, or transcript.                                                                                                                                                 |
 
 These are synthetic checks against the existing extension/ACP/runtime fixture.
 No real child model request is made in the test suite.
@@ -219,8 +220,8 @@ real-inference acceptance before any claim beyond this contract.
 | Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`; [`scripts/delegation-child.mjs`](../scripts/delegation-child.mjs) | Verified by the native child fixture with a fake provider and no network                                                                       |
 | Child plugin/tool calls reach the Linewise guard                                                          | Rebinding path plus `src/omp-guard.ts`; guard context exposes `agent.kind === "sub"`                                       | Verified by the native child fixture: `read`/`grep`/`glob` execute; outside-root, private, and write/mutation calls refuse; parent Stop aborts |
 | Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost       | Source-inspected; **unverified at runtime**                                                                                                    |
-| Child usage/status result data                                                                            | `TaskToolDetails.results` via the guard `tool_result` hook; [`src/child-summary.ts`](../src/child-summary.ts)              | Verified by the native child fixture with a fake provider; no real-model claim                                                                 |
-| Child edits merge into Linewise review                                                                    | `MutationOrigin` in `src/mutations.ts`; child provenance in `src/host-tools.ts`; native-edit unit test                     | Verified by unit tests: child-origin batches reach the broker and the parent callback; no real-model claim                                     |
+| Child usage/status result data                                                                            | `TaskToolDetails.results` via the guard `tool_result` hook; [`src/child-summary.ts`](../src/child-summary.ts)              | Verified by the native child fixture and the real-model delegation live case's reported child usage                                            |
+| Child edits merge into Linewise review                                                                    | `MutationOrigin` in `src/mutations.ts`; child provenance in `src/host-tools.ts`; native-edit unit test                     | Verified by unit tests and the real-model delegation live case: child edit enters parent review and Discard restores the file                  |
 
 The upstream schema and extension docs are re-pinned to `v19.2.1`; older local
 contract checkouts are not authoritative.

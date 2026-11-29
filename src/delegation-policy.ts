@@ -25,6 +25,8 @@ const taskItem = z
   .object({
     name: label.optional(),
     agent: label.optional(),
+    // Batch-capable models sometimes add an inert empty context to a single task.
+    context: z.literal('').optional(),
     task: text.optional(),
     steps: z.array(text).min(1).max(16).optional(),
     solutionSpace: text,
