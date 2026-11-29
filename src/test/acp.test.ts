@@ -165,7 +165,12 @@ test('host terminal validation failures remain invalid-params', async () => {
 
 test('pre-execution policy rejects unreviewable mutation routes and allows plain text writes', () => {
   for (const target of [
+    'agent://scout',
+    'history://scout',
+    'proc://job',
+    'omp://session',
     'xd://bash',
+    'file:///etc/passwd',
     'config://tools',
     'a.zip:entry',
     'a.zip/entry.txt',
@@ -361,15 +366,39 @@ test('private history control validates targets, refuses stale/busy operations, 
 test('default guard registers mediated edit and shell tools and validates owned jobs', async () => {
   const registered: string[] = [];
   let before!: (event: { systemPrompt: string }) => { systemPrompt: string } | undefined;
+  let active: string[] = [];
+  let start!: () => Promise<void>;
   await installGuard({
     registerTool: (tool) => registered.push(tool.name),
     on: (event: string, handler: unknown) => {
       if (event === 'before_agent_start') before = handler as typeof before;
+      if (event === 'session_start') start = handler as () => Promise<void>;
     },
     registerCommand: () => {},
     appendEntry: () => {},
-    setActiveTools: async () => {},
+    setActiveTools: async (names) => {
+      active = names;
+    },
   });
+  await start();
+  assert.deepEqual(active, [
+    'read',
+    'write',
+    'todo',
+    'retain',
+    'recall',
+    'memory_edit',
+    'edit',
+    'bash',
+    'editor',
+    'ask',
+    'browser',
+    'rename',
+    'task',
+    'fetch',
+    'code_action',
+    'notebook_edit',
+  ]);
   assert.deepEqual(registered, [
     'edit',
     'bash',
@@ -415,6 +444,16 @@ test('read guard accepts local filesystem targets and native line selectors', ()
     '../outside',
   ])
     assert.equal(guardReason({ toolName: 'read', input: { path: target } }), undefined, target);
-  for (const target of ['', '\0', 'https://example.com/file', 'omp://session'])
+  for (const target of [
+    '',
+    '\0',
+    'https://example.com/file',
+    'agent://scout',
+    'history://scout',
+    'proc://job',
+    'omp://session',
+    'xd://bash',
+    'file:///etc/passwd',
+  ])
     assert.ok(guardReason({ toolName: 'read', input: { path: target } }), target);
 });

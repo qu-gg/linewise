@@ -183,6 +183,64 @@ test('file handlers retain bounded reads and prevent retired async writes from c
   assert.equal(writes, 0);
   await isolated.finish();
 });
+test('foreign child sessions cannot read, write, approve, or drive a terminal', async (context) => {
+  const { tools, scope, request } = await setup(context);
+  tools.begin(scope);
+  const child = 'child';
+  const permission = {
+    sessionId: child,
+    toolCall: { toolCallId: 'child', rawInput: { command: 'true' } },
+    options: [{ kind: 'allow_once' as const, optionId: 'once', name: 'Allow Once' }],
+  };
+  await assert.rejects(tools.read({ sessionId: child, path: '/test.txt' }), /active prompt/);
+  await assert.rejects(
+    tools.write({ sessionId: child, path: '/test.txt', content: 'child' }),
+    /active prompt/,
+  );
+  await assert.rejects(tools.permission(permission), /active prompt/);
+  await assert.rejects(tools.create({ ...request, sessionId: child }), /active prompt/);
+  for (const method of ['output', 'waitForExit', 'kill', 'release'] as const)
+    assert.throws(
+      () => tools[method]({ sessionId: child, terminalId: 'guessed' }),
+      /active prompt/,
+    );
+  assert.equal(fixture.commandCalls.length, 0);
+  await tools.finish();
+});
+
+test('a late child request after parent finish cannot write or launch a terminal', async (context) => {
+  const { scope, request } = await setup(context);
+  let writes = 0;
+  const tools = new HostTools(
+    { normalize: async (_target, content) => content },
+    {
+      read: async () => '',
+      write: async () => {
+        writes++;
+      },
+    },
+    undefined,
+    requestApproval,
+  );
+  tools.begin(scope);
+  await tools.finish();
+  const child = 'child';
+  await assert.rejects(
+    tools.write({ sessionId: child, path: '/test.txt', content: 'late' }),
+    /active prompt/,
+  );
+  await assert.rejects(tools.create({ ...request, sessionId: child }), /active prompt/);
+  await assert.rejects(
+    tools.permission({
+      sessionId: child,
+      toolCall: { toolCallId: 'late', rawInput: { command: 'true' } },
+      options: [{ kind: 'allow_once', optionId: 'once', name: 'Allow Once' }],
+    }),
+    /active prompt/,
+  );
+  assert.equal(writes, 0);
+  assert.equal(fixture.commandCalls.length, 0);
+});
 
 test('native approval escapes invisible control characters rather than hiding command text', async (context) => {
   const { tools, scope, request } = await setup(context);

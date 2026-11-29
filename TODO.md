@@ -225,7 +225,7 @@ The present implementation is OMP-specific. Harness neutrality is an architectur
 | <a id="har-08"></a> `HAR-08` | open     | Bind persisted sessions to harness/version identity.                | Refuse incompatible history replay/migration; switching does not reinterpret review ownership, approvals, or provider credentials.                              |
 | <a id="har-09"></a> `HAR-09` | research | Define explicit harness selection and capability presentation.      | Show unavailable controls and data/authority differences; no silent OMP fallback or workspace-provided executable grant.                                        |
 | <a id="har-10"></a> `HAR-10` | blocked  | Accept one named alternate open harness profile.                    | Complete its researched contract, fixture, review, lifecycle, package/license, and exact native acceptance; real-model runs need separate allowance.            |
-| <a id="har-11"></a> `HAR-11` | research | Define delegated-agent ownership and aggregate limits.              | Name process/tool/file authority, parent Stop, costs, and session identity before enabling delegation; child agents cannot bypass host consent.                 |
+| <a id="har-11"></a> `HAR-11` | verified | Define delegated-agent ownership and aggregate limits.              | [Contract](docs/delegation.md) pins OMP 19.2.1; [fail-closed tests](src/test/delegation.test.ts) keep delegation disabled.                                      |
 | <a id="har-12"></a> `HAR-12` | research | Define opt-in MCP import for one supported server contract.         | Explicit server/config/process/data/permission approval and cleanup; never import a user's MCP configuration automatically.                                     |
 
 ## Web And Browser

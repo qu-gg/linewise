@@ -1,6 +1,6 @@
 # Tool Contracts
 
-The explicit enabled set is `read`, `write`, `todo`, `retain`, `recall`, `memory_edit`, `edit`, `bash`, `editor`, `ask`, `browser`, `rename`, `task`, `fetch`, `code_action`, and `notebook_edit`. Unknown/delegated/MCP routes are disabled. Actual strict schemas and host validation are authoritative; this guide summarizes limits, not permission to bypass them.
+The explicit enabled set is `read`, `write`, `todo`, `retain`, `recall`, `memory_edit`, `edit`, `bash`, `editor`, `ask`, `browser`, `rename`, `task`, `fetch`, `code_action`, and `notebook_edit`. Unknown/delegated/MCP routes are disabled. The active `task` is the workspace-task runner; native subagent delegation remains disabled under the [delegation contract](delegation.md). Actual strict schemas and host validation are authoritative; this guide summarizes limits, not permission to bypass them.
 
 ## Files And Review
 
