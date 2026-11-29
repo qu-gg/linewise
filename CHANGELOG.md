@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.12
+
+Feature release for session cleanup, sticky elevated permissions, and dynamic context limits.
 
 - Stop history edits and retries from creating duplicate live sessions. The
   pre-edit conversation is still retained for recovery, but it is archived and
@@ -19,6 +21,8 @@
   writes `-1`, leaving OMP's model-derived limit unchanged. OMP still caps
   context at the model's real window. The old startup-only limitation and the
   note that OMP may override the requested value are gone.
+- Keep the local Linux x64, VS Code 1.147.0 and OMP 19.2.1 acceptance profile.
+  Remote-SSH remains unvalidated.
 
 ## 0.1.11
 
