@@ -236,9 +236,25 @@ export default function installLiveGuard(api, environment = process.env) {
   const report = existingReport(file, limits);
   const save = reportWriter(file, report);
   const transport = installLiveTransport(report, save);
+  const restrictedTools = {
+    'task-graphs': ['read', 'editor', 'edit', 'workspace_task'],
+    'notebook-review': ['editor', 'notebook_edit'],
+  }[limits.scenario];
+  const restrictTools = async (context) => {
+    if (
+      restrictedTools &&
+      context?.agent?.kind !== 'sub' &&
+      typeof api.setActiveTools === 'function'
+    )
+      await api.setActiveTools(restrictedTools);
+  };
   let deadline;
   observeProviderRequests(api, report, save, transport);
+  api.on('session_start', async (_event, context) => {
+    await restrictTools(context);
+  });
   api.on('before_agent_start', async (_event, context) => {
+    await restrictTools(context);
     clearTimeout(deadline);
     deadline = setTimeout(
       () => {
