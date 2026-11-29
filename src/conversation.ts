@@ -37,9 +37,17 @@ interface BranchContext {
 
 async function editConversation({ store, target, forkId, before, snapshot }: BranchContext) {
   const { client, session, entryId, index } = target;
-  store.data.sessions.push(
-    cloneSession(session, forkId, snapshot, session.turns.length, `${session.label} (before edit)`),
+  const backup = cloneSession(
+    session,
+    forkId,
+    snapshot,
+    session.turns.length,
+    `${session.label} (before edit)`,
   );
+  // The pre-edit conversation is a recovery copy, not a live chat. Archive it so
+  // the sidebar does not present it as a duplicate of the session being edited.
+  backup.archivedAt = Date.now();
+  store.data.sessions.push(backup);
   session.historyTransition = { before, entryId, keepTurns: index, archiveId: forkId };
   await store.save();
   await client.closeSession(forkId);
@@ -54,11 +62,7 @@ async function editConversation({ store, target, forkId, before, snapshot }: Bra
   await store.save();
 }
 
-async function forkConversation(
-  context: BranchContext,
-  boundary: 'before' | 'after',
-  resetPermissions: () => void,
-) {
+async function forkConversation(context: BranchContext, boundary: 'before' | 'after') {
   const { store, target, forkId, snapshot } = context;
   const { client, session, index, entryId } = target;
   const sourceHandle = client.sessionId!;
@@ -76,7 +80,7 @@ async function forkConversation(
   store.data.sessions.push(cloned);
   store.data.activeSessionId = cloned.id;
   await store.save();
-  await client.selectSession(cloned.id).then(resetPermissions);
+  await client.selectSession(cloned.id);
   await client.closeSession(sourceHandle);
   return cloned;
 }
@@ -86,7 +90,6 @@ export async function branchConversation(
   target: ReturnType<typeof historyBoundary>,
   boundary: 'before' | 'after',
   editing: boolean,
-  resetPermissions: () => void,
 ) {
   const { client, history, entryId } = target;
   let forkId: string | undefined;
@@ -100,10 +103,8 @@ export async function branchConversation(
     forkId = (await client.fork()).sessionId;
     const snapshot = await client.history({ action: 'inspect' }, forkId);
     const context = { store, target, forkId, before, snapshot };
-    if (editing) {
-      resetPermissions();
-      await editConversation(context);
-    } else return await forkConversation(context, boundary, resetPermissions);
+    if (editing) await editConversation(context);
+    else return await forkConversation(context, boundary);
   } catch (error) {
     if (forkId && !store.data.sessions.some((session) => session.id === forkId))
       await client.closeSession(forkId).catch(() => {});

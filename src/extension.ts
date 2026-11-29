@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 import { execFile } from 'node:child_process';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import { turnAttachments } from './context.js';
 import { safeError, type OmpClient } from './acp.js';
@@ -11,12 +12,8 @@ import { initializeStorage } from './storage-view.js';
 import { configureSession, establishConnection } from './session-start.js';
 import { branchConversation, historyBoundary } from './conversation.js';
 import { runPrompt, startTurn } from './session-prompt.js';
-import {
-  applyNotification,
-  configPresentation,
-  connectionPresentation,
-  sessionPresentation,
-} from './session-presentation.js';
+import { applyNotification } from './session-presentation.js';
+import { hostSnapshot } from './host-snapshot.js';
 import { HostView } from './host-view.js';
 import { HostOperations, type Operation } from './host-operations.js';
 import { registerHostCommands, testSurface } from './host-activation.js';
@@ -38,6 +35,9 @@ export async function activate(context: vscode.ExtensionContext) {
   const storage = await initializeStorage(context, (action) =>
     owner.perform(() => owner.manageStorage(action)),
   );
+  process.env.VS_OMP_STORAGE_ROOT = storage.directory;
+  process.env.VS_OMP_EXTENSION_ROOT = path.join(context.extensionUri.fsPath, 'dist');
+  process.env.VS_OMP_ARTIFACTS_ROOT = path.join(storage.directory, 'omp-sessions');
   owner = application = new OmpView(context, storage, output);
   await application.initialize();
   context.subscriptions.push(
@@ -143,7 +143,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       this.view.editPrompt(id, () => this.branchHistory(id, 'before', text)),
     forkTurn: (id, boundary) => this.branchHistory(id, boundary),
     retryTurn: (id) =>
-      retryLastTurn(this.view, id, (id, prompt) => this.branchHistory(id, 'before', prompt, false)),
+      retryLastTurn(this.view, id, (id, prompt) => this.branchHistory(id, 'before', prompt)),
     permissions: (mode, confirmed) =>
       this.idleOperation('config', async () => {
         if (!this.tools) throw new Error('Start a session before changing permissions.');
@@ -158,7 +158,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     },
     terminals: () => this.tools?.pickTerminal(this.view.chat.focusTerminals),
     config: (id, value) => this.configure(id, value),
-    contextLimit: (tokens) => this.view.changeContextLimit(tokens),
+    contextLimit: (tokens) => this.view.limits.change(tokens),
     openInBrowser: () => this.openInBrowser(),
     sessionCommand: (command) => this.sessionCommand(command),
   };
@@ -182,6 +182,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   }
 
   async connect(fresh = false, selected?: SavedSession, launch?: LaunchRoute): Promise<void> {
+    this.view.clearGrants();
     const { saved, replace } = this.view.prepareConnect(fresh, selected);
     this.modelRoutes.clearPendingFor(fresh, selected, launch);
     this.activeRoute = undefined;
@@ -227,7 +228,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         await this.client?.stop();
       } finally {
         this.client = undefined;
-        this.view.compactionThreshold.clear();
+        this.view.limits.threshold.clear();
         if (!this.tools?.cleanupFailed) this.tools = undefined;
       }
       throw error;
@@ -258,9 +259,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     id: string,
     boundary: 'before' | 'after',
     replacement?: string,
-    resetPermissions = true,
   ): Promise<void> {
     if (this.operation) throw new Error('Wait for the current operation before changing history.');
+    this.view.clearGrants();
     const target = historyBoundary(this.client, this.view.active(), id, boundary);
     const { selected } = target;
     const operation = this.beginOperation('history');
@@ -271,7 +272,6 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         target,
         boundary,
         replacement !== undefined,
-        resetPermissions ? () => this.resetPermissionMode() : () => {},
       );
       if (cloned) this.view.attachments.restore(cloned.id, selected, boundary === 'before');
     } finally {
@@ -363,6 +363,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private clientClosed(client: OmpClient, tools: HostTools): void {
     if (this.client !== client) return;
     this.turnAbort?.abort();
+    this.view.clearGrants();
     void this.finishTools(tools).catch(() => {});
     if (!['connect', 'disconnect', 'shutdown'].includes(this.operation?.kind ?? ''))
       this.error = 'OMP stopped unexpectedly. Reconnect to continue.';
@@ -397,13 +398,14 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     try {
       await cancelled;
     } finally {
+      this.view.clearGrants();
       await this.finishTools();
     }
   }
   private async disconnect(): Promise<void> {
     if (this.busy) this.operation = undefined;
     this.activeRoute = undefined;
-    this.view.compactionThreshold.clear();
+    this.view.limits.threshold.clear();
     this.modelRoutes.clear();
     await this.idleOperation('disconnect', async () => {
       const client = this.client;
@@ -413,6 +415,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         await stopped;
         await client?.cancel();
       } finally {
+        this.view.clearGrants();
         await this.finishTools();
       }
     });
@@ -426,6 +429,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       this.turnAbort?.abort();
       await stopped;
     } finally {
+      this.view.clearGrants();
       try {
         await this.finishTools();
       } finally {
@@ -436,11 +440,6 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private connectionPermissionMode(): PermissionMode {
     if (!vscode.workspace.isTrusted) this.permissionMode = undefined;
     return this.permissionMode ?? defaultPermissionMode();
-  }
-  private resetPermissionMode(): void {
-    if (this.permissionMode !== 'all' && this.permissionMode !== 'yolo') return;
-    this.tools?.resetPermissions();
-    this.permissionMode = this.tools?.permissions ?? defaultPermissionMode();
   }
 
   private async finishTools(tools = this.tools): Promise<void> {
@@ -460,37 +459,25 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       if (id === 'model') {
         this.modelRoutes.modelChanged();
         this.activeRoute = undefined;
-        await this.view.refreshContextLimit(this.executable(), execute, value);
+        await this.view.limits.refresh(this.executable(), execute, value);
       }
     });
     if (id === 'model') void this.modelRoutes.refresh();
   }
-
   snapshot() {
-    return {
-      ...connectionPresentation(this.client, this.view.active()),
-      permissions: this.permissionMode ?? 'rules',
-      busy: Boolean(this.operation && !this.connecting),
-      connecting: this.connecting,
+    return hostSnapshot(this.view, {
+      client: this.client,
+      operation: this.operation,
+      permissionMode: this.permissionMode,
       compacting: this.compacting,
-      cancellable: this.busy,
-      historyChanging: this.historyChanging,
-      ...sessionPresentation(this.view.active()),
-      ...this.view.sessionPresentation(),
-      contextLimit: this.view.contextLimitPresentation(),
-      canCompact: this.commands.includes('compact'),
-      canInspectContext: this.commands.includes('context'),
+      commands: this.commands,
       browserUrl: this.tools?.browserUrl() ?? '',
       host: vscode.env.remoteName ?? 'Local',
       workspace: vscode.workspace.workspaceFolders?.[0]?.name ?? '',
       error: this.error,
-      ...this.view.chat.presentation(),
-      ...this.view.contextPresentation(),
-      ...this.view.followUps.snapshot(this.view.owner()),
-      configs: configPresentation(this.client, this.activeRoute),
+      activeRoute: this.activeRoute,
       modelRoute: this.modelRoutes.presentation(),
-      changes: this.view.changes(),
-    };
+    });
   }
 
   private publish = () => this.view.chat.publish();

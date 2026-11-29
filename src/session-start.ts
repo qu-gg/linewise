@@ -13,6 +13,7 @@ import type { SessionNotification } from '@agentclientprotocol/sdk';
 import type { ContextAttachments } from './context.js';
 import type { HostView } from './host-view.js';
 import { dropEmptySession } from './sessions.js';
+import { EXTENSION_HANDLER_TIMEOUT_MS } from './extension-timeout.js';
 import { routeBaseModel } from './model-routes.js';
 import type { LaunchRoute } from './model-route.js';
 import type { PermissionMode } from './terminal-policy.js';
@@ -30,6 +31,7 @@ export function createConnection(
     log: (message: string) => void;
     questions?: ConstructorParameters<typeof HostTools>[4];
   },
+  grants?: ConstructorParameters<typeof HostTools>[5],
 ) {
   const tools = new HostTools(
     files,
@@ -37,6 +39,7 @@ export function createConnection(
     path.join(artifacts, 'mutations'),
     approval,
     handlers.questions,
+    grants,
   );
   tools.setPermissions(permissions, true);
   const client = new OmpClient(
@@ -213,6 +216,7 @@ export async function startupConfig(
           }
         : {}),
       ...toolConfiguration,
+      extensionHandlers: { toolCallTimeoutMs: EXTENSION_HANDLER_TIMEOUT_MS },
     }),
     { mode: 0o600 },
   );
@@ -265,6 +269,7 @@ export async function startSessionClient(
   await withInstructionSnapshot(storage, instructions, (snapshot) =>
     client.start({
       ...start,
+      storage,
       args: startupArguments(config, guard, start.artifacts, fixture, snapshot, model),
     }),
   );
@@ -369,7 +374,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
     directory,
     JSON.parse(backend.stdout).value,
     host.fixture,
-    view.beginCompactionThreshold(),
+    view.limits.begin(),
   );
   view.assertRoot(root);
   const { tools, client } = createConnection(
@@ -384,6 +389,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
       log: host.log,
       questions: view.chat.requestQuestions,
     },
+    view.grants,
   );
   host.setClient(client, tools);
   await startSessionClient(
@@ -395,6 +401,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
       sessionFile,
       config,
       storage: directory,
+      extension: process.env.VS_OMP_EXTENSION_ROOT,
       guard: host.guard,
       fixture: host.fixture,
       model: launch?.selector,
@@ -412,7 +419,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
   );
   await persistConnectedSession(view, store, host, binding, replace ?? launch?.replace, launch);
   view.assertRoot(root);
-  await view.refreshContextLimit(executable, host.run, store.data.lastModel);
+  await view.limits.refresh(executable, host.run, store.data.lastModel);
   host.refreshRoutes();
 }
 

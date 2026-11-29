@@ -3,8 +3,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { questionAnswers } from './questions.js';
-import { historySnapshotSchema } from './history.js';
-import type { HistorySnapshot } from './history.js';
+import { historySnapshotSchema, type HistorySnapshot } from './history.js';
 import { retentionPolicy } from './storage-policy.js';
 import { imageSchema } from './image-policy.js';
 import { permissionMode } from './terminal-policy.js';
@@ -290,6 +289,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       type: z.literal('approval'),
       id: z.string().uuid(),
       decision: z.enum(['allow', 'skip']),
+      grant: z.enum(['read-session', 'temp-write-session', 'write-session']).optional(),
     })
     .strict(),
   z

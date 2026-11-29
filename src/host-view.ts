@@ -8,8 +8,10 @@ import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
-import { COMPACTION_THRESHOLD_KEY, CompactionThresholdState } from './compaction-settings.js';
-import { ContextLimitControl } from './context-limit-host.js';
+import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
+import { ContextLimitView } from './context-limit-view.js';
+import { SessionGrants } from './session-grants.js';
+import { canonicalTempRoot } from './path-guard.js';
 import {
   OMP_TESTED_VERSION,
   ompVersionRequirement,
@@ -45,9 +47,9 @@ export class HostView {
   readonly attachments = new ContextAttachments();
   readonly followUps = new FollowUps();
   readonly files: WorkspaceFiles;
+  readonly grants = new SessionGrants();
   readonly journal: ReviewJournal;
-  readonly compactionThreshold = new CompactionThresholdState();
-  readonly contextLimit = new ContextLimitControl();
+  readonly limits: ContextLimitView;
   private readonly editor: ReviewEditor;
 
   constructor(
@@ -56,12 +58,22 @@ export class HostView {
     private readonly output: vscode.OutputChannel,
     private readonly actions: ViewActions,
   ) {
+    this.limits = new ContextLimitView(actions, () => this.root().uri.fsPath, output, {
+      get: (key, fallback) => vscode.workspace.getConfiguration('omp').get(key, fallback),
+      persist: async (value) => {
+        await vscode.workspace
+          .getConfiguration('omp')
+          .update(COMPACTION_THRESHOLD_KEY, value, vscode.ConfigurationTarget.Global);
+      },
+    });
     this.chat = new ChatView(
       context,
       output,
       actions.snapshot,
       (message) => actions.perform(() => this.dispatch(message)),
       actions.fileOwner,
+      () => this.clearGrants(),
+      () => this.journal.tempWriteRoot(),
     );
     this.files = new WorkspaceFiles(
       vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/'),
@@ -70,7 +82,7 @@ export class HostView {
     this.journal = new ReviewJournal(
       this.files,
       new PathGuard(roots),
-      (operation, signal) => this.chat.requestFile(operation, signal),
+      async (operation, signal) => (await this.chat.requestFile(operation, signal)) === 'allow',
       async (changes) => {
         this.store.data.changes = [...changes];
         await this.store.save();
@@ -78,6 +90,11 @@ export class HostView {
         this.chat.publish();
       },
       store.data.changes,
+      {
+        grants: this.grants,
+        decide: (operation, signal) => this.chat.requestFile(operation, signal),
+        tempRoot: canonicalTempRoot(),
+      },
     );
     this.editor = new ReviewEditor(this.files, {
       changes: () => this.journal.list(this.owner()),
@@ -120,6 +137,9 @@ export class HostView {
       vscode.workspace.onDidChangeTextDocument(refresh),
       vscode.window.onDidChangeActiveTextEditor(() => this.chat.publish()),
       vscode.workspace.onDidChangeConfiguration(() => this.chat.publish()),
+      ...(vscode.workspace.onDidGrantWorkspaceTrust
+        ? [vscode.workspace.onDidGrantWorkspaceTrust(() => this.clearGrants())]
+        : []),
       vscode.commands.registerCommand('omp.addFileContext', (uri?: vscode.Uri) => {
         const selected = uri ?? vscode.window.activeTextEditor?.document.uri;
         return this.actions.perform(() => this.addFileContext(selected));
@@ -189,7 +209,10 @@ export class HostView {
 
   root(session?: SavedSession): vscode.WorkspaceFolder {
     const roots = vscode.workspace.workspaceFolders;
-    if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before running OMP.');
+    if (!vscode.workspace.isTrusted) {
+      this.clearGrants();
+      throw new Error('Trust this workspace before running OMP.');
+    }
     if (!roots?.length) throw new Error('Open a workspace folder to start OMP.');
     if (
       roots.some(
@@ -234,45 +257,19 @@ export class HostView {
     };
   }
 
-  beginCompactionThreshold(): number | undefined {
-    return this.compactionThreshold.read(vscode.workspace.getConfiguration('omp'));
-  }
-
-  contextLimitPresentation() {
-    return this.contextLimit.presentation(this.compactionThreshold.value, this.actions.connected());
-  }
-
-  changeContextLimit(tokens: number): Promise<void> {
-    return this.contextLimit.change(tokens, {
-      connected: this.actions.connected,
-      available: this.actions.available,
-      idle: this.actions.idle,
-      reconnect: this.actions.reconnect,
-      persist: async (value) => {
-        await vscode.workspace
-          .getConfiguration('omp')
-          .update(COMPACTION_THRESHOLD_KEY, value, vscode.ConfigurationTarget.Global);
-      },
-    });
-  }
-
-  refreshContextLimit(
-    executable: string,
-    run: Parameters<ContextLimitControl['refresh']>[1],
-    model: string | undefined,
-  ): Promise<void> {
-    return this.contextLimit.refresh(
-      executable,
-      run,
-      () => this.root().uri.fsPath,
-      model,
-      this.output,
-    );
-  }
-
   async switchSession(): Promise<void> {
+    this.clearGrants();
     await vscode.commands.executeCommand('omp.chat.focus');
     this.chat.post({ v: 1, type: 'showSessions' });
+  }
+
+  clearGrants(): void {
+    this.grants.clear();
+    this.chat.approvals.cancel();
+  }
+
+  grantsPresentation() {
+    return this.grants.presentation();
   }
 
   async preflight(
@@ -356,7 +353,7 @@ export class HostView {
       sessionIds: this.sessionIds(),
       sessions: sessionList(this.store.data, (id) => this.attachments.count(id)),
       promptHistory: promptRecents(this.store.data.sessions, this.active()),
-      compactionThresholdTokens: this.compactionThreshold.value,
+      compactionThresholdTokens: this.limits.threshold.value,
     };
   }
 
@@ -368,10 +365,12 @@ export class HostView {
     if (request.type === 'resumeSession') {
       if (saved.archivedAt !== undefined)
         throw new Error('Restore this archived session before resuming it.');
+      this.clearGrants();
       await this.actions.resume(saved);
       return;
     }
     const action = request.type;
+    if (action === 'openSession' || action === 'restoreSession') this.clearGrants();
     if (action === 'openSession' || (action === 'archiveSession' && this.owner() === request.id))
       await this.actions.disconnect();
     await this.actions.idle('context', async () => {

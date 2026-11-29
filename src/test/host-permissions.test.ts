@@ -36,8 +36,6 @@ test('elevated permission modes require explicit confirmation and never become d
   assert.equal(controller.value, 'yolo');
   controller.set('rules');
   assert.equal(controller.value, 'rules');
-  controller.reset();
-  assert.equal(controller.value, 'rules');
   for (const mode of ['all', 'yolo']) {
     fixture.configuration.set('omp.permissions.defaultMode', mode);
     assert.throws(() => permissions());
@@ -57,11 +55,11 @@ test('permission changes fail closed when untrusted or while a prompt owns clean
 
 test('the configured default is the only persisted permission state', () => {
   fixture.configuration.set('omp.permissions.defaultMode', 'ask');
-  const { controller } = permissions();
-  assert.equal(controller.value, 'ask');
-  controller.set('all', true);
-  controller.reset();
-  assert.equal(controller.value, 'ask');
+  const first = permissions();
+  assert.equal(first.controller.value, 'ask');
+  first.controller.set('all', true);
+  const reconnected = permissions();
+  assert.equal(reconnected.controller.value, 'ask');
 });
 
 test('YOLO executes owned shell compositions without approval but preserves command restrictions', async (context) => {
@@ -105,6 +103,4 @@ test('YOLO executes owned shell compositions without approval but preserves comm
   ]);
   await assert.rejects(tools.create({ sessionId, command: '/bin/echo' }), /blocked/);
   await tools.finish();
-  tools.resetPermissions();
-  assert.equal(tools.permissions, 'rules');
 });

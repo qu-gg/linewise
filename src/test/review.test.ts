@@ -423,3 +423,28 @@ test('save-participant changes remain conflicted instead of being silently accep
   await assert.rejects(journal.discard(journal.list()[0]!.id), /newer user or external/);
   assert.equal(current.data.get(target), 'changed by save participant');
 });
+
+test('move save-participant changes remain conflicted after the destination is written', async (context) => {
+  const current = await fixture();
+  context.after(current.cleanup);
+  const source = path.join(current.root, 'from.txt');
+  const destination = path.join(current.root, 'to.txt');
+  current.data.set(source, 'baseline');
+  const files: TextFiles = {
+    ...current.files,
+    move: async (from, to, expected) => {
+      assert.equal(current.data.get(from), expected);
+      current.data.delete(from);
+      current.data.set(to, 'changed by move participant');
+    },
+  };
+  const journal = new ReviewJournal(
+    files,
+    new PathGuard([current.root]),
+    async () => true,
+    async () => {},
+  );
+  await assert.rejects(journal.move('session', source, destination), /Save participants/);
+  assert.equal(journal.list()[0]!.state, 'conflict');
+  assert.equal(current.data.get(destination), 'changed by move participant');
+});

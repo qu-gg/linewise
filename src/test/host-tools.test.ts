@@ -1,63 +1,15 @@
 import test from 'node:test';
-import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { exchangeMutations, stagePermit } from '../mutations.js';
 import { PathGuard, ReviewJournal } from '../review.js';
-import type { RequestApproval } from '../approvals.js';
 import { fixture, reset, Uri } from './vscode-fixture.js';
+import { HostTools, requestApproval, setup } from './host-tools-setup.js';
 
-register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
-const { HostTools } = await import('../host-tools.js');
 const { TerminalManager } = await import('../terminal.js');
-
-const requestApproval: RequestApproval = async (prompt) => {
-  fixture.warnings.push({
-    message: prompt.title,
-    detail: prompt.details,
-    choices: ['Allow Once', 'Skip'],
-  });
-  const picked = fixture.onWarning ? await fixture.onWarning() : fixture.approval;
-  return picked === 'Approve Once';
-};
-
-async function setup(context: TestContext) {
-  reset();
-  const cwd = await mkdtemp(path.join(os.tmpdir(), 'omp-host-tools-'));
-  fixture.roots = [{ name: 'workspace', uri: Uri.file(cwd), index: 0 }];
-  const abort = new AbortController();
-  const tools = new HostTools(
-    { normalize: async (_target, content) => content },
-    {
-      read: async () => 'first\nsecond\nthird',
-      write: async () => {},
-    },
-    undefined,
-    requestApproval,
-  );
-  context.after(async () => {
-    await tools.finish();
-    await rm(cwd, { recursive: true, force: true });
-  });
-  const scope = {
-    sessionId: 'native',
-    owner: 'local',
-    cwd,
-    signal: abort.signal,
-    valid: () => true,
-  };
-  const request = {
-    sessionId: 'native',
-    command: process.execPath,
-    args: ['-e', 'process.stdout.write("approved");'],
-    env: [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }],
-  };
-  return { tools, scope, request, abort, cwd };
-}
 
 test('host tools deny idle/stale access and require command-specific inline approval', async (context) => {
   const { tools, scope, request } = await setup(context);
@@ -146,8 +98,6 @@ test('permission setter requires explicit elevation, supports revocation and can
   fixture.configuration.set('omp.permissions.commandRules', [{ command: ['echo'], action: 'ask' }]);
   await assert.rejects(tools.create(request), /not approved/);
   await tools.finish();
-  tools.resetPermissions();
-  assert.equal(tools.permissions, 'rules');
   tools.setPermissions('ask');
   assert.equal(tools.permissions, 'ask');
   fixture.trusted = false;

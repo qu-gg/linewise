@@ -148,11 +148,43 @@ footer:has(.approval-card.expanded) {
   flex-shrink: 0;
   border-top: 1px solid var(--vscode-chat-requestBorder, var(--vscode-widget-border));
 }
-.approval-decisions button {
+.approval-decisions button,
+.approval-confirm button {
   min-height: 22px;
   padding: 0 8px;
   border: 1px solid var(--vscode-button-border, transparent);
   border-radius: var(--vscode-cornerRadius-small, 2px);
+}
+.approval-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--vscode-chat-requestBorder, var(--vscode-widget-border));
+}
+.approval-confirm-title {
+  margin: 0;
+  font-weight: 600;
+}
+.approval-confirm-detail {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+}
+.approval-confirm-actions {
+  display: flex;
+  gap: 4px;
+}
+.approval-confirm .approval-confirm-allow {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+.approval-confirm .approval-confirm-allow:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
+}
+.approval-confirm .approval-confirm-cancel {
+  background: var(--vscode-button-secondaryBackground, var(--vscode-dropdown-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
 }
 .approval-allow {
   min-width: 60px;
@@ -214,4 +246,8 @@ footer:has(.approval-card.expanded) {
 .approval-menu button:focus-visible {
   background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground));
   color: var(--vscode-menu-selectionForeground, var(--vscode-foreground));
+}
+.approval-menu button.approval-external-grant {
+  color: var(--vscode-errorForeground);
+  font-weight: var(--vscode-fontWeight-semiBold, 600);
 }

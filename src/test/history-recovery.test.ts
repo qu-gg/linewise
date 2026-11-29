@@ -166,7 +166,7 @@ test('successful fork returns the selected prompt as a draft without generation 
     host.status()!.turns.map((turn) => turn.prompt),
     ['past'],
   );
-  assert.equal(host.status()!.permissions, 'rules');
+  assert.equal(host.status()!.permissions, 'yolo');
   assert.deepEqual(sent, ['past', 'future']);
   assert.deepEqual(saved.changes, before.changes);
   assert.deepEqual(fixture.disk.get(target), disk);
@@ -190,6 +190,24 @@ test('editing a prompt preserves a selected Ask permission mode', async (context
   assert.equal(host.status()!.permissions, 'ask');
 });
 
+test('editing a prompt archives its recovery copy instead of a duplicate live session', async (context) => {
+  const { host } = await recoveryFixture(context, 'archive');
+  const original = host.storedState!().activeSessionId;
+  const selected = host.status()!.turns[1]!;
+  await host.request({ type: 'editPrompt', id: selected.id, text: 'replacement' });
+  const saved = host.storedState!();
+  assert.equal(saved.sessions.length, 2);
+  assert.equal(saved.activeSessionId, original);
+  const backup = saved.sessions.find((session) => session.id !== original)!;
+  assert.match(backup.label, /\(before edit\)$/);
+  assert.equal(typeof backup.archivedAt, 'number');
+  const listed = host
+    .status()!
+    .sessions.find((session: { id: string }) => session.id === backup.id)!;
+  assert.equal(listed.archived, true);
+  assert.equal(listed.active, false);
+});
+
 test('forking a prompt preserves a selected Ask permission mode', async (context) => {
   const { host } = await recoveryFixture(context, 'archive');
   await host.request({ type: 'permissions', mode: 'ask' });
@@ -199,13 +217,13 @@ test('forking a prompt preserves a selected Ask permission mode', async (context
   assert.equal(host.status()!.permissions, 'ask');
 });
 
-test('editing a prompt resets elevated permissions before the replacement runs', async (context) => {
+test('editing a prompt preserves elevated permissions before the replacement runs', async (context) => {
   const { host, sent } = await recoveryFixture(context, 'archive');
   await host.request({ type: 'permissions', mode: 'yolo', confirmed: true });
   assert.equal(host.status()!.permissions, 'yolo');
   const selected = host.status()!.turns[1]!;
   await host.request({ type: 'editPrompt', id: selected.id, text: 'replacement' });
-  assert.equal(host.status()!.permissions, 'rules');
+  assert.equal(host.status()!.permissions, 'yolo');
   assert.equal(sent.at(-1), 'replacement');
   assert.equal(host.status()!.turns.at(-1)!.prompt, 'replacement');
 });

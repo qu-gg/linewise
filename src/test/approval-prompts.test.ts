@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { commandApproval, fileApproval, visible } from '../approval-prompts.js';
+import { canonicalTempRoot } from '../path-guard.js';
 
 test('command cards show shell scripts without changing exact execution details', () => {
   const command = {
@@ -56,4 +59,89 @@ test('file cards distinguish reads and mutations and retain full proposed diffs'
   assert.ok(created.details.length > 7000);
   const deleted = fileApproval({ kind: 'delete', path: '/old', before: 'gone' });
   assert.match(deleted.details, /-gone/);
+});
+
+test('file cards offer only grants that apply to the approved path', () => {
+  const read = fileApproval({ kind: 'read', path: '/private/file' });
+  assert.deepEqual(read.grants, ['read-session']);
+  assert.equal(read.tempRoot, undefined);
+  assert.match(read.notice, /reads only/);
+  const created = fileApproval(
+    { kind: 'write', path: '/tmp/scratch/new', after: 'x' },
+    { tempRoot: '/tmp' },
+  );
+  assert.deepEqual(created.grants, ['temp-write-session', 'write-session']);
+  assert.equal(created.tempRoot, '/tmp');
+  assert.match(created.notice, /session only/);
+  assert.match(created.notice, /delete and move/);
+  const outside = fileApproval(
+    { kind: 'delete', path: '/var/old', before: 'gone' },
+    { tempRoot: '/tmp' },
+  );
+  assert.deepEqual(outside.grants, ['write-session']);
+  const moved = fileApproval(
+    { kind: 'move', path: '/tmp/from', destination: '/tmp/to', before: 'old', after: 'new' },
+    { tempRoot: '/tmp' },
+  );
+  assert.deepEqual(moved.grants, ['temp-write-session', 'write-session']);
+  const escaping = fileApproval(
+    { kind: 'move', path: '/tmp/from', destination: '/var/to', before: 'old', after: 'new' },
+    { tempRoot: '/tmp' },
+  );
+  assert.deepEqual(escaping.grants, ['write-session']);
+  for (const path of ['/tmp-evil/file', '/tmp/../etc/passwd', 'tmp/file']) {
+    assert.deepEqual(
+      fileApproval({ kind: 'write', path, after: 'x' }, { tempRoot: '/tmp' }).grants,
+      ['write-session'],
+    );
+  }
+  assert.deepEqual(
+    fileApproval({ kind: 'read', path: '/tmp/file' }, { grants: ['write-session'] }).grants,
+    [],
+  );
+  assert.deepEqual(
+    fileApproval(
+      { kind: 'write', path: '/var/file', after: 'x' },
+      { grants: ['read-session', 'temp-write-session', 'write-session'], tempRoot: '/tmp' },
+    ).grants,
+    ['write-session'],
+  );
+});
+
+test('file cards fall back to the canonical temp root and reject unusable roots', () => {
+  assert.equal(canonicalTempRoot(), realpathSync(tmpdir()));
+  assert.equal(
+    canonicalTempRoot(() => {
+      throw new Error('temporary directory unavailable');
+    }),
+    undefined,
+  );
+  const fallback = fileApproval({
+    kind: 'write',
+    path: `${canonicalTempRoot()}/linewise-fallback`,
+    after: 'x',
+  });
+  assert.deepEqual(fallback.grants, ['temp-write-session', 'write-session']);
+  const relative = fileApproval(
+    { kind: 'write', path: '/tmp/file', after: 'x' },
+    { tempRoot: 'tmp' },
+  );
+  assert.deepEqual(relative.grants, ['write-session']);
+  assert.equal(relative.tempRoot, undefined);
+  const missingDestination = fileApproval(
+    { kind: 'move', path: '/tmp/from', before: 'a', after: 'b' },
+    { tempRoot: '/tmp' },
+  );
+  assert.deepEqual(missingDestination.grants, ['write-session']);
+});
+
+test('once-only file notices remain explicit when no session grant is offered', () => {
+  assert.match(
+    fileApproval({ kind: 'read', path: '/private/file' }, { grants: [] }).notice,
+    /Allow applies once/,
+  );
+  assert.match(
+    fileApproval({ kind: 'write', path: '/var/file', after: 'x' }, { grants: [] }).notice,
+    /Allow applies once/,
+  );
 });

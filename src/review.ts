@@ -1,32 +1,48 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { PathGuard } from './path-guard.js';
+import { PathGuard, assertNotControlPath, canonicalTempRoot } from './path-guard.js';
 import { hunkIdentities, resolveHunk, reviewHunks } from './review-hunks.js';
-import type { Approval, Change, Provenance } from './review-types.js';
+import type {
+  Approval,
+  Change,
+  FileApproval,
+  Image,
+  Provenance,
+  ReviewJournalOptions,
+  SessionGrantsPolicy,
+  TextFiles,
+} from './review-types.js';
 import {
   appliedText,
+  applyRecoveredHunk,
+  createChange,
+  decideMoveGrant,
+  decideReadGrant,
+  decideWriteGrant,
   editedProposal,
   editableProposal,
   images,
-  operationHistory,
+  knownMoveImage,
   priorChange as reconcilePriorChange,
+  rebaseChange,
   suggestionText,
 } from './review-types.js';
 export { PathGuard } from './path-guard.js';
-export type { Approval, Change } from './review-types.js';
-
-export interface TextFiles {
-  read(target: string): Promise<string | null>;
-  replace(target: string, expected: string | null, content: string | null): Promise<void>;
-  preflightDelete?(target: string): Promise<void>;
-  move?(source: string, destination: string, expected: string, content: string): Promise<void>;
-}
-
-type Image = Pick<Change, 'path' | 'before' | 'after'>;
+export type {
+  Approval,
+  ApprovalDecision,
+  Change,
+  FileApproval,
+  FileOperation,
+  TextFiles,
+} from './review-types.js';
 
 export class ReviewJournal {
   private changes: Change[];
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly decideFile: FileApproval;
+  private readonly grants?: SessionGrantsPolicy;
+  private readonly tempRoot: () => string | undefined;
 
   constructor(
     private readonly files: TextFiles,
@@ -34,8 +50,22 @@ export class ReviewJournal {
     private readonly approve: Approval,
     private readonly persist: (changes: readonly Change[]) => Promise<void>,
     initial: readonly Change[] = [],
+    options: ReviewJournalOptions | FileApproval = {},
+    grants?: SessionGrantsPolicy,
   ) {
     this.changes = structuredClone(initial) as Change[];
+    const settings: ReviewJournalOptions =
+      typeof options === 'function' ? { decide: options, grants } : options;
+    this.decideFile =
+      settings.decide ??
+      (async (operation, signal) => ((await this.approve(operation, signal)) ? 'allow' : 'skip'));
+    this.grants = settings.grants;
+    this.tempRoot = () => settings.tempRoot ?? canonicalTempRoot();
+  }
+
+  /** The canonical temp root enforcement uses; prompts must display the same one. */
+  tempWriteRoot(): string | undefined {
+    return this.tempRoot();
   }
 
   list(sessionId?: string): Change[] {
@@ -55,20 +85,23 @@ export class ReviewJournal {
     signal?: AbortSignal,
     approvedPath?: string,
   ): Promise<string> {
-    return this.guard.authorizeRead(
+    const approved = await this.guard.authorizeRead(
       target,
-      (path) => this.approve({ kind: 'read', path }, signal),
+      (path) => this.allowRead(path, signal),
       signal,
       approvedPath,
     );
+    assertNotControlPath(approved);
+    return approved;
   }
 
-  async inspect(
-    target: string,
-    signal?: AbortSignal,
-    approvedPath?: string,
-  ): Promise<string | null> {
-    return this.files.read(await this.authorizeRead(target, signal, approvedPath));
+  private allowRead(target: string, signal?: AbortSignal): Promise<boolean> {
+    assertNotControlPath(target);
+    return decideReadGrant(this.grants, this.decideFile, target, signal);
+  }
+
+  async inspect(target: string, signal?: AbortSignal, approved?: string): Promise<string | null> {
+    return this.files.read(await this.authorizeRead(target, signal, approved));
   }
 
   write(
@@ -128,14 +161,14 @@ export class ReviewJournal {
       const { from, to, previous, content } = await this.movePreimages(source, destination, edit);
       if (
         (!from.inside || !to.inside) &&
-        !(await this.approve(
-          {
-            kind: 'move',
-            path: from.path,
-            destination: to.path,
-            before: previous,
-            after: content,
-          },
+        !(await decideMoveGrant(
+          this.grants,
+          this.decideFile,
+          from.path,
+          to.path,
+          previous,
+          content,
+          this.tempRoot(),
           signal,
         ))
       )
@@ -169,6 +202,8 @@ export class ReviewJournal {
   ) {
     const from = await this.guard.resolve(source);
     const to = await this.guard.resolve(destination);
+    assertNotControlPath(from.path);
+    assertNotControlPath(to.path);
     this.noAlias(source, from.path);
     this.noAlias(destination, to.path);
     if (from.path === to.path) throw new Error('Move source and destination must differ.');
@@ -228,10 +263,11 @@ export class ReviewJournal {
   }
 
   private async verifyImage(change: Change, image: Image): Promise<void> {
-    if ((await this.files.read(image.path)) === image.after) return;
-    change.state = 'conflict';
-    await this.persist(this.list());
-    throw new Error('Save participants changed the file; inspect the conflict before continuing.');
+    if ((await this.files.read(image.path)) !== image.after)
+      await this.conflict(
+        change,
+        'Save participants changed the file; inspect the conflict before continuing.',
+      );
   }
 
   keep(id: string, text?: string): Promise<void> {
@@ -242,19 +278,13 @@ export class ReviewJournal {
         const applied = appliedText(change);
         if (applied === null) throw new Error('Review proposal is unavailable.');
         const current = await this.files.read(change.path);
-        if (current !== applied) {
-          change.state = 'conflict';
-          await this.persist(this.list());
-          throw new Error('Cannot keep: the file has newer user or external changes.');
-        }
+        if (current !== applied)
+          await this.conflict(change, 'Cannot keep: the file has newer user or external changes.');
         if (change.after !== applied) {
           this.checkText(change.after);
           await this.files.replace(change.path, applied, change.after);
-          if ((await this.files.read(change.path)) !== change.after) {
-            change.state = 'conflict';
-            await this.persist(this.list());
-            throw new Error('Keeping the proposal changed the file unexpectedly.');
-          }
+          if ((await this.files.read(change.path)) !== change.after)
+            await this.conflict(change, 'Keeping the proposal changed the file unexpectedly.');
           change.applied = change.after;
         }
       }
@@ -280,11 +310,8 @@ export class ReviewJournal {
       const applied = appliedText(change);
       if (applied === null) throw new Error('Review proposal is unavailable.');
       const current = await this.files.read(change.path);
-      if (current !== applied) {
-        change.state = 'conflict';
-        await this.persist(this.list());
-        throw new Error('Cannot reset: the file has newer user or external changes.');
-      }
+      if (current !== applied)
+        await this.conflict(change, 'Cannot reset: the file has newer user or external changes.');
       if (change.after === applied) return;
       change.applied = applied;
       change.suggestion = applied;
@@ -303,11 +330,8 @@ export class ReviewJournal {
     const applied = appliedText(change);
     if (applied === null) throw new Error('Review proposal is unavailable.');
     const current = await this.files.read(change.path);
-    if (current !== applied) {
-      change.state = 'conflict';
-      await this.persist(this.list());
-      throw new Error('Cannot edit: the file has newer user or external changes.');
-    }
+    if (current !== applied)
+      await this.conflict(change, 'Cannot edit: the file has newer user or external changes.');
     change.applied = applied;
     change.suggestion = suggestionText(change);
     change.after = text;
@@ -324,11 +348,8 @@ export class ReviewJournal {
       if (applied === null) throw new Error('Review hunk is unavailable.');
       const resolved = resolveHunk(change, hunkId, action);
       await this.revalidate(change.path, change.path);
-      if ((await this.files.read(change.path)) !== applied) {
-        change.state = 'conflict';
-        await this.persist(this.list());
-        throw new Error('Cannot resolve hunk: the file has newer user or external changes.');
-      }
+      if ((await this.files.read(change.path)) !== applied)
+        await this.conflict(change, 'Cannot resolve hunk: newer user or external changes.');
       change.hunkIntent = resolved;
       change.state = 'applying';
       await this.persist(this.list());
@@ -377,11 +398,8 @@ export class ReviewJournal {
       await this.revalidate(change.path, change.path);
       const applied = appliedText(change);
       const current = await this.files.read(change.path);
-      if (current !== change.before && current !== applied) {
-        change.state = 'conflict';
-        await this.persist(this.list());
-        throw new Error('Cannot discard: the file has newer user or external changes.');
-      }
+      if (current !== change.before && current !== applied)
+        await this.conflict(change, 'Cannot discard: the file has newer user or external changes.');
       if (current === applied) await this.files.replace(change.path, applied, change.before);
       this.changes = this.changes.filter((candidate) => candidate.id !== change.id);
       await this.persist(this.list());
@@ -393,11 +411,8 @@ export class ReviewJournal {
     for (const image of images(change).reverse()) {
       await this.revalidate(image.path, image.path);
       const current = await this.files.read(image.path);
-      if (!this.knownMoveImage(change, image, current)) {
-        change.state = 'conflict';
-        await this.persist(this.list());
-        throw new Error('Cannot discard: the move has newer user or external changes.');
-      }
+      if (!knownMoveImage(change, image, current))
+        await this.conflict(change, 'Cannot discard: the move has newer user or external changes.');
       expected.push({ image, current });
     }
     change.resolving = true;
@@ -405,16 +420,6 @@ export class ReviewJournal {
     await this.restoreMove(change, expected);
     this.changes = this.changes.filter((candidate) => candidate.id !== change.id);
     await this.persist(this.list());
-  }
-
-  private knownMoveImage(change: Change, image: Image, current: string | null): boolean {
-    if (current === image.after) return true;
-    if (!change.incomplete && !change.resolving) return false;
-    return (
-      current === image.before ||
-      current === change.intermediate ||
-      !!(change.resolving && image.path === change.path && current === change.destination!.after)
-    );
   }
 
   private async restoreMove(
@@ -449,6 +454,8 @@ export class ReviewJournal {
   private find(id: string): Change {
     const change = this.changes.find((candidate) => candidate.id === id);
     if (!change) throw new Error('Unknown or already resolved change.');
+    assertNotControlPath(change.path);
+    if (change.destination) assertNotControlPath(change.destination.path);
     return change;
   }
 
@@ -458,18 +465,23 @@ export class ReviewJournal {
     signal?: AbortSignal,
   ): Promise<{ path: string; previous: string | null }> {
     const scope = await this.guard.resolve(target);
+    assertNotControlPath(scope.path);
     if (content === null) this.noAlias(target, scope.path);
     const previous = await this.files.read(scope.path);
     if (previous !== null) this.checkText(previous);
     if (
       !scope.inside &&
-      !(await this.approve(
+      !(await decideWriteGrant(
+        this.grants,
+        this.decideFile,
         {
           kind: content === null ? 'delete' : 'write',
           path: scope.path,
           before: previous,
           after: content,
         },
+        scope.path,
+        this.tempRoot(),
         signal,
       ))
     ) {
@@ -490,36 +502,26 @@ export class ReviewJournal {
     provenance?: Provenance,
     moving = false,
   ): Promise<Change> {
-    const prior = await this.priorChange(sessionId, target, previous);
-    const change: Change = {
-      id: prior?.id ?? randomUUID(),
+    const prior = await reconcilePriorChange(this.changes, sessionId, target, previous, (changes) =>
+      this.persist(changes),
+    );
+    const change = createChange(
+      prior,
+      randomUUID(),
       sessionId,
-      path: target,
-      before: prior ? prior.before : previous,
-      after: content,
-      applied: content,
-      suggestion: content,
-      state: 'applying',
-      updatedAt: Date.now(),
-      operations: operationHistory(prior, previous, content, provenance, moving),
-    };
+      target,
+      previous,
+      content,
+      provenance,
+      moving,
+    );
     change.hunkIds = hunkIdentities(change, prior ? reviewHunks(prior) : []);
     return change;
   }
 
-  private priorChange(sessionId: string, target: string, previous: string | null) {
-    return reconcilePriorChange(this.changes, sessionId, target, previous, (changes) =>
-      this.persist(changes),
-    );
-  }
-
   private rebaseExternal(change: Change, current: string | null): void {
     const previousHunks = reviewHunks(change);
-    change.after = current;
-    change.applied = current;
-    change.suggestion = current;
-    change.updatedAt = Date.now();
-    change.state = 'pending';
+    rebaseChange(change, current);
     change.hunkIds = hunkIdentities({ ...change, state: 'pending' }, previousHunks);
   }
 
@@ -530,7 +532,7 @@ export class ReviewJournal {
       }
       const current = await this.files.read(change.path);
       if (change.hunkIntent && change.state !== 'conflict') {
-        return this.recoveredHunkState(change, current);
+        return applyRecoveredHunk(change, current);
       }
       if (change.state === 'applying' && current === change.before) return null;
       const applied = appliedText(change);
@@ -547,16 +549,6 @@ export class ReviewJournal {
     } catch {
       return 'conflict';
     }
-  }
-
-  private recoveredHunkState(change: Change, current: string | null): Change['state'] | null {
-    if (current === change.hunkIntent!.after) {
-      Object.assign(change, change.hunkIntent);
-      change.applied = change.hunkIntent!.after;
-      change.suggestion = change.hunkIntent!.after;
-    } else if (current !== change.after) return 'conflict';
-    delete change.hunkIntent;
-    return change.before === change.after ? null : 'pending';
   }
 
   private async recoveredMoveState(change: Change): Promise<Change['state'] | null> {
@@ -589,6 +581,12 @@ export class ReviewJournal {
     if (content.includes('\0') || Buffer.byteLength(content, 'utf8') > 1024 * 1024) {
       throw new Error('Binary or oversized text changes are not supported.');
     }
+  }
+
+  private async conflict(change: Change, message: string): Promise<never> {
+    change.state = 'conflict';
+    await this.persist(this.list());
+    throw new Error(message);
   }
 
   private serial(action: () => Promise<void>): Promise<void> {

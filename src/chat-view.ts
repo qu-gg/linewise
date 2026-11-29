@@ -5,10 +5,11 @@ import { groupModels } from './model-picker.js';
 import { Approvals } from './approvals.js';
 import { Questions } from './questions.js';
 import { Attention, type AttentionEvent, type AttentionPolicy } from './attention.js';
-import type { RequestApproval } from './approvals.js';
+import type { RequestApproval, RequestApprovalDecision } from './approvals.js';
 import type { webviewMessage } from './state.js';
 import { fileApproval } from './approval-prompts.js';
-import type { Approval } from './review.js';
+import { canonicalTempRoot } from './path-guard.js';
+import type { Approval, ApprovalDecision } from './review.js';
 
 export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>): boolean {
   return [
@@ -36,17 +37,34 @@ export class ChatView {
     private readonly snapshot: () => unknown,
     private readonly dispatch: (message: unknown) => Promise<void>,
     private readonly fileOwner: () => () => boolean = () => () => false,
+    private readonly reset: () => void = () => {},
+    private readonly tempRoot: () => string | undefined = canonicalTempRoot,
   ) {}
 
-  requestFile(operation: Parameters<Approval>[0], signal?: AbortSignal): Promise<boolean> {
-    if (!signal) return Promise.resolve(false);
-    return this.requestApproval(fileApproval(operation), signal, this.fileOwner());
+  requestFile(operation: Parameters<Approval>[0], signal?: AbortSignal): Promise<ApprovalDecision> {
+    if (!signal) return Promise.resolve('skip');
+    const root = this.tempRoot();
+    return this.requestFileDecision(
+      fileApproval(operation, root === undefined ? {} : { tempRoot: root }),
+      signal,
+      this.fileOwner(),
+    );
   }
 
   readonly requestApproval: RequestApproval = (prompt, signal, valid) => {
     const view = this.view;
     if (!view) return Promise.resolve(false);
     return this.approvals.request(
+      prompt,
+      signal,
+      () => this.view === view && vscode.workspace.isTrusted && valid(),
+    );
+  };
+
+  readonly requestFileDecision: RequestApprovalDecision = (prompt, signal, valid) => {
+    const view = this.view;
+    if (!view) return Promise.resolve('skip');
+    return this.approvals.requestDecision(
       prompt,
       signal,
       () => this.view === view && vscode.workspace.isTrusted && valid(),
@@ -70,6 +88,7 @@ export class ChatView {
     this.focused = false;
     this.approvals.cancel();
     this.questions.cancel();
+    this.reset();
     this.view = view;
     const webview = view.webview;
     webview.options = {
@@ -107,7 +126,7 @@ export class ChatView {
       return true;
     }
     if (request.type === 'approval') {
-      this.approvals.decide(request.id, request.decision === 'allow');
+      this.approvals.decide(request.id, request.decision, request.grant);
       return true;
     }
     if (request.type === 'approvalSettings') {
@@ -123,6 +142,7 @@ export class ChatView {
       ready: () => {
         this.approvals.cancel();
         this.questions.cancel();
+        this.reset();
         this.publish();
       },
       output: () => this.output.show(),
@@ -197,6 +217,7 @@ export class ChatView {
       if (this.view === view) {
         this.approvals.cancel();
         this.questions.cancel();
+        this.reset();
       }
     };
     void view.webview.postMessage(message).then((delivered) => {
@@ -209,5 +230,6 @@ export class ChatView {
     this.focused = false;
     this.approvals.cancel();
     this.questions.cancel();
+    this.reset();
   }
 }

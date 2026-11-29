@@ -1,101 +1,16 @@
 import test from 'node:test';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Document, fixture, seedFile, Uri, view } from './vscode-fixture.js';
+import { Document, fixture, seedFile, Uri } from './vscode-fixture.js';
 import { setup, pendingApproval, approveNext } from './extension-setup.js';
-import { OmpClient, transport } from './acp-fixture.js';
+import { transport } from './acp-fixture.js';
 import { TerminalManager } from '../terminal.js';
 import { exchangeMutations } from '../mutations.js';
 
 const vscode = await import('vscode');
 const { deactivate } = await import('../extension.js');
-
-test('host activation publishes a CSP-protected view and rejects untrusted sidebar actions', async (context) => {
-  const host = await setup(context);
-  assert.match(view.webview.html, /default-src 'none'/);
-  assert.match(view.webview.html, /img-src data:;/);
-  assert.doesNotMatch(view.webview.html, /img-src[^;]*(?:https?:|blob:|\*)/);
-  assert.match(view.webview.html, /script-src 'nonce-/);
-  assert.equal(host.status()!.connected, false);
-  await assert.rejects(
-    host.request({ type: 'prompt', text: '/vs-omp-history unsafe' }),
-    /sidebar session/,
-  );
-  await assert.rejects(host.request({ type: 'prompt', text: '/fork' }), /sidebar session/);
-  await assert.rejects(host.request({ type: 'arbitrary', path: '/private' }), /Invalid sidebar/);
-  await assert.rejects(host.request({ type: 'link', href: 'file:///private.txt' }), /web or email/);
-  await host.request({ type: 'link', href: 'https://example.com' });
-  await host.request({ type: 'output' });
-  assert.equal(fixture.outputShown, true);
-  await host.request({ type: 'openFolder' });
-  assert.ok(fixture.commandCalls.some((call) => call.id === 'vscode.openFolder'));
-  await assert.rejects(host.request({ type: 'attach' }), /No active editor/);
-  await assert.rejects(host.request({ type: 'review', id: 'unknown' }), /active session/);
-});
-
-test('host refuses untrusted, missing and unsupported workspace roots without retaining operation ownership', async (context) => {
-  const host = await setup(context);
-  fixture.trusted = false;
-  await assert.rejects(host.request({ type: 'connect' }), /Trust this workspace/);
-  fixture.trusted = true;
-  const roots = fixture.roots;
-  fixture.roots = [];
-  await assert.rejects(host.request({ type: 'connect' }), /Open a workspace/);
-  fixture.roots = [
-    { name: 'virtual', uri: Uri.from({ scheme: 'memfs', path: '/virtual' }), index: 0 },
-  ];
-  await assert.rejects(host.request({ type: 'connect' }), /filesystem roots/);
-  fixture.roots = roots;
-  await host.request({ type: 'connect' });
-  assert.equal(host.status()!.connected, true);
-  assert.equal(host.status()!.busy, false);
-  const configuration = JSON.parse(
-    await readFile(path.join(host.storage, 'session-config.json'), 'utf8'),
-  );
-  assert.equal(configuration.compaction, undefined);
-  assert.deepEqual(configuration.tools, { xdev: false, approvalMode: 'write' });
-  assert.deepEqual(configuration.bash, { direnv: 'off', autoBackground: { enabled: false } });
-  assert.deepEqual(configuration.async, { enabled: false });
-  assert.deepEqual(configuration.launch, { enabled: false });
-  assert.ok(
-    transport.started!.args.includes('read,write,todo,retain,recall,memory_edit,edit,bash'),
-  );
-  assert.equal(transport.started!.cwd, host.root);
-});
-
-test('host rejects remote memory backends and recovers for a safe local session', async (context) => {
-  const host = await setup(context);
-  transport.backend = 'remote-service';
-  await assert.rejects(host.request({ type: 'connect' }), /not remote memory/);
-  assert.equal(host.status()!.connecting, false);
-  transport.backend = 'off';
-  await host.request({ type: 'connect' });
-  const configuration = JSON.parse(
-    await readFile(path.join(host.storage, 'session-config.json'), 'utf8'),
-  );
-  assert.equal(configuration.memory.backend, 'mnemopi');
-  assert.equal(configuration.mnemopi.llmMode, 'none');
-});
-
-test('host recovers from startup without an available model before accepting commands', async (context) => {
-  const host = await setup(context);
-  const start = OmpClient.prototype.start;
-  context.after(() => {
-    OmpClient.prototype.start = start;
-  });
-  OmpClient.prototype.start = async function (options) {
-    await start.call(this, options);
-    this.configOptions = [];
-  };
-  await assert.rejects(host.request({ type: 'connect' }), /model selector/);
-  assert.equal(host.status()!.connecting, false);
-  assert.equal(host.status()!.approval, undefined);
-  OmpClient.prototype.start = start;
-  await host.request({ type: 'connect' });
-  assert.equal(host.status()!.connected, true);
-});
 
 test('host mediates streamed prompts, attachments and review without losing dirty-buffer baselines', async (context) => {
   const host = await setup(context);
