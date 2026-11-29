@@ -394,7 +394,7 @@ test('registered task traverses one-use broker permission and actual-command app
       tool = definition;
     },
   } as NativeEditApi);
-  assert.equal(tool.approval, 'write');
+  assert.deepEqual([tool.name, tool.approval], ['workspace_task', 'write']);
   const previous = process.env.VS_OMP_ARTIFACTS_ROOT;
   context.after(() => {
     if (previous === undefined) delete process.env.VS_OMP_ARTIFACTS_ROOT;
@@ -431,7 +431,7 @@ test('registered task traverses one-use broker permission and actual-command app
   await tools.run({ ...current.scope, owner: 'local' }, async () => {
     await handlers.get('tool_call')!({ toolName: 'other' });
     await handlers.get('tool_result')!({ toolName: 'other' });
-    await handlers.get('tool_call')!({ toolName: 'task', toolCallId: id, input });
+    await handlers.get('tool_call')!({ toolName: 'workspace_task', toolCallId: id, input });
     const permission = {
       sessionId: 'owner',
       toolCall: { toolCallId: id, rawInput: input },
@@ -440,9 +440,20 @@ test('registered task traverses one-use broker permission and actual-command app
     assert.deepEqual(await tools.permission(permission as any), {
       outcome: { outcome: 'selected', optionId: 'once' },
     });
+    assert.deepEqual(
+      await tools.permission({
+        sessionId: 'owner',
+        toolCall: {
+          toolCallId: randomUUID(),
+          rawInput: { agent: 'scout', task: 'inspect', solutionSpace: 'open' },
+        },
+        options: [{ kind: 'allow_once', optionId: 'once', name: 'Allow Once' }],
+      } as any),
+      { outcome: { outcome: 'selected', optionId: 'once' } },
+    );
     const result = (await execute()) as { content: { text: string }[] };
     assert.equal(JSON.parse(result.content[0]!.text).exitStatus.exitCode, 0);
-    await handlers.get('tool_result')!({ toolName: 'task', toolCallId: id });
+    await handlers.get('tool_result')!({ toolName: 'workspace_task', toolCallId: id });
   });
   assert.equal(commandApprovals, 1);
   await assert.rejects(

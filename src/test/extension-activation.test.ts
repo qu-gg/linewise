@@ -57,7 +57,9 @@ test('host refuses untrusted, missing and unsupported workspace roots without re
     toolCallTimeoutMs: EXTENSION_HANDLER_TIMEOUT_MS,
   });
   assert.ok(
-    transport.started!.args.includes('read,write,todo,retain,recall,memory_edit,edit,bash'),
+    transport.started!.args.includes(
+      'read,write,todo,retain,recall,memory_edit,edit,bash,task,grep,glob',
+    ),
   );
   assert.equal(transport.started!.cwd, host.root);
 });

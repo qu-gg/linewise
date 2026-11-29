@@ -4,6 +4,7 @@ import { readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { taskRequest } from '../task-policy.js';
+import { delegationRequest } from '../delegation-policy.js';
 import { installNativeTask } from '../native-task.js';
 import type { NativeEditApi } from '../native-edit.js';
 import { fixture } from './vscode-fixture.js';
@@ -11,7 +12,7 @@ import { setup } from './tasks-setup.js';
 
 const { guardReason } = await import('../omp-guard.js');
 
-test('delegation-shaped task calls fail closed before a permit, job, or approval', async (context) => {
+test('delegation shapes are native task only; workspace_task stays fail closed', async (context) => {
   const current = await setup(context);
   const previous = process.env.VS_OMP_ARTIFACTS_ROOT;
   process.env.VS_OMP_ARTIFACTS_ROOT = current.privateRoot;
@@ -38,9 +39,15 @@ test('delegation-shaped task calls fail closed before a permit, job, or approval
     { agent: 'scout', task: 'inspect', solutionSpace: 'open' },
   ]) {
     assert.equal(taskRequest.safeParse(input).success, false);
-    assert.match(guardReason({ toolName: 'task', input })!, /Invalid named workspace task/);
+    assert.equal(guardReason({ toolName: 'task', input }), undefined);
+    assert.match(
+      guardReason({ toolName: 'workspace_task', input })!,
+      /Invalid named workspace task/,
+    );
     const id = randomUUID();
-    await assert.rejects(handlers.get('tool_call')!({ toolName: 'task', toolCallId: id, input }));
+    await assert.rejects(
+      handlers.get('tool_call')!({ toolName: 'workspace_task', toolCallId: id, input }),
+    );
     await assert.rejects(tool.execute(id, input, current.scope.signal, undefined, native));
   }
   await assert.rejects(readdir(path.join(current.privateRoot, 'mutations')), {
@@ -48,4 +55,31 @@ test('delegation-shaped task calls fail closed before a permit, job, or approval
   });
   assert.equal(current.approvals.length, 0);
   assert.equal(fixture.taskRuns.length, 0);
+});
+
+test('delegated task policy accepts only bounded read-only child work', () => {
+  assert.equal(
+    delegationRequest.safeParse({ agent: 'scout', task: 'inspect', solutionSpace: 'open' }).success,
+    true,
+  );
+  assert.equal(
+    delegationRequest.safeParse({ task: 'inspect', solutionSpace: 'open' }).success,
+    true,
+  );
+  assert.equal(
+    delegationRequest.safeParse({
+      context: 'shared background',
+      tasks: [{ agent: 'scout', task: 'inspect', solutionSpace: 'open' }],
+    }).success,
+    true,
+  );
+  for (const input of [
+    {},
+    { task: 'inspect', steps: ['inspect'], solutionSpace: 'open' },
+    { task: 'inspect', solutionSpace: 'open', tools: ['write'] },
+    { task: 'inspect', solutionSpace: 'open', command: 'injected' },
+    { context: 'shared', tasks: [] },
+    { context: 'shared', tasks: [{ task: 'inspect', solutionSpace: 'open' }], extra: true },
+  ])
+    assert.equal(delegationRequest.safeParse(input).success, false, JSON.stringify(input));
 });

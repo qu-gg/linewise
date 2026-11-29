@@ -18,6 +18,7 @@ import type { Mutation } from './mutations.js';
 import { checkedPath, checkedReadPath, hasShebang } from './file-policy.js';
 import { commandDecision } from './terminal-policy.js';
 import { CommandPermissions, permissionSetting } from './host-permissions.js';
+import { delegationRequest } from './delegation-policy.js';
 import { executeShell } from './shell.js';
 import type { NodeRuntimeMode } from './host-runtime.js';
 import { setNodeRuntimeMode } from './runtime-mode.js';
@@ -214,6 +215,10 @@ export class HostTools {
     const input = request.toolCall.rawInput;
     const once = request.options.find((option) => option.kind === 'allow_once');
     if (!once || !input || typeof input !== 'object') return { outcome: { outcome: 'cancelled' } };
+    if (delegationRequest.safeParse(input).success) {
+      this.assertCurrent(scope);
+      return { outcome: { outcome: 'selected', optionId: once.optionId } };
+    }
     const value = permissionInput(input as Record<string, unknown>);
     const allowed = await scope.broker?.permit(request.toolCall.toolCallId, value);
     this.assertCurrent(scope);

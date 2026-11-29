@@ -207,6 +207,18 @@ test('pre-execution policy rejects unreviewable mutation routes and allows plain
     undefined,
   );
   assert.equal(guardReason({ toolName: 'read', input: { path: 'README.md' } }), undefined);
+  assert.equal(
+    guardReason({
+      toolName: 'task',
+      input: { agent: 'scout', task: 'inspect', solutionSpace: 'open' },
+    }),
+    undefined,
+  );
+  assert.equal(
+    guardReason({ toolName: 'workspace_task', input: { name: 'check', source: 'fixture' } }),
+    undefined,
+  );
+  assert.ok(guardReason({ toolName: 'task', input: {} }));
   assert.equal(guardReason({ toolName: 'read', input: { path: '.' } }), undefined);
   assert.equal(
     guardReason({ toolName: 'edit', input: { input: '[file.txt#ABCD]\nREM' } }),
@@ -394,6 +406,7 @@ test('default guard registers mediated edit and shell tools and validates owned 
     'ask',
     'browser',
     'rename',
+    'workspace_task',
     'task',
     'fetch',
     'code_action',
@@ -406,7 +419,7 @@ test('default guard registers mediated edit and shell tools and validates owned 
     'ask',
     'browser',
     'rename',
-    'task',
+    'workspace_task',
     'fetch',
     'code_action',
     'notebook_edit',

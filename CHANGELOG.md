@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Enable native OMP `task` for read-only delegated subagents. The child may use
+  `read`, `grep`, and `glob` inside its workspace; writes, edits, shells,
+  terminals, web, browser, questions, task spawning, rename, code actions,
+  notebook edits, todo, and memory tools are blocked before execution. Child
+  prompts receive a read-only capability statement, and the parent owns every
+  mutation, approval, and review.
+- Rename the VS Code task runner extension tool from `task` to `workspace_task`
+  so the native OMP `task` tool can be enabled without a name collision.
+  `workspace_task` keeps its exact-name/source schema and approval path.
+
 ## 0.1.12
 
 Feature release for session cleanup, sticky elevated permissions, and dynamic context limits.

@@ -1,14 +1,16 @@
 # Delegated OMP Subagents
 
-Status: **delegation is not enabled**. Linewise exposes exactly the 16 tools in
-[docs/tools.md](tools.md); there is no `subagent`, `agent`, `delegate`, Agent
-Hub, child roster, or child transcript. The active `task` tool is the strict
-VS Code workspace-task runner, not OMP's native delegation tool.
+Status: **read-only delegation is enabled**. Linewise exposes the 17 tools in
+[docs/tools.md](tools.md), including native `task` and the renamed VS Code
+`workspace_task`. A child may use only `read`, `grep`, and `glob` inside its
+workspace. Child writes, edits, shells, terminals, fetch, browser, ask, task,
+rename, code actions, notebook edits, todo, and memory tools are refused before
+execution. There is still no child roster, child transcript, per-child Stop, or
+write review provenance.
 
-This document is the ownership contract for the current fail-closed slice and
-the prerequisites for a later enablement decision. It does not claim delegated
-agents work, and it does not treat an upstream setting such as
-`async.enabled: false` or `launch.enabled: false` as a security boundary.
+This document is the ownership contract for the current read-only slice and the
+remaining enablement prerequisites. It does not treat an upstream setting such
+as `async.enabled: false` or `launch.enabled: false` as a security boundary.
 
 ## Pinned OMP surface
 
@@ -24,7 +26,7 @@ Upstream's native `task` tool has two wire shapes
   `schemaMode`, `tools`, `isolated`, `effort`, or `model` depending on settings;
 - flat: one item-shaped call.
 
-Linewise registers a different `task` with this strict schema
+Linewise's VS Code task runner is now `workspace_task` with the strict schema
 ([`src/task-policy.ts`](../src/task-policy.ts)):
 
 ```ts
@@ -36,24 +38,27 @@ Linewise registers a different `task` with this strict schema
 }
 ```
 
-Delegation-shaped calls therefore fail as workspace-task validation errors
-before any permit, native task, approval, or process exists. The same reasoning
-applies to collision-prone aliases: adding `subagent`, `agent`, or `delegate`
-would need a separate reviewed decision and a real ownership implementation.
+Native `task` is validated by
+[`src/delegation-policy.ts`](../src/delegation-policy.ts), which accepts the
+batch or flat shape but limits `tools` to `read`, `grep`, and `glob`. The old
+collision is removed: delegation-shaped `workspace_task` calls fail as
+workspace-task validation errors, and workspace-task-shaped native `task` calls
+fail as delegation validation errors.
 
-## Current fail-closed boundary
+## Current read-only boundary
 
-| Surface                                | Current behavior                                                                                                                                                              |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Delegation-shaped `task`               | Rejected by the strict workspace-task schema and by the pre-execution guard; no permit, VS Code task, approval, or child is created.                                          |
-| Internal URI reads                     | `read` rejects `agent://`, `history://`, `proc://`, `omp://`, `xd://`, and `file://` before filesystem resolution. `fetch` is a separate HTTP(S) tool, not a file/URI bridge. |
-| File writes                            | `write` rejects scheme, selector, wrapper, and traversal targets before journal staging.                                                                                      |
-| Host file/terminal/permission requests | `HostTools` requires the active ACP session ID for read, write, permission, terminal create/output/wait/kill/release, and rejects a foreign `child` ID.                       |
-| Late requests                          | The same host checks reject a child request after the parent prompt's `finish()`; nothing can write or launch a terminal through the retired scope.                           |
-| Foreign session updates                | `applyNotification` drops any notification whose `sessionId` is not the connected ACP session, so it cannot alter the parent turn, usage, config options, or transcript.      |
+| Surface                                | Current behavior                                                                                                                                                                                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native `task`                          | Accepted for a validating batch/flat shape and started from the active parent prompt without a second dialog because children are read-only.                                                                                                                              |
+| Child tools                            | The child guard identifies `context.agent.kind === "sub"` and allows only `read`, `grep`, and `glob`, with paths resolved inside the child workspace. Every mutating, terminal, web, browser, ask, task, rename, code-action, notebook, todo, and memory call is blocked. |
+| Internal URI reads                     | `read` rejects `agent://`, `history://`, `proc://`, `omp://`, `xd://`, and `file://` before filesystem resolution. `fetch` is a separate HTTP(S) tool, not a file/URI bridge.                                                                                             |
+| File writes                            | `write` rejects scheme, selector, wrapper, and traversal targets before journal staging.                                                                                                                                                                                  |
+| Host file/terminal/permission requests | `HostTools` requires the active ACP session ID for read, write, permission, terminal create/output/wait/kill/release, and rejects a foreign `child` ID.                                                                                                                   |
+| Late requests                          | The same host checks reject a child request after the parent prompt's `finish()`; nothing can write or launch a terminal through the retired scope.                                                                                                                       |
+| Foreign session updates                | `applyNotification` drops any notification whose `sessionId` is not the connected ACP session, so it cannot alter the parent turn, usage, config options, or transcript.                                                                                                  |
 
-These are synthetic checks against the existing extension/ACP/runtime fixtures.
-No subagent is spawned and no real model request is made.
+These are synthetic checks against the existing extension/ACP/runtime fixture.
+No real child model request is made in the test suite.
 
 ## Parent/child identity and lifetime
 
@@ -81,19 +86,22 @@ Upstream restricted children get the parent's already-imported extension
 factories rebound to the child runtime, but "extension tools cannot widen the
 restricted tool set or replace built-ins" ([extension loading, restricted
 children](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/extension-loading.md#restricted-children-and-revival)).
-`executor.ts` starts from an explicit `agent.tools` list when present, adds
-`task` only for declared spawns below the depth limit, expands `exec`, and
-strips parent-owned `todo`; when no explicit list is supplied the child gets
-the session's default enabled set, not a Linewise allowlist.
+Linewise now uses that rebinding to identify the child in the guard instead of
+letting the child inherit the parent default set:
 
-The parent `--tools` startup list and the guard's `setActiveTools` list are not
-per-child policy. A child could inherit tools that have no child ownership
-mapping. In particular, the mutation broker is keyed by one artifact directory
-and one active-prompt scope, not by child ID. A child request entering that
-directory during a parent prompt could otherwise be served under the parent
-scope. Do not enable delegation until the guard and every host-mediated
-mutation carry an unforgeable parent/child identity and the broker namespaces
-or rejects child requests.
+- `session_start` sets the child active tools to `read`, `grep`, and `glob`.
+- `tool_call` sees `context.agent.kind === "sub"` and refuses every tool outside
+  that set before execution.
+- `read`, `grep`, and `glob` paths are resolved with the same canonical
+  workspace/private-artifact checks as the parent; outside-root reads and
+  searches are refused instead of prompting.
+
+The child has no Linewise ACP client bridge. Its `read` can therefore fall back
+to local disk inside the guard-approved workspace, but a child `write` or `edit`
+would otherwise fall back to an unreviewed disk mutation. That is why this slice
+does not expose the parent write/edit/terminal surface. The mutation broker is
+still keyed by one artifact directory and one active-prompt scope; a child request
+must not be served under the parent owner without explicit child provenance.
 
 ## Approval attenuation
 
@@ -103,15 +111,16 @@ Upstream states that user `tools.approval` policies still apply, but a child is
 not in front of the Linewise approval surface.
 
 Linewise's `rules` / `ask` / `Allow All` / `YOLO` setting is a command
-permission mode, not a general child-authority grant. In particular:
+permission mode, not a general child-authority grant. In this slice:
 
-- `Allow All` and `YOLO` apply to commands in the current host prompt;
+- the parent native `task` call is accepted as a read-only delegation request
+  under the active prompt; it does not open a second dialog;
+- the child never receives a mutation, terminal, fetch, browser, or memory
+  approval route, so its OMP headless approval mode cannot widen Linewise;
 - outside-workspace file consent, web fetch consent, browser consent, and
-  session grants remain separate and are bound to the parent owner/session;
-- a child must never inherit a broad parent mode as an automatic grant, and a
-  headless child must fail closed when it cannot reach a host decision.
+  session grants remain separate and bound to the parent owner/session.
 
-An enablement implementation needs explicit attenuation rules: which tools a
+Write-capable child delegation still needs explicit attenuation: which tools a
 child may request, which consent is parent-visible, and which requests always
 refuse rather than blocking forever.
 
@@ -123,11 +132,9 @@ parent `task` call may be blocking or asynchronous; `proc://<id>` and Agent Hub
 actions can target a descendant.
 
 Linewise has one `AbortController`, one ACP request lifecycle, and one owned
-OMP process. `finish()` retires the single `HostTools` scope. There is no
-per-descendant kill, no child-specific tombstone, and no revival. Enabling
-delegation requires deciding whether Stop kills every descendant, only the
-parent turn, or leaves an idle child alive, and proving the choice against the
-host/process/browser/terminal owners.
+OMP process. `finish()` retires the single `HostTools` scope. A blocking child
+ends with the parent turn; there is no per-descendant kill, child tombstone, or
+revival. The current read-only slice does not claim async background children.
 
 ## Review ownership and merge policy
 
@@ -138,10 +145,10 @@ provenance, per-child pending review, or child-to-parent merge operation.
 Accepting a child edit into the parent journal without that identity would make
 Keep/Undo claims about the wrong author and could mix two prompts' changes.
 
-The only acceptable future policy is explicit: child edits are either not
-allowed, retained as a separate child review owned by that child, or merged
-after a parent-visible decision with exact provenance. A child's isolated Git
-branch is not a Linewise review owner.
+This slice therefore blocks every child write/edit. A later policy must choose:
+no child edits, a separate child review owned by that child, or a parent-visible
+merge with exact provenance. A child's isolated Git branch is not a Linewise
+review owner.
 
 ## Output, UI, and aggregation
 
@@ -163,13 +170,17 @@ model/effort selection, soft budgets, output caps, and artifact retention. Those
 are upstream defaults/settings, not Linewise limits. Linewise must not quote a
 default concurrency/depth number as a local guarantee.
 
-For Linewise, enabling delegation would need explicit answers for:
+This slice shows only the parent `task` tool block and its final result. It does
+not add a child roster, child transcript, per-child context window, child review,
+or child Stop control. End-of-turn parent usage still aggregates the child tree;
+that aggregate is not per-child attribution.
+
+For Linewise, write-capable delegation would need explicit answers for:
 
 - maximum children and queued jobs, with deterministic Stop cleanup;
 - per-child cost/token/context/route reporting and whether it is attributed to
   the parent footer or hidden;
-- child access to workspace files, outside-workspace roots, terminals, web,
-  browser pages, and credentials;
+- child access to terminals, web, browser pages, and credentials;
 - child transcript/artifact storage, privacy, retention, export, and deletion;
 - child model requests and auxiliary inference under the same no-silent-cost
   rules as the parent.
@@ -181,25 +192,24 @@ existing synthetic Linewise fixture. It does not mean a native subagent was
 run. Runtime behavior still needs an explicit enabled profile and real
 acceptance before any claim beyond this contract.
 
-| Fact                                                                                                      | Evidence                                                                                                             | Status                                                                                                                       |
-| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Native `task` batch/flat schema fields                                                                    | `packages/coding-agent/src/task/types.ts`                                                                            | Verified from pinned source                                                                                                  |
-| Restricted children rebind parent extension factories; tools cannot widen the restricted set              | `docs/extension-loading.md`                                                                                          | Verified from pinned docs                                                                                                    |
-| Child tool authority starts from explicit `agent.tools` when present; restricted sessions are not widened | `packages/coding-agent/src/task/executor.ts`                                                                         | Verified from pinned source; exact default tool set not runtime-exercised                                                    |
-| Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`                                                              | Source-inspected; no Linewise child runtime fixture                                                                          |
-| Child plugin/tool calls reach the Linewise guard                                                          | Same rebinding path plus `src/omp-guard.ts`                                                                          | **Unverified at runtime**; the guard `tool_call` event has no session/agent identity, so child authority is not yet provable |
-| Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost | Source-inspected; **unverified at runtime**                                                                                  |
-| Child edits merge into Linewise review                                                                    | No child provenance or merge path exists                                                                             | Not supported                                                                                                                |
+| Fact                                                                                                      | Evidence                                                                                                             | Status                                                                                          |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Native `task` batch/flat schema fields                                                                    | `packages/coding-agent/src/task/types.ts`                                                                            | Verified from pinned source                                                                     |
+| Restricted children rebind parent extension factories; tools cannot widen the restricted set              | `docs/extension-loading.md`                                                                                          | Verified from pinned docs                                                                       |
+| Child tool authority starts from explicit `agent.tools` when present; restricted sessions are not widened | `packages/coding-agent/src/task/executor.ts`                                                                         | Verified from pinned source; exact default tool set not runtime-exercised                       |
+| Child extension factories are initialized in the child session                                            | `task/executor.ts` `initializeExtensions(session, ...)`                                                              | Source-inspected; no Linewise child runtime fixture                                             |
+| Child plugin/tool calls reach the Linewise guard                                                          | Rebinding path plus `src/omp-guard.ts`; guard context exposes `agent.kind === "sub"`                                 | Source-inspected; synthetic child-context guard checks added; **real child runtime unverified** |
+| Child updates reach ACP                                                                                   | ACP subscribes to the parent session; no child subscription was found; end-of-turn `usage_update` includes tree cost | Source-inspected; **unverified at runtime**                                                     |
+| Child edits merge into Linewise review                                                                    | No child provenance or merge path exists; child writes/edit are blocked in this slice                                | Not supported                                                                                   |
 
 The upstream schema and extension docs are re-pinned to `v19.2.1`; older local
 contract checkouts are not authoritative.
 
-## Enablement prerequisites
+## Remaining enablement prerequisites
 
-Delegation must remain disabled until a separate approved implementation
-provides at least:
+The read-only slice is enabled. Later write/tool-parity work still needs:
 
-1. A child identity carried by the guard and every mutation, not inferred from
+1. A child identity carried by every host-mediated mutation, not inferred from
    a shared directory or a process-global guard variable.
 2. A parent-owned child registry with exact Stop, terminal, browser, and
    process cleanup.
@@ -211,16 +221,17 @@ provides at least:
    unknown/stale fields and retention/deletion.
 6. Enforced concurrency, recursion, cost, and output caps in this checkout,
    published as Linewise limits rather than upstream defaults.
-7. A synthetic child fixture proving guard loading, tool scope, foreign ACP
+7. A synthetic child fixture proving real guard loading, tool scope, foreign ACP
    rejection, Stop fan-out, and no model request, followed by a separately
    authorized native acceptance run.
 
-Until then, the fail-closed tests in
+The read-only contract is covered by
 [`src/test/delegation.test.ts`](../src/test/delegation.test.ts),
+[`src/test/omp-guard.test.ts`](../src/test/omp-guard.test.ts),
 [`src/test/file-policy.test.ts`](../src/test/file-policy.test.ts),
 [`src/test/host-tools.test.ts`](../src/test/host-tools.test.ts),
 [`src/test/acp.test.ts`](../src/test/acp.test.ts), and
-[`src/test/session-presentation.test.ts`](../src/test/session-presentation.test.ts)
-are the contract: no delegation aliases, no internal URI reads, no foreign
-session authority, no late child writes or terminals, and no parent mutation
-from a foreign notification.
+[`src/test/session-presentation.test.ts`](../src/test/session-presentation.test.ts):
+no workspace-task delegation shapes, no child mutation authority, no outside-root
+child reads, no internal URI reads, no foreign session authority, no late child
+writes or terminals, and no parent mutation from a foreign notification.
