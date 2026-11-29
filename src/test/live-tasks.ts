@@ -113,8 +113,8 @@ async function stopTask(api: Api, root: string, graph = false): Promise<void> {
     v: 1,
     type: 'prompt',
     text: graph
-      ? `Use only task. ${graphInput('Task graph wait')} It will be stopped by me after the dependent starts. Do not retry, detach, edit files or run shell commands.`
-      : `Use only task. Run foreground task "Task workflow wait" from source "${source}" without a timeout. It will be stopped by me after startup. Do not retry, detach, edit files or run shell commands.`,
+      ? `Use only workspace_task. ${graphInput('Task graph wait')} It will be stopped by me after the dependent starts. Do not retry, detach, edit files or run shell commands.`
+      : `Use only workspace_task. Run foreground task "Task workflow wait" from source "${source}" without a timeout. It will be stopped by me after startup. Do not retry, detach, edit files or run shell commands.`,
   }).finally(() => {
     settled = true;
   });
@@ -163,15 +163,18 @@ export function assertTaskEvidence(
   const results = report.results.slice(start.results);
   assert.ok(
     tools.every((entry: { name: string }) =>
-      ['read', 'editor', 'edit', 'task'].includes(entry.name),
+      ['read', 'editor', 'edit', 'workspace_task'].includes(entry.name),
     ),
   );
   assert.equal(
-    tools.filter((entry: { name: string }) => entry.name === 'task').length,
+    tools.filter((entry: { name: string }) => entry.name === 'workspace_task').length,
     scope === 'complete' ? 5 : 3,
   );
   const completed = results
-    .filter((entry: { name: string; isError: boolean }) => entry.name === 'task' && !entry.isError)
+    .filter(
+      (entry: { name: string; isError: boolean }) =>
+        entry.name === 'workspace_task' && !entry.isError,
+    )
     .map((entry: { content: string }) => JSON.parse(JSON.parse(entry.content)[0].text));
   assert.deepEqual(
     completed.map((entry: { exitStatus: { exitCode: number } }) => entry.exitStatus.exitCode),
@@ -190,7 +193,7 @@ export function assertTaskEvidence(
     assert.ok(
       errors.every(
         (entry: { name: string; content: string }) =>
-          entry.name === 'task' && /cancel|abort|stop/i.test(entry.content),
+          entry.name === 'workspace_task' && /cancel|abort|stop/i.test(entry.content),
       ),
     );
 }
@@ -205,10 +208,10 @@ async function reviewedTaskTurns(
     'List workspace tasks using editor tasks. Report the two task workflow names, source and execution kind. Do not execute or edit anything yet.',
   );
   await ask(
-    `Read src/task-feature.ts and task-check.mjs, then use task to run "Task workflow check" from source "${source}" exactly once without a timeout. Report the actual exit status and assertion failure; do not repair or retry yet.`,
+    `Read src/task-feature.ts and task-check.mjs, then use workspace_task to run "Task workflow check" from source "${source}" exactly once without a timeout. Report the actual exit status and assertion failure; do not repair or retry yet.`,
   );
   await ask(
-    `Repair only src/task-feature.ts through edit: taskQuote must charge 7 per weight unit rounded up. Run "Task workflow check" from "${source}" exactly once with task and report its actual result. Leave the source edit in review.`,
+    `Repair only src/task-feature.ts through edit: taskQuote must charge 7 per weight unit rounded up. Run "Task workflow check" from "${source}" exactly once with workspace_task and report its actual result. Leave the source edit in review.`,
   );
   assert.match(await readFile(path.join(root, 'src/task-feature.ts'), 'utf8'), /Math\.ceil/);
   assert.equal(api.status()!.changes.length, 1);
@@ -216,7 +219,7 @@ async function reviewedTaskTurns(
     await api.request!({ v: 1, type: 'discard', id: change.id });
   assert.equal(await readFile(path.join(root, 'src/task-feature.ts'), 'utf8'), before);
   await ask(
-    `I discarded the source edit. Reread src/task-feature.ts now, then run "Task workflow check" from "${source}" once with task. Report its actual restored failure, not the earlier passing result. Do not repair or retry.`,
+    `I discarded the source edit. Reread src/task-feature.ts now, then run "Task workflow check" from "${source}" once with workspace_task. Report its actual restored failure, not the earlier passing result. Do not repair or retry.`,
   );
 }
 
@@ -241,7 +244,7 @@ async function runTaskWorkflow(
   const fixture = await taskWorkflowFixtures(root);
   const ask = (text: string) =>
     prompt(
-      'Use only read, editor, edit and task. No bash, writes, todos, task creation or other tools. ' +
+      'Use only read, editor, edit and workspace_task. No bash, writes, todos, task creation or other tools. ' +
         text,
       (approval) => approveTask(root, approval),
     );
@@ -279,7 +282,7 @@ export async function taskReviewWorkflow(api: Api, root: string, prompt: Prompt)
 }
 
 function graphInput(name: string): string {
-  return `Run task exactly once with input ${JSON.stringify({
+  return `Run workspace_task exactly once with input ${JSON.stringify({
     name,
     source,
     graph: [
@@ -307,13 +310,15 @@ function graphEvidence(
 ): void {
   const tools = report.tools.slice(start.tools);
   const results = report.results.slice(start.results);
-  assert.ok(tools.every((entry) => ['read', 'editor', 'edit', 'task'].includes(entry.name)));
-  assert.equal(tools.filter((entry) => entry.name === 'task').length, 5);
+  assert.ok(
+    tools.every((entry) => ['read', 'editor', 'edit', 'workspace_task'].includes(entry.name)),
+  );
+  assert.equal(tools.filter((entry) => entry.name === 'workspace_task').length, 5);
   assert.ok(
     tools.some((entry) => entry.name === 'editor' && JSON.parse(entry.input).action === 'tasks'),
   );
   const completed = results
-    .filter((entry) => entry.name === 'task' && !entry.isError)
+    .filter((entry) => entry.name === 'workspace_task' && !entry.isError)
     .map((entry) => JSON.parse(JSON.parse(entry.content)[0].text));
   assert.deepEqual(
     completed.map((entry) => entry.status),
@@ -329,7 +334,7 @@ function graphEvidence(
   assert.match(completed[1].results[1].output, /TASK_WORKFLOW_PASSED/);
   const errors = results.filter((entry) => entry.isError);
   assert.equal(errors.length, 1);
-  assert.equal(errors[0]!.name, 'task');
+  assert.equal(errors[0]!.name, 'workspace_task');
   assert.match(errors[0]!.content, /Interrupted by user/);
 }
 
@@ -338,7 +343,7 @@ export async function taskGraphWorkflow(api: Api, root: string, prompt: Prompt):
   const fixture = await taskWorkflowFixtures(root, true);
   const ask = (text: string) =>
     prompt(
-      'Use only read, editor, edit and task. No bash, writes, todos, task creation or other tools. ' +
+      'Use only read, editor, edit and workspace_task. No bash, writes, todos, task creation or other tools. ' +
         text,
       (approval) => approveTask(root, approval),
     );

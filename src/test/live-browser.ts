@@ -179,7 +179,7 @@ export async function ownedBrowserWorkflow(api: Api, _root: string, prompt: Prom
   const approve = (approval: PendingApproval) => ownedConsent(approval, url, canary);
   try {
     await prompt(
-      `Use only the browser tool, no shell/scripts/files/todos. Open ${url} as a fresh OMP-owned page and read it. Fill its Name input (#name) with exactly ${JSON.stringify(canary)}, click Save (#save), and read the resulting confirmation. Capture an actual screenshot at width 420 and height 800, then at width 1100 and height 800. Inspect console output and close the page. Report the exact saved confirmation and briefly describe the two images. Do not retry failed actions or access any other address.`,
+      `Use only the browser tool, no shell/scripts/files/todos. Open ${url} as a fresh OMP-owned page and read it. Fill its Name input (#name) with exactly ${JSON.stringify(canary)}, click Save (#save), and read the resulting confirmation. Set the viewport to width 420 and height 800, then capture a screenshot. Set the viewport to width 1100 and height 800, then capture another screenshot. Inspect console output and close the page. Report the exact saved confirmation and briefly describe the two images. Do not retry failed actions or access any other address.`,
       approve,
     );
     const text = await prompt(

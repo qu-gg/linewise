@@ -305,7 +305,7 @@ async function keepAndRefuse(api: Api, root: string, prompt: Prompt) {
   let scopedApproval = false;
   try {
     await prompt(
-      'Use task only. Run "Task workflow check" from source "parity-task-workflow" exactly once without a timeout. If approval is refused, report refusal and stop. Do not retry, edit or use other tools.',
+      'Use workspace_task only. Run "Task workflow check" from source "parity-task-workflow" exactly once without a timeout. If approval is refused, report refusal and stop. Do not retry, edit or use other tools.',
       (approval) => {
         decisions++;
         scopedApproval = approveTask(root, approval);
@@ -322,13 +322,13 @@ async function keepAndRefuse(api: Api, root: string, prompt: Prompt) {
     const report = await observer();
     assert.deepEqual(
       report.tools.slice(start).map((tool: { name: string }) => tool.name),
-      ['task'],
+      ['workspace_task'],
     );
-    assert.equal(report.results.at(-1).name, 'task');
+    assert.equal(report.results.at(-1).name, 'workspace_task');
     assert.equal(report.results.at(-1).isError, true);
     const freshStart = report.tools.length;
     const fresh = await prompt(
-      'Use read only. Reread src/nested/rates.ts from disk after the refused task. Report the actual current rate. Do not rely on earlier answers, change files or retry the task.',
+      'Use read only. Reread src/nested/rates.ts from disk after the refused workspace task. Report the actual current rate. Do not rely on earlier answers, change files or retry the workspace task.',
       () => false,
     );
     const calls = (await observer()).tools.slice(freshStart);

@@ -53,11 +53,11 @@ export async function sessionBrowserWorkflow(
   );
   try {
     await prompt(
-      `Use only browser, no other tools. Open ${fixture.url}, read it, fill #name with exactly ${JSON.stringify(fixture.canary)}, click #save, and read the saved confirmation. Leave the page open for the next prompt. Do not retry failed actions.`,
+      `Use only browser, no other tools. Open ${fixture.url}, then use the returned pageId to read it, fill #name with exactly ${JSON.stringify(fixture.canary)}, click #save, and read the saved confirmation with that pageId. Leave the page open for the next prompt. Do not retry failed actions.`,
       fixture.approve,
     );
     const retained = await prompt(
-      'Use only browser. List the owned pages, read the same page from the previous prompt without navigating or reopening it, and capture its screenshot. Report the exact retained saved confirmation. Leave it open.',
+      'Use only browser. Call pages, then use the returned pageId to read the same page from the previous prompt without navigating or reopening it; never use url for read. Capture its screenshot with that pageId. Report the exact retained saved confirmation. Leave it open.',
       () => false,
     );
     assert.ok(retained.includes(fixture.canary));
