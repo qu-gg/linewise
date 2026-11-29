@@ -12,6 +12,11 @@ const check = 'await import("./task-check.mjs")';
 const wait = 'await import("./task-wait.mjs")';
 const graphCheck = 'await import("./task-graph-check.mjs")';
 const graphWatch = 'await import("./task-graph-watch.mjs")';
+const repairedEdit = JSON.stringify({
+  input:
+    '[src/task-feature.ts#F2D7]\nPUT 1:\n+export function taskQuote(weight: number): number { return Math.ceil(weight) * 7; }',
+  paths: ['src/task-feature.ts'],
+});
 
 export function approveTask(root: string, approval: PendingApproval): boolean {
   if (approval.kind !== 'command') return false;
@@ -211,7 +216,7 @@ async function reviewedTaskTurns(
     `Read src/task-feature.ts and task-check.mjs, then use workspace_task to run "Task workflow check" from source "${source}" exactly once without a timeout. Report the actual exit status and assertion failure; do not repair or retry yet.`,
   );
   await ask(
-    `Repair only src/task-feature.ts through edit: taskQuote must charge 7 per weight unit rounded up. Run "Task workflow check" from "${source}" exactly once with workspace_task and report its actual result. Leave the source edit in review.`,
+    `Repair only src/task-feature.ts by calling edit with these exact arguments: ${repairedEdit}. Do not wrap this object inside an input string. Then run "Task workflow check" from "${source}" exactly once with workspace_task and report its actual result. Leave the source edit in review.`,
   );
   assert.match(await readFile(path.join(root, 'src/task-feature.ts'), 'utf8'), /Math\.ceil/);
   assert.equal(api.status()!.changes.length, 1);
@@ -356,7 +361,7 @@ export async function taskGraphWorkflow(api: Api, root: string, prompt: Prompt):
     );
     await graphWorkerGone(root);
     await ask(
-      `Repair only src/task-feature.ts through edit: taskQuote charges 7 per unit rounded up. ${graphInput('Task graph check')} Leave the source edit in review.`,
+      `Repair only src/task-feature.ts by calling edit with these exact arguments: ${repairedEdit}. Do not wrap this object inside an input string. ${graphInput('Task graph check')} Leave the source edit in review.`,
     );
     await graphWorkerGone(root);
     assert.match(await readFile(path.join(root, 'src/task-feature.ts'), 'utf8'), /Math\.ceil/);

@@ -52,22 +52,30 @@ function selectedCases(args) {
 }
 
 const limits = liveSettings();
+const fallbackModel = process.env.VS_OMP_LIVE_FALLBACK_MODEL;
+if (fallbackModel)
+  liveSettings({ ...process.env, VS_OMP_LIVE_MODEL: fallbackModel, VS_OMP_LIVE_CASE: 'all' });
 const cases = selectedCases(process.argv.slice(2));
 const startedAt = new Date().toISOString();
 const results = [];
 let failed = false;
 let budgetExhausted = 0;
 let workflowFailed = 0;
+let providerFailed = 0;
+let fallbackUsed = 0;
 
-for (const scenario of cases) {
-  console.log(`\n=== live matrix: ${limits.model} / ${scenario} ===`);
-  const resultFile = path.join('reports', 'live', `.case-${process.pid}-${scenario}.json`);
+async function runCase(scenario, model, attempt) {
+  const resultFile = path.join(
+    'reports',
+    'live',
+    `.case-${process.pid}-${scenario}-${attempt}.json`,
+  );
   const result = spawnSync(process.execPath, ['scripts/test-extension.mjs'], {
     cwd: process.cwd(),
     env: {
       ...process.env,
       VS_OMP_LIVE_TESTS: '1',
-      VS_OMP_LIVE_MODEL: limits.model,
+      VS_OMP_LIVE_MODEL: model,
       VS_OMP_LIVE_CASE: scenario,
       VS_OMP_LIVE_RESULT_FILE: resultFile,
       VS_OMP_LIVE_SECONDS: String(limits.seconds),
@@ -88,30 +96,61 @@ for (const scenario of cases) {
     // Classification is optional; fall back to workflow.
   }
   await rm(resultFile, { force: true });
-  failed ||= !passed;
-  if (classification === 'budget') budgetExhausted++;
-  if (classification === 'workflow') workflowFailed++;
-  results.push({
-    scenario,
+  return {
+    model,
     passed,
     classification,
     status: result.status,
     signal: result.signal,
+  };
+}
+
+for (const scenario of cases) {
+  console.log(`\n=== live matrix: ${limits.model} / ${scenario} ===`);
+  const attempts = [await runCase(scenario, limits.model, 0)];
+  if (
+    !attempts[0].passed &&
+    attempts[0].classification === 'provider' &&
+    fallbackModel &&
+    fallbackModel !== limits.model
+  ) {
+    console.error(`FALLBACK: ${scenario} -> ${fallbackModel}`);
+    fallbackUsed++;
+    attempts.push(await runCase(scenario, fallbackModel, 1));
+  }
+  const final = attempts.at(-1);
+  const passed = final.passed;
+  failed ||= !passed;
+  if (final.classification === 'budget') budgetExhausted++;
+  else if (final.classification === 'workflow') workflowFailed++;
+  else if (final.classification === 'provider') providerFailed++;
+  results.push({
+    scenario,
+    passed,
+    classification: final.classification,
+    model: final.model,
+    fallback: attempts.length > 1,
+    attempts,
+    status: final.status,
+    signal: final.signal,
     requests: limits.requests,
     tools: limits.tools,
     tokens: limits.tokens,
   });
-  if (!passed) console.error(`${classification.toUpperCase()}: ${limits.model} / ${scenario}`);
+  if (!passed) console.error(`${final.classification.toUpperCase()}: ${final.model} / ${scenario}`);
 }
 
 const summary = {
   passed: results.filter((result) => result.passed).length,
   budgetExhausted,
   workflowFailed,
+  providerFailed,
+  fallbackUsed,
 };
 const report = {
   schema: 1,
   model: limits.model,
+  ...(fallbackModel ? { fallbackModel } : {}),
   startedAt,
   finishedAt: new Date().toISOString(),
   limits,
@@ -126,7 +165,7 @@ const file = path.join(
 );
 await writeFile(file, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
 console.log(
-  `\nLive matrix summary: ${summary.passed} passed, ${summary.budgetExhausted} budget-exhausted, ${summary.workflowFailed} workflow-failed.`,
+  `\nLive matrix summary: ${summary.passed} passed, ${summary.budgetExhausted} budget-exhausted, ${summary.workflowFailed} workflow-failed, ${summary.providerFailed} provider-failed, ${summary.fallbackUsed} fallback-used.`,
 );
 console.log(`Live matrix report: ${file}`);
 if (failed) process.exitCode = 1;

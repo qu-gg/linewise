@@ -4,7 +4,9 @@
 
 - Allow opt-in live validation against exact free OpenRouter models. Add a
   no-inference catalog doctor and a local matrix runner over the existing
-  real-model workflows; this remains separate from fork CI and release gates.
+  real-model workflows, with separate budget/provider/workflow classification
+  and an optional paid fallback for provider limits; this remains separate from
+  fork CI and release gates.
 - Fix native OMP `task` approval in real sessions. OMP's task approval bypasses
   ACP `session/request_permission`; the generated config now auto-approves the
   tool while the Linewise guard still validates the read-only delegation shape
