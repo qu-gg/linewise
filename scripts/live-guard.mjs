@@ -5,6 +5,9 @@ import { readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { installLiveTransport } from './live-transport.mjs';
 
+const COPILOT_MODEL = /^github-copilot\/[A-Za-z0-9._-]+$/;
+const OPENROUTER_MODEL = /^openrouter\/(?:[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$/;
+
 export function liveSettings(environment = process.env) {
   assert.equal(environment.VS_OMP_LIVE_TESTS, '1', 'Live inference requires explicit opt-in.');
   const model = environment.VS_OMP_LIVE_MODEL;
