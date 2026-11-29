@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Render pending and completed agent questions at their `ask` tool position,
+  including between surrounding tool activity, instead of at the end of the
+  transcript. Completed asks collapse to bounded, read-only answer summaries.
+
 ## 0.1.12
 
 Feature release for session cleanup, sticky elevated permissions, and dynamic context limits.

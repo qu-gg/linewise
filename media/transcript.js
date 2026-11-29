@@ -1,7 +1,8 @@
 import { activity, modelOutput, outputMeta, toolStatus, toolVisual } from './activity.js';
 import { approvalCard } from './approvals.js';
 import { promptRow } from './prompt-card.js';
-import { questionCard, questionResults } from './questions.js';
+import { inlineTurnBody } from './inline-questions.js';
+import { questionAnchored, questionCard } from './questions.js';
 
 const turnStatus = {
   running: { label: 'Running' },
@@ -61,8 +62,9 @@ function activityCountSuffix(counts) {
   return counts.length ? `; ${counts.join(', ')}` : '';
 }
 
-function activityOpen(expanded, current) {
-  if (Object.hasOwn(expanded, current.id)) return expanded[current.id];
+function activityOpen(expanded, key, current) {
+  if (Object.hasOwn(expanded, key)) return expanded[key];
+  if (key !== current.id && Object.hasOwn(expanded, current.id)) return expanded[current.id];
   return current.status === 'running' || current.blocks.some((block) => block.kind === 'image');
 }
 
@@ -331,21 +333,23 @@ function activityBody(current, details, ui) {
   return content.join('');
 }
 
-function turnActivity(current, details, ui) {
+function turnActivity(current, details, ui, options = {}) {
   if (!details.length && current.status !== 'running') return '';
   const status = turnStatus[current.status] ?? turnStatus.completed;
   const seconds = Math.max(
     0,
     Math.round(((current.endedAt ?? Date.now()) - current.startedAt) / 1000),
   );
-  const timing = activityTiming(seconds);
-  const diff = activityDiff(current, ui.state.changes);
+  const timing = options.showTiming === false ? { suffix: '', html: '' } : activityTiming(seconds);
+  const diff =
+    options.showDiff === false ? { suffix: '', html: '' } : activityDiff(current, ui.state.changes);
   const count = activityStepCount(details.length);
   const counts = activityCounts(details);
   const label = `${status.label} ${count}${timing.suffix}${diff.suffix}${activityCountSuffix(counts)}`;
-  const open = activityOpen(ui.expanded, current);
+  const key = options.key ?? current.id;
+  const open = activityOpen(ui.expanded, key, current);
   const body = activityBody(current, details, ui);
-  return `<details class="activity status-${current.status}" data-disclosure="${ui.escape(current.id)}" data-activity-status="${current.status}" ${open ? 'open' : ''}><summary aria-label="${label}"><span class="activity-label">${status.label}</span> <span class="activity-count">${count}</span>${timing.html}${diff.html}</summary><div class="activity-body">${body}</div></details>`;
+  return `<details class="activity status-${current.status}" data-disclosure="${ui.escape(key)}" data-activity-status="${current.status}" ${open ? 'open' : ''}><summary aria-label="${label}"><span class="activity-label">${status.label}</span> <span class="activity-count">${count}</span>${timing.html}${diff.html}</summary><div class="activity-body">${body}</div></details>`;
 }
 
 function retryAction(current, ui) {
@@ -381,13 +385,16 @@ export function turn(current, ui) {
     (block) =>
       block !== answer && !(block.kind === 'plan' && block.entries && current === ui.turns.at(-1)),
   );
-  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${turnActivity(current, details, ui)}${questionResults(current, ui)}${answer ? answerBlock(current, answer, ui) : ''}</article>`;
+  const body = inlineTurnBody(current, details, ui.state, ui, (blocks, options) =>
+    turnActivity(current, blocks, ui, options),
+  );
+  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${body}${answer ? answerBlock(current, answer, ui) : ''}</article>`;
 }
 
 export function transcriptMarkup(state, ui) {
   const turns = state.turns.map((current) => turn(current, { ...ui, turns: state.turns })).join('');
   const startOver = `<button type="button" class="start-over" data-action="new" ${state.turns.length ? '' : 'hidden'}>Start Over</button>`;
-  return `<section class="transcript" aria-label="Conversation">${startOver}${turns}${approvalCard(state, ui, 'command')}${questionCard(state, ui)}${!state.workspace ? `<button class="text-button" data-action="openFolder">Open Folder</button>` : ''}</section>`;
+  return `<section class="transcript" aria-label="Conversation">${startOver}${turns}${approvalCard(state, ui, 'command')}${questionAnchored(state) ? '' : questionCard(state, ui)}${!state.workspace ? `<button class="text-button" data-action="openFolder">Open Folder</button>` : ''}</section>`;
 }
 
 export function transcriptSignature(state, wide) {
@@ -407,7 +414,12 @@ export function turnSignature(current, expanded, state) {
   ]
     .map((id) => (expanded[id] ? '1' : '0'))
     .join('');
-  return `${JSON.stringify(current)}|${opens}|${activityDiff(current, state.changes).suffix}`;
+  const segmentOpens = Object.keys(expanded)
+    .filter((key) => key.startsWith(`${current.id}:activity:`))
+    .sort()
+    .map((key) => `${key}:${expanded[key] ? '1' : '0'}`)
+    .join(',');
+  return `${JSON.stringify(current)}|${opens}|${segmentOpens}|${activityDiff(current, state.changes).suffix}`;
 }
 
 export function primeTurnCache(transcript, state, ui, cache) {

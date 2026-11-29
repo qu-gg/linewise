@@ -319,3 +319,103 @@ test('single choice forbids extra selections, freeform-only input and Escape can
   dom.window.removeEventListener('error', record);
   assert.deepEqual(errors, []);
 });
+
+const askBlock = (id: string, status: string, answers = '{}') => ({
+  id,
+  kind: 'tool',
+  toolName: 'ask',
+  title: 'Clarifying requested output',
+  status,
+  ...(status === 'completed'
+    ? { text: JSON.stringify({ status: 'answered', answers: JSON.parse(answers) }) }
+    : {}),
+});
+const toolBlock = (id: string, toolName: string) => ({
+  id,
+  kind: 'tool',
+  toolName,
+  title: toolName === 'read' ? 'Read' : 'Write',
+  status: 'completed',
+  text: 'done',
+});
+
+test('a pending question renders at its ask tool position, outside collapsed activity', () => {
+  const current = {
+    ...turn([
+      toolBlock('read', 'read'),
+      askBlock('ask-1', 'in_progress'),
+      toolBlock('write', 'write'),
+    ]),
+    status: 'running',
+    endedAt: undefined,
+  };
+  update({
+    turns: [current],
+    question: { ...question(), id: 'pending-inline', toolCallId: 'ask-1' },
+  });
+  const activities = dom.window.document.querySelectorAll('.turn > .activity');
+  const card = element('.turn > .question-card');
+  assert.equal(activities.length, 2);
+  assert.equal(activities[0]!.nextElementSibling, card);
+  assert.equal(card.nextElementSibling, activities[1]);
+  assert.equal(card.closest('details'), null);
+  assert.equal(dom.window.document.querySelectorAll('.transcript > .question-card').length, 0);
+  assert.deepEqual(
+    [...activities].map((activity) => activity.querySelector('.activity-count')!.textContent),
+    ['1 step', '1 step'],
+  );
+});
+
+test('completed ask results stay between the tool activity groups that surround them', () => {
+  const current = turn([
+    toolBlock('read', 'read'),
+    askBlock('ask-1', 'completed', '{"Format":{"selected":["JSON"],"freeText":"short"}}'),
+    toolBlock('write', 'write'),
+    { id: 'answer', kind: 'text', text: 'Finished' },
+  ]);
+  update({ question: undefined, turns: [current] });
+  const activities = dom.window.document.querySelectorAll('.turn > .activity');
+  const result = element('.turn > .question-result');
+  assert.equal(activities.length, 2);
+  assert.equal(activities[0]!.nextElementSibling, result);
+  assert.equal(result.nextElementSibling, activities[1]);
+  assert.equal(dom.window.document.querySelectorAll('.transcript > .question-result').length, 0);
+  assert.match(element('.question-result summary').textContent!, /Answers Submitted/);
+  assert.match(element('.question-result-preview').textContent!, /Format: JSON, short/);
+  assert.match(element('.question-result dd').textContent!, /JSON, short/);
+});
+
+test('multiple ask results keep their transcript order and never duplicate at the end', () => {
+  const current = turn([
+    askBlock('ask-1', 'completed', '{"Format":{"selected":["JSON"]}}'),
+    toolBlock('read', 'read'),
+    askBlock('ask-2', 'completed', '{"Scope":{"selected":["Module"]}}'),
+    { id: 'answer', kind: 'text', text: 'Finished' },
+  ]);
+  update({ question: undefined, turns: [current] });
+  const results = dom.window.document.querySelectorAll('.turn > .question-result');
+  const activity = element('.turn > .activity');
+  assert.equal(results.length, 2);
+  assert.equal(results[0]!.nextElementSibling, activity);
+  assert.equal(activity.nextElementSibling, results[1]);
+  assert.equal(dom.window.document.querySelectorAll('.transcript > .question-result').length, 0);
+});
+
+test('an uncorrelated pending question keeps the fallback card and ordinary ask activity', () => {
+  const current = {
+    ...turn([
+      toolBlock('read', 'read'),
+      askBlock('ask-1', 'in_progress'),
+      toolBlock('write', 'write'),
+    ]),
+    status: 'running',
+    endedAt: undefined,
+  };
+  update({
+    turns: [current],
+    question: { ...question(), id: 'pending-fallback', toolCallId: 'missing' },
+  });
+  assert.equal(dom.window.document.querySelector('.turn .question-card'), null);
+  assert.ok(element('.transcript > .question-card'));
+  assert.equal(dom.window.document.querySelectorAll('.turn > .activity').length, 1);
+});

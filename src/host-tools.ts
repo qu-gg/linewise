@@ -318,7 +318,7 @@ export class HostTools {
         : codeActionsWorkspace(mutation.request, serviceScope, write);
     }
     if (mutation.op === 'questions')
-      return this.requestQuestions(mutation.request, scope.signal, serviceScope.valid);
+      return this.requestQuestions(mutation.request, scope.signal, serviceScope.valid, toolCallId);
     if (mutation.op === 'browser') return this.browser(scope, mutation.request);
     if (mutation.op === 'editor') return inspectEditor(mutation.request, serviceScope);
     return executeShell(

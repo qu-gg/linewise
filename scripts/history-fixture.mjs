@@ -165,9 +165,67 @@ function questionTool() {
   };
 }
 
+function nativeQuestionFlow(context) {
+  const userIndex = context.messages.findLastIndex((message) => message.role === 'user');
+  if (userIndex < 0) return null;
+  const latest = JSON.stringify(context.messages[userIndex]);
+  if (!process.env.VS_OMP_FIXTURE_NATIVE || !latest.includes('NATIVE_UX_QUESTION_FLOW_FIXTURE'))
+    return null;
+  const replies = context.messages
+    .slice(userIndex + 1)
+    .filter((message) => message.role === 'toolResult');
+  const read = {
+    type: 'toolCall',
+    id: toolIdentity(),
+    name: 'read',
+    arguments: { path: 'context-entry.ts', i: 'inspect fixture context' },
+  };
+  if (replies.length === 0) return read;
+  if (replies.length === 1)
+    return {
+      type: 'toolCall',
+      id: toolIdentity(),
+      name: 'ask',
+      arguments: {
+        questions: [
+          {
+            header: 'Format',
+            question: 'Inline format',
+            multiSelect: false,
+            allowFreeformInput: false,
+            options: [{ label: 'Inline A' }, { label: 'Inline B' }],
+          },
+        ],
+      },
+    };
+  if (replies.length === 2) return read;
+  if (replies.length === 3)
+    return {
+      type: 'toolCall',
+      id: toolIdentity(),
+      name: 'ask',
+      arguments: {
+        questions: [
+          {
+            header: 'Confirm',
+            question: 'Inline confirm',
+            multiSelect: false,
+            allowFreeformInput: false,
+            options: [{ label: 'Continue' }],
+          },
+        ],
+      },
+    };
+  return null;
+}
+
+function specialTool(context) {
+  return nativeQuestionFlow(context) ?? nativeMutation(context);
+}
+
 function requestedTool(context) {
-  const native = nativeMutation(context);
-  if (native !== null) return native;
+  const special = specialTool(context);
+  if (special !== null) return special;
   const userIndex = context.messages.findLastIndex((message) => message.role === 'user');
   if (
     userIndex < 0 ||

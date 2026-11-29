@@ -108,7 +108,7 @@ Attach an editor or selection, multiple files, images, chosen open resources, or
 
 ### Questions Before Decisions
 
-Answer bounded single-choice, multiple-choice, and free-text questions directly in chat. Step through the questions, review the combined answers, then Submit or Cancel. Questions collect your input; they do not supply credentials or grant command approval.
+Answer bounded single-choice, multiple-choice, and free-text questions directly in chat. Each pending or completed ask stays at its tool position in the conversation, between the activity that surrounds it, and completed asks collapse to a read-only answer summary. Step through the questions, review the combined answers, then Submit or Cancel. Questions collect your input; they do not supply credentials or grant command approval.
 
 <p align="center">
    <a href="docs/images/linewise-questions.png"><img src="docs/images/linewise-questions.png" alt="Linewise in-chat question with JSON and Text selected, a custom answer, a one-of-three progress indicator, and Cancel and Next controls" width="100%"></a><br>

@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { approvalFrame, driveChatQuestions, signalFile } from './native-dialogs.mjs';
+import { driveInlineQuestionFlow } from './native-question-flow.mjs';
 import { driveInstalledOnboarding, driveOnboarding } from './native-onboarding.mjs';
 import { driveInlineReview } from './native-inline.mjs';
 import { driveComposer } from './native-composer.mjs';
@@ -458,6 +459,7 @@ export async function driveNativeUX(userData, workspace, installed = false) {
     }
     await driveContext(page, workspace, output);
     await driveChatQuestions(page, workspace, output, capture);
+    await driveInlineQuestionFlow(page, workspace, output, capture);
     await driveQuestionRetirement(page, workspace, output);
     await driveAttention(page, workspace, output);
     await driveManager(page, workspace, output);

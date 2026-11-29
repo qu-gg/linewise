@@ -11,8 +11,8 @@ function answerText(answer) {
   return [...answer.selected, answer.freeText].filter(Boolean).join(', ');
 }
 
-function answeredSummary(answers, { escape }) {
-  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return '';
+function answeredEntries(answers) {
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return [];
   const entries = Object.entries(answers).map(([header, answer]) => ({
     header,
     text: answerText(answer),
@@ -22,17 +22,18 @@ function answeredSummary(answers, { escape }) {
     entries.length > 4 ||
     entries.some((entry) => entry.header.length > 50 || !entry.text)
   )
-    return '';
+    return [];
+  return entries;
+}
+
+function answeredSummary(answers, { escape }) {
+  const entries = answeredEntries(answers);
+  if (!entries.length) return '';
   return `<dl class="question-review">${entries.map((entry) => `<dt>${escape(entry.header)}</dt><dd>${escape(entry.text)}</dd>`).join('')}</dl>`;
 }
 
 function questionOutcome(block) {
-  if (
-    block.kind !== 'tool' ||
-    (block.toolName ?? block.title) !== 'ask' ||
-    block.status !== 'completed'
-  )
-    return '';
+  if (!isAskBlock(block) || block.status !== 'completed') return '';
   let result;
   try {
     result = JSON.parse(block.text);
@@ -43,18 +44,38 @@ function questionOutcome(block) {
   return result;
 }
 
-function completedQuestion(block, ui) {
+export function questionResult(block, ui) {
   const result = questionOutcome(block);
   if (!result) return '';
   const cancelled = result.status === 'cancelled';
-  const body = cancelled ? '' : answeredSummary(result.answers, ui);
-  if (!cancelled && !body) return '';
+  const entries = cancelled ? [] : answeredEntries(result.answers);
+  if (!cancelled && !entries.length) return '';
   const label = cancelled ? 'Questions Cancelled' : 'Answers Submitted';
-  return `<section class="question-card question-result" role="region" aria-label="${label}"><header><h3>${ui.icon(cancelled ? 'circle-slash' : 'check')}${label}</h3></header>${body ? `<div class="question-body">${body}</div>` : ''}</section>`;
+  if (cancelled)
+    return `<section class="question-card question-result question-cancelled" role="region" aria-label="${label}"><header><h3>${ui.icon('circle-slash')}${label}</h3></header></section>`;
+  const preview = entries
+    .map((entry) => `${entry.header}: ${entry.text}`)
+    .join(' · ')
+    .slice(0, 200);
+  return `<section class="question-card question-result" role="region" aria-label="${label}"><details><summary><span class="question-result-label">${ui.icon('check')}${label}</span><span class="question-result-preview" title="${ui.escape(preview)}">${ui.escape(preview)}</span></summary><div class="question-body">${answeredSummary(result.answers, ui)}</div></details></section>`;
 }
 
-export function questionResults(current, ui) {
-  return current.blocks.map((block) => completedQuestion(block, ui)).join('');
+function isAskBlock(block) {
+  return block.kind === 'tool' && (block.toolName ?? block.title) === 'ask';
+}
+
+export function questionMarkup(block, state, ui) {
+  if (!isAskBlock(block)) return '';
+  if (state.question?.toolCallId === block.id) return questionCard(state, ui);
+  return questionResult(block, ui);
+}
+
+export function questionAnchored(state) {
+  const id = state.question?.toolCallId;
+  return (
+    Boolean(id) &&
+    state.turns.some((turn) => turn.blocks?.some((block) => block.id === id && isAskBlock(block)))
+  );
 }
 
 function initialize(pending) {
