@@ -109,7 +109,26 @@ const workflows = new Map([
     'mixed-questions',
     { run: mixedQuestionWorkflow, name: 'one-turn-in-chat-mixed-question-exact-once' },
   ],
+  ['delegation', { run: delegationWorkflow, name: 'one-read-only-native-task-delegation' }],
 ]);
+
+async function delegationWorkflow(api: Api): Promise<void> {
+  const answer = await prompt(
+    api,
+    'Use the task tool exactly once to spawn one read-only scout. Give it context "Read the repository.", name "Probe", agent "scout", task "Read README.md and report the rate.", solutionSpace "one read-only inspection". Then report the rate. Do not use read, bash, or any other tool yourself.',
+  );
+  assert.match(answer, /7|seven/i);
+  const task = api
+    .status()!
+    .turns.at(-1)!
+    .blocks.find((block) => block.kind === 'tool' && block.toolName === 'task');
+  assert.ok(task, 'The task tool block is missing.');
+  assert.equal(task.status, 'completed');
+  assert.match(task.text ?? '', /status="completed"/);
+  assert.match(task.text ?? '', /7|seven/i);
+  assert.equal(api.status()!.changes.length, 0);
+  console.log('PASS: read-only native task delegation completed.');
+}
 
 function approvalDecision(
   approval: PendingApproval,

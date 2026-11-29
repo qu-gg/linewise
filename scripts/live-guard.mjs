@@ -43,6 +43,7 @@ export function liveSettings(environment = process.env) {
       'mixed-questions',
       'mixed-session',
       'mixed-history',
+      'delegation',
       'instructions',
     ].includes(scenario),
     'Unknown live scenario.',

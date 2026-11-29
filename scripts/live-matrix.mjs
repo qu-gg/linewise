@@ -66,6 +66,12 @@ for (const scenario of cases) {
       VS_OMP_LIVE_TESTS: '1',
       VS_OMP_LIVE_MODEL: limits.model,
       VS_OMP_LIVE_CASE: scenario,
+      VS_OMP_LIVE_SECONDS: String(limits.seconds),
+      VS_OMP_LIVE_REQUESTS: String(limits.requests),
+      VS_OMP_LIVE_TOOLS: String(limits.tools),
+      VS_OMP_LIVE_TOKENS: String(limits.tokens),
+      VS_OMP_LIVE_RUN_SECONDS: String(limits.runSeconds),
+      ...(limits.transport ? { VS_OMP_LIVE_TRANSPORT: '1' } : {}),
     },
     stdio: 'inherit',
   });
