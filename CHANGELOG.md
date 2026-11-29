@@ -11,6 +11,8 @@ Feature release for session cleanup, sticky elevated permissions, and dynamic co
 - Keep **Allow All** and **YOLO** across **Edit and Continue**, same-session
   **Retry**, and forked conversations. Elevated modes reset only on extension
   reload or a workspace trust change.
+- Keep the chat composer between two and eight visible lines and scroll within
+  it as a draft grows, including in narrow side panels.
 - Add a **Context limit** selector beside Thinking. It reads the selected
   model's `contextWindow` from local `omp models --json` catalog data and offers
   128K, 256K, 512K, and **Max** (the model cap). Choices above the model window

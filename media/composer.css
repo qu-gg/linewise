@@ -75,6 +75,8 @@ footer {
 }
 #prompt {
   field-sizing: content;
+  min-height: 48px;
+  max-height: 160px;
   resize: none;
   overflow-y: auto;
 }
