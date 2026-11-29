@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Auto-approve web `fetch` URL/redirect consent under **Allow All** and
+  **YOLO**. Rules/Ask still prompt for every URL and redirect; browser consent
+  remains independent.
+
 ## 0.1.12
 
 Feature release for session cleanup, sticky elevated permissions, and dynamic context limits.

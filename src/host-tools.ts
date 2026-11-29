@@ -109,6 +109,12 @@ export class HostTools {
     this.commandPermissions.set(mode, confirmed);
   }
 
+  private readonly fetchApproval: RequestApproval = (prompt, signal, valid) => {
+    signal.throwIfAborted();
+    if (this.permissions === 'all' || this.permissions === 'yolo') return Promise.resolve(valid());
+    return this.requestApproval(prompt, signal, valid);
+  };
+
   private assertPermissionIdle(): void {
     if (!vscode.workspace.isTrusted || this.scope || this.closing || this.failed)
       throw new Error(
@@ -292,7 +298,7 @@ export class HostTools {
       },
     };
     if (mutation.op === 'fetch')
-      return fetchWeb(mutation.request, serviceScope, this.requestApproval);
+      return fetchWeb(mutation.request, serviceScope, this.fetchApproval);
     if (mutation.op === 'task')
       return executeWorkspaceTask(mutation.request, serviceScope, this.terminalManager(scope));
     if (isReviewedService(mutation)) {

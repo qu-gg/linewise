@@ -31,12 +31,12 @@ const warnings = {
   all: {
     title: 'Enable Allow All?',
     action: 'Enable Allow All',
-    body: 'Commands run with your host permissions, without an OS sandbox. They can delete files or send data. Explicit deny rules still block; ask rules and uncertain syntax still prompt. File approvals, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
+    body: 'Commands run with your host permissions, without an OS sandbox. They can delete files or send data. Explicit deny rules still block; ask rules and uncertain syntax still prompt. Web `fetch` reads are auto-approved. File approvals, browser consent, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
   },
   yolo: {
     title: 'Enable YOLO?',
     action: 'Enable YOLO',
-    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. File review, outside-file approvals, web/browser consent, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
+    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. Web `fetch` reads are auto-approved. File review, outside-file approvals, browser consent, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
   },
 };
 
@@ -81,7 +81,7 @@ function popover(state, icon) {
   const current = state.permissions ?? 'rules';
   const body = display.pending
     ? warningPanel(display.pending)
-    : `<div class="permission-modes" role="radiogroup" aria-label="Command permission mode">${modes.map((entry) => modeButton(entry, current, icon)).join('')}</div><p class="permission-notice">Not an OS sandbox. Outside-workspace file and web consent stay independent.</p><button type="button" class="permission-settings" id="permission-settings" data-permission="settings">${icon('settings-gear')}Edit User Command Rules...</button>`;
+    : `<div class="permission-modes" role="radiogroup" aria-label="Command permission mode">${modes.map((entry) => modeButton(entry, current, icon)).join('')}</div><p class="permission-notice">Not an OS sandbox. Outside-workspace file and browser consent stay independent.</p><button type="button" class="permission-settings" id="permission-settings" data-permission="settings">${icon('settings-gear')}Edit User Command Rules...</button>`;
   return `<section class="permission-popover" role="dialog" aria-labelledby="permission-title" tabindex="-1"><header><h2 id="permission-title">Command Permissions</h2><button type="button" class="icon-button" id="permission-close" data-permission="close" aria-label="Close Command Permissions" title="Close">${icon('close')}</button></header>${body}</section>`;
 }
 
