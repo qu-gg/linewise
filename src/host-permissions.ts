@@ -20,11 +20,6 @@ export class CommandPermissions {
     return this.mode;
   }
 
-  reset(): void {
-    this.assertIdle();
-    this.mode = defaultPermissionMode();
-  }
-
   set(mode: PermissionMode, confirmed = false): void {
     this.assertIdle();
     const next = permissionMode.parse(mode);

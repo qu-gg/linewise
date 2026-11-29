@@ -104,3 +104,10 @@ test('stable live regions announce status and errors without announcing streamed
   assert.equal(element('[role="alert"]').textContent, 'Action failed');
   observer.disconnect();
 });
+
+test('errors use the status banner', () => {
+  update({ error: 'A blocking error' });
+  assert.match(element('.attention').textContent!, /A blocking error/);
+  update({ error: '' });
+  assert.equal(dom.window.document.querySelector('.attention'), null);
+});

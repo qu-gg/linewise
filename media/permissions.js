@@ -31,12 +31,12 @@ const warnings = {
   all: {
     title: 'Enable Allow All?',
     action: 'Enable Allow All',
-    body: 'Commands run with your host permissions, without an OS sandbox. They can delete files or send data. Explicit deny rules still block; ask rules and uncertain syntax still prompt. File approvals, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload, workspace trust change, or history rollback.',
+    body: 'Commands run with your host permissions, without an OS sandbox. They can delete files or send data. Explicit deny rules still block; ask rules and uncertain syntax still prompt. File approvals, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
   },
   yolo: {
     title: 'Enable YOLO?',
     action: 'Enable YOLO',
-    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. File review, outside-file approvals, web/browser consent, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload, workspace trust change, or history rollback.',
+    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. File review, outside-file approvals, web/browser consent, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
   },
 };
 

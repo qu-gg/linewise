@@ -105,10 +105,6 @@ export class HostTools {
     return this.commandPermissions.value;
   }
 
-  resetPermissions(): void {
-    this.commandPermissions.reset();
-  }
-
   setPermissions(mode: PermissionMode, confirmed = false): void {
     this.commandPermissions.set(mode, confirmed);
   }

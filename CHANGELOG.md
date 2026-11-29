@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Stop history edits and retries from creating duplicate live sessions. The
+  pre-edit conversation is still retained for recovery, but it is archived and
+  appears only under **Show archived**; restore it before reopening. This also
+  applies to the recovery copy made by **Retry**.
+- Keep **Allow All** and **YOLO** across **Edit and Continue**, same-session
+  **Retry**, and forked conversations. Elevated modes reset only on extension
+  reload or a workspace trust change.
+
 ## 0.1.11
 
 Feature release for composer reliability, bounded transcript images, and richer OpenRouter routing.
