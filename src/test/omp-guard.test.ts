@@ -46,6 +46,58 @@ type ChildBefore = (
   event: { systemPrompt: string },
   context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
 ) => { systemPrompt: string };
+type ToolResult = (
+  event: {
+    toolName: string;
+    content: { type: string; text?: string }[];
+    details?: unknown;
+  },
+  context?: { agent?: { kind: 'main' | 'sub' } },
+) => { content: { type: string; text?: string }[] } | undefined;
+
+async function guardFilesystemChecks(
+  directory: string,
+  artifacts: string,
+  invoke: (toolName: string, target: string) => ReturnType<ToolGuard>,
+) {
+  await writeFile(path.join(artifacts, 'history.txt'), 'private');
+  await symlink(path.join(artifacts, 'history.txt'), path.join(directory, 'alias.txt'));
+  for (const target of ['private/history.txt', 'alias.txt', '.omp/agent/sessions/internal.txt'])
+    assert.equal((await invoke('write', target))?.block, true);
+  await writeFile(path.join(directory, 'normal.txt'), 'text');
+  assert.equal(await invoke('read', 'normal.txt'), undefined);
+  await directoryReads(directory, (target) => invoke('read', target));
+  await writeFile(path.join(directory, 'large.txt'), 'x'.repeat(1024 * 1024 + 1));
+  assert.equal(await invoke('read', 'large.txt'), undefined);
+  assert.equal((await invoke('bash', 'normal.txt'))?.block, true);
+  assert.equal(await invoke('todo', ''), undefined);
+}
+
+function guardResultChecks(result: ToolResult) {
+  const body = { type: 'text', text: 'body' };
+  const summary = result(
+    { toolName: 'task', content: [body], details: { results: [{ id: 'Alpha' }] } },
+    { agent: { kind: 'main' } },
+  );
+  assert.ok(summary);
+  assert.equal(summary.content.length, 2);
+  assert.match(summary.content[1]?.text ?? '', /Alpha/);
+  assert.equal(
+    result(
+      { toolName: 'task', content: [body], details: { results: [{ id: 'Alpha' }] } },
+      { agent: { kind: 'sub' } },
+    ),
+    undefined,
+  );
+  assert.equal(
+    result({ toolName: 'read', content: [body] }, { agent: { kind: 'main' } }),
+    undefined,
+  );
+  assert.equal(
+    result({ toolName: 'task', content: [body], details: {} }, { agent: { kind: 'main' } }),
+    undefined,
+  );
+}
 
 async function delegatedGuardChecks(options: {
   start: ChildStart;
@@ -157,19 +209,11 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
   const artifacts = path.join(directory, 'private');
   await mkdir(artifacts);
   process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
-  let start!: (
-    event?: unknown,
-    context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
-  ) => Promise<void>;
-  let guard!: (
-    event: GuardEvent,
-    context: { cwd: string; agent?: { kind: 'main' | 'sub' } },
-  ) => Promise<{ block: true; reason: string } | undefined>;
+  let start!: ChildStart;
+  let guard!: ToolGuard;
   let tools: string[] = [];
-  let before!: (
-    event: { systemPrompt: string },
-    context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
-  ) => { systemPrompt: string };
+  let before!: ChildBefore;
+  let result!: ToolResult;
   await installGuard(
     {
       registerTool: () => {},
@@ -179,6 +223,7 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
         if (event === 'session_start') start = handler as typeof start;
         else if (event === 'before_agent_start') before = handler as unknown as typeof before;
         else if (event === 'tool_call') guard = handler as typeof guard;
+        else if (event === 'tool_result') result = handler as unknown as typeof result;
       },
       setActiveTools: async (names) => {
         tools = names;
@@ -195,17 +240,7 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
   );
   const invoke = (toolName: string, target: string) =>
     guard({ toolName, input: { path: target, content: 'text' } }, { cwd: directory });
-  await writeFile(path.join(artifacts, 'history.txt'), 'private');
-  await symlink(path.join(artifacts, 'history.txt'), path.join(directory, 'alias.txt'));
-  for (const target of ['private/history.txt', 'alias.txt', '.omp/agent/sessions/internal.txt'])
-    assert.equal((await invoke('write', target))?.block, true);
-  await writeFile(path.join(directory, 'normal.txt'), 'text');
-  assert.equal(await invoke('read', 'normal.txt'), undefined);
-  await directoryReads(directory, (target) => invoke('read', target));
-  await writeFile(path.join(directory, 'large.txt'), 'x'.repeat(1024 * 1024 + 1));
-  assert.equal(await invoke('read', 'large.txt'), undefined);
-  assert.equal((await invoke('bash', 'normal.txt'))?.block, true);
-  assert.equal(await invoke('todo', ''), undefined);
+  await guardFilesystemChecks(directory, artifacts, invoke);
   await scopedShell(directory, guard);
   assert.equal((await invoke('write', 'normal.txt'))?.block, true);
   await delegatedGuardChecks({
@@ -216,4 +251,5 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
     activeTools: () => tools,
     artifacts,
   });
+  guardResultChecks(result);
 });

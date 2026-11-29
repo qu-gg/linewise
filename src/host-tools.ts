@@ -11,8 +11,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 import type { ReviewJournal } from './review.js';
 import type { WorkspaceFiles } from './workspace.js';
-import type { TerminalManager } from './terminal.js';
-import type { TerminalCommand, TerminalObservation } from './terminal.js';
+import type { TerminalManager, TerminalCommand, TerminalObservation } from './terminal.js';
 import { MutationBroker, permissionInput, isReviewedService } from './mutations.js';
 import type { Mutation, MutationOrigin } from './mutations.js';
 import { checkedPath, checkedReadPath, hasShebang } from './file-policy.js';

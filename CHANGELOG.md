@@ -20,6 +20,9 @@
   tokens, context window, input/output) and hides unknown values instead of
   inventing zeros. The parent footer remains aggregate-only. The native fixture
   now starts two children and verifies parent Stop aborts both.
+- Isolate the managed-shell Node shim by host version and rewrite it from the
+  current executable, so a stale shim from another VS Code host cannot pin an
+  older Node runtime.
 
 ## 0.1.12
 

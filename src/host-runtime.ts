@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -67,15 +67,14 @@ function ensureShim(): string {
   const root =
     process.env.VS_OMP_ARTIFACTS_ROOT ??
     path.join(os.tmpdir(), `linewise-node-${process.getuid?.() ?? 'user'}`);
-  const directory = path.join(root, 'runtime');
+  const directory = path.join(root, 'runtime', HOST_VERSION);
   const executable = path.join(directory, 'node');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  if (!existsSync(executable))
-    writeFileSync(
-      executable,
-      `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${quote(process.execPath)} "$@"\n`,
-      { mode: 0o700 },
-    );
+  writeFileSync(
+    executable,
+    `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${quote(process.execPath)} "$@"\n`,
+    { mode: 0o700 },
+  );
   chmodSync(executable, 0o700);
   shimDirectory = directory;
   return directory;

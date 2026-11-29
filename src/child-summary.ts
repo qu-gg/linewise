@@ -20,6 +20,10 @@ function count(value: unknown): number | undefined {
   return positive(value) ? Math.trunc(value) : undefined;
 }
 
+function text(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === 'string' && pattern.test(value) ? value : undefined;
+}
+
 function usage(value: unknown): { input?: number; output?: number } | undefined {
   if (!value || typeof value !== 'object') return;
   const record = value as Record<string, unknown>;
@@ -27,38 +31,22 @@ function usage(value: unknown): { input?: number; output?: number } | undefined 
   const output = count(record.output);
   return input === undefined && output === undefined ? undefined : { input, output };
 }
+
 function child(value: unknown): ChildUsage | undefined {
   if (!value || typeof value !== 'object') return;
   const record = value as Record<string, unknown>;
-  const id =
-    typeof record.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(record.id)
-      ? record.id
-      : undefined;
-  const agent =
-    typeof record.agent === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(record.agent)
-      ? record.agent
-      : undefined;
-  const exitCode = count(record.exitCode);
-  const aborted = record.aborted === true ? true : undefined;
-  const tokens = count(record.tokens);
-  const contextTokens = count(record.contextTokens);
-  const contextWindow =
-    positive(record.contextWindow) && record.contextWindow > 0
-      ? Math.trunc(record.contextWindow)
-      : undefined;
-  const childUsage = usage(record.usage);
-  if (
-    id === undefined &&
-    agent === undefined &&
-    exitCode === undefined &&
-    aborted === undefined &&
-    tokens === undefined &&
-    contextTokens === undefined &&
-    contextWindow === undefined &&
-    childUsage === undefined
-  )
-    return;
-  return { id, agent, exitCode, aborted, tokens, contextTokens, contextWindow, usage: childUsage };
+  const contextWindow = count(record.contextWindow) || undefined;
+  const entry: ChildUsage = {
+    id: text(record.id, /^[A-Za-z0-9_-]{1,64}$/),
+    agent: text(record.agent, /^[A-Za-z0-9_.-]{1,64}$/),
+    exitCode: count(record.exitCode),
+    aborted: record.aborted === true ? true : undefined,
+    tokens: count(record.tokens),
+    contextTokens: count(record.contextTokens),
+    contextWindow,
+    usage: usage(record.usage),
+  };
+  return Object.values(entry).some((item) => item !== undefined) ? entry : undefined;
 }
 
 function status(child: ChildUsage): string {
@@ -67,16 +55,26 @@ function status(child: ChildUsage): string {
   return child.exitCode === 0 ? 'completed' : 'failed';
 }
 
+function amount(label: string, value: number | undefined): string | undefined {
+  return value === undefined ? undefined : `${label} ${value}`;
+}
+
+function context(child: ChildUsage): string | undefined {
+  if (child.contextTokens === undefined) return;
+  const window = child.contextWindow === undefined ? '' : `/${child.contextWindow}`;
+  return `context ${child.contextTokens}${window}`;
+}
+
 function line(child: ChildUsage): string {
   const name = child.id ?? 'child';
   const agent = child.agent ? ` (${child.agent})` : '';
-  const fields = [status(child)];
-  if (child.tokens !== undefined) fields.push(`${child.tokens} tokens`);
-  if (child.contextTokens !== undefined && child.contextWindow !== undefined)
-    fields.push(`context ${child.contextTokens}/${child.contextWindow}`);
-  else if (child.contextTokens !== undefined) fields.push(`context ${child.contextTokens}`);
-  if (child.usage?.input !== undefined) fields.push(`input ${child.usage.input}`);
-  if (child.usage?.output !== undefined) fields.push(`output ${child.usage.output}`);
+  const fields = [
+    status(child),
+    child.tokens === undefined ? undefined : `${child.tokens} tokens`,
+    context(child),
+    amount('input', child.usage?.input),
+    amount('output', child.usage?.output),
+  ].filter((field): field is string => field !== undefined);
   return `- ${name}${agent}: ${fields.join(', ')}`;
 }
 
