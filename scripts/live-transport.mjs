@@ -8,6 +8,11 @@ function requestApi(url, origins) {
   throw new Error('Unsupported live inference endpoint.');
 }
 
+export function transportModel(selector) {
+  const slash = selector.indexOf('/');
+  return slash >= 0 ? selector.slice(slash + 1) : selector;
+}
+
 async function requestPayload(request) {
   assert.ok(!request.headers.has('content-encoding'), 'Encoded live inference is unsupported.');
   assert.ok(request.body, 'Live inference requires a bounded JSON body.');
@@ -112,8 +117,9 @@ export function installLiveTransport(report, save) {
       'https://api.individual.githubcopilot.com',
       'https://api.business.githubcopilot.com',
       'https://api.enterprise.githubcopilot.com',
+      'https://openrouter.ai',
     ],
-    model: report.limits.model.split('/')[1],
+    model: transportModel(report.limits.model),
     tokens: report.limits.tokens,
     signal: () =>
       AbortSignal.timeout(

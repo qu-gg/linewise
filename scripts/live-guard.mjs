@@ -8,7 +8,10 @@ import { installLiveTransport } from './live-transport.mjs';
 export function liveSettings(environment = process.env) {
   assert.equal(environment.VS_OMP_LIVE_TESTS, '1', 'Live inference requires explicit opt-in.');
   const model = environment.VS_OMP_LIVE_MODEL;
-  assert.match(model ?? '', /^github-copilot\/[\w.-]+$/, 'An exact Copilot model is required.');
+  assert.ok(
+    COPILOT_MODEL.test(model ?? '') || OPENROUTER_MODEL.test(model ?? ''),
+    'An exact Copilot or OpenRouter model is required.',
+  );
   const scenario = environment.VS_OMP_LIVE_CASE ?? 'all';
   assert.ok(
     [
@@ -106,6 +109,7 @@ export function boundedPayload(payload, api, limit) {
       ...payload,
       generationConfig: { ...payload.generationConfig, maxOutputTokens: limit },
     };
+  if (api === 'openrouter') return { ...payload, max_tokens: limit };
   if (api.includes('completions')) return { ...payload, max_completion_tokens: limit };
   throw new Error('Unsupported live-test provider payload; no unbounded request is allowed.');
 }

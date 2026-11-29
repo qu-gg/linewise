@@ -31,6 +31,7 @@ const tasks = {
       'quality/version.test.mjs',
       'quality/live.test.mjs',
       'quality/live-transport.test.mjs',
+      'quality/live-models.test.mjs',
       'quality/customization.test.mjs',
       'quality/test-display.test.mjs',
     ]),

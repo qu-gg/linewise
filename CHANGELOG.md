@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Allow opt-in live validation against exact free OpenRouter models. Add a
+  no-inference catalog doctor and a local matrix runner over the existing
+  real-model workflows; this remains separate from fork CI and release gates.
 - Enable native OMP `task` for read-only delegated subagents. The child may use
   `read`, `grep`, and `glob` inside its workspace; writes, edits, shells,
   terminals, web, browser, questions, task spawning, rename, code actions,
