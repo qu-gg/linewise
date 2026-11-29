@@ -13,6 +13,8 @@ export const transport = {
   backend: 'local',
   version: OMP_TESTED_VERSION,
   configError: undefined as Error | undefined,
+  models: undefined as string | undefined,
+  modelsError: undefined as Error | undefined,
   nextSessionId: undefined as string | undefined,
   configOptions: undefined as SessionConfigOption[] | undefined,
 };
@@ -23,8 +25,12 @@ export const execFile = Object.assign(
   },
   {
     [promisify.custom]: async (_executable: string, args: string[]) => {
-      if (transport.configError) throw transport.configError;
       if (args[0] === '--version') return { stdout: transport.version, stderr: '' };
+      if (args[0] === 'models' && args[1] === '--json') {
+        if (transport.modelsError) throw transport.modelsError;
+        return { stdout: transport.models ?? JSON.stringify({ models: [] }), stderr: '' };
+      }
+      if (transport.configError) throw transport.configError;
       return { stdout: JSON.stringify({ value: transport.backend }), stderr: '' };
     },
   },

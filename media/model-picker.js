@@ -146,6 +146,10 @@ export function bindModelPicker(send, render) {
   document.addEventListener('input', (event) => {
     if (event.target.id === 'model-search') filterModelPicker(event.target.value, render);
   });
+  document.addEventListener('change', (event) => {
+    if (event.target.dataset.contextLimit)
+      send('contextLimit', { tokens: Number(event.target.value) });
+  });
   document.addEventListener('keydown', (event) => {
     if (event.target.id === 'model-search' && modelPickerKeydown(event, send, render)) return;
     if (event.key === 'Escape' && display.open) {

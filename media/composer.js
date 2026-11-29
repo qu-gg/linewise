@@ -25,6 +25,12 @@ function configs(state, { escape, working }) {
     .join('');
 }
 
+function contextLimit(state, { escape, working }) {
+  const limit = state.contextLimit;
+  if (!limit?.available || !limit.options?.length) return '';
+  return `<select id="context-limit" class="context-limit" data-context-limit="1" aria-label="Context limit" title="OMP auto-compaction threshold for this session; OMP still caps at the model window" ${working() ? 'disabled' : ''}>${limit.options.map((option) => `<option value="${escape(option.value)}" ${option.disabled ? 'disabled' : ''} ${option.selected ? 'selected' : ''}>${escape(option.label)}</option>`).join('')}</select>`;
+}
+
 function attachments(state, { button, itemButton, escape, icon, working }) {
   const snapshots = state.attachments ?? [];
   const icons = { diagnostics: 'warning', image: 'file-media' };
@@ -78,5 +84,5 @@ export function composer(state, draft, ui) {
     contextOpen,
     expanded,
   } = ui;
-  return `<footer><div class="chat-dock"><div class="dock-sections">${followUps(state, expanded, ui)}${taskPanel(state, expanded, ui)}${changesPanel()}</div>${approvalCard(state, ui, 'file')}<form id="composer">${attachments(state, ui)}<textarea id="prompt" rows="2" aria-label="Message OMP" placeholder="Describe what to build" title="Paste text or images from the clipboard">${escape(draft)}</textarea><div class="composer-tools">${modelPicker(state, ui)}${modelRoutePicker(state, ui)}<div class="config-controls">${configs(state, ui)}</div>${sendButton(state, draft, ui)}</div></form></div><div class="statusbar">${sessionStatus(state, ui)}${permissions(state, working(), icon)}${modelRouteStatus(state, ui)}<span class="status-spacer"></span>${button('compact', 'collapse-all', 'Compact Context Now', !state.connected || !state.canCompact || working() ? 'disabled' : '')}${contextToggle(ui, contextOpen)}${contextPanel()}</div>${modelPickerPopover(state, ui)}</footer>`;
+  return `<footer><div class="chat-dock"><div class="dock-sections">${followUps(state, expanded, ui)}${taskPanel(state, expanded, ui)}${changesPanel()}</div>${approvalCard(state, ui, 'file')}<form id="composer">${attachments(state, ui)}<textarea id="prompt" rows="2" aria-label="Message OMP" placeholder="Describe what to build" title="Paste text or images from the clipboard">${escape(draft)}</textarea><div class="composer-tools">${modelPicker(state, ui)}${modelRoutePicker(state, ui)}<div class="config-controls">${configs(state, ui)}${contextLimit(state, ui)}</div>${sendButton(state, draft, ui)}</div></form></div><div class="statusbar">${sessionStatus(state, ui)}${permissions(state, working(), icon)}${modelRouteStatus(state, ui)}<span class="status-spacer"></span>${button('compact', 'collapse-all', 'Compact Context Now', !state.connected || !state.canCompact || working() ? 'disabled' : '')}${contextToggle(ui, contextOpen)}${contextPanel()}</div>${modelPickerPopover(state, ui)}</footer>`;
 }

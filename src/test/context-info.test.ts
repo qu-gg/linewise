@@ -13,7 +13,10 @@ test('Session Info shows the requested compaction threshold apart from the model
   assert.equal(element('.context-progress').getAttribute('max'), '100');
   assert.equal(element('.context-progress').getAttribute('value'), '50');
   assert.match(element('.context-details').textContent!, /Auto-compacts at256,000 tokens/);
-  assert.match(element('.context-popover .context-note').textContent!, /OMP may cap or override/);
+  assert.match(
+    element('.context-popover .context-note').textContent!,
+    /OMP still caps at the model window/,
+  );
   click('context');
 
   for (const compactionThresholdTokens of [undefined, -1, 0, 1.5, Number.NaN, '256000']) {

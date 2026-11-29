@@ -202,7 +202,6 @@ function historyBookkeeping(entries: HistorySnapshot['entries'], offset: number)
         entry.parentId === (entries[offset + index - 1]?.id ?? null),
     );
 }
-
 function verifyRetainedHistory(
   before: HistorySnapshot['entries'],
   after: HistorySnapshot['entries'],
@@ -408,6 +407,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
     id: z.enum(['model', 'thinking']),
     value: z.string().min(1).max(300),
   }),
+  z.object({ v: z.literal(1), type: z.literal('contextLimit'), tokens: z.number().int() }).strict(),
   z.object({ v: z.literal(1), type: z.literal('modelCatalog') }).strict(),
   z
     .object({

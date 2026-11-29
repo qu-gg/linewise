@@ -90,9 +90,9 @@ function compactionInfo(state) {
   if (!Number.isInteger(threshold) || threshold <= 0) return { detail: '', notice: '' };
   const tokens = new Intl.NumberFormat('en-US').format(threshold);
   return {
-    detail: `<div><dt>Auto-compacts at</dt><dd title="Requested at session start. OMP may cap or override it.">${tokens} tokens</dd></div>`,
+    detail: `<div><dt>Auto-compacts at</dt><dd title="Requested for this connection. OMP still caps context at the model window.">${tokens} tokens</dd></div>`,
     notice:
-      '<p class="context-note" role="note">Requested threshold; OMP may cap or override it.</p>',
+      '<p class="context-note" role="note">Requested limit; OMP still caps at the model window.</p>',
   };
 }
 

@@ -26,8 +26,8 @@ export interface CompactionConfiguration {
   get<T>(key: string, fallback: T): T;
 }
 
-// Connect reads the setting once; the retained value keeps Status honest even
-// after the user edits the setting mid-session, until the next connect or clear.
+// Each connect or reconnect reads the setting once; the retained value keeps
+// Status honest after an external edit until the next connect or clear.
 export class CompactionThresholdState {
   private tokens: number | undefined;
 

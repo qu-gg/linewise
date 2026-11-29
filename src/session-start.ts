@@ -412,6 +412,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
   );
   await persistConnectedSession(view, store, host, binding, replace ?? launch?.replace, launch);
   view.assertRoot(root);
+  await view.refreshContextLimit(executable, host.run, store.data.lastModel);
   host.refreshRoutes();
 }
 

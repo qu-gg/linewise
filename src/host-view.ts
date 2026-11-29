@@ -8,7 +8,8 @@ import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
-import { CompactionThresholdState } from './compaction-settings.js';
+import { COMPACTION_THRESHOLD_KEY, CompactionThresholdState } from './compaction-settings.js';
+import { ContextLimitControl } from './context-limit-host.js';
 import {
   OMP_TESTED_VERSION,
   ompVersionRequirement,
@@ -29,9 +30,11 @@ interface ViewActions {
   dispatch: (request: SidebarRequest) => Promise<void>;
   perform: (action: () => Promise<void>) => Promise<void>;
   fileOwner: () => () => boolean;
-  idle: (kind: 'context' | 'review', action: () => Promise<void>) => Promise<void>;
+  idle: (kind: 'config' | 'context' | 'review', action: () => Promise<void>) => Promise<void>;
   busy: () => boolean;
   available: () => boolean;
+  connected: () => boolean;
+  reconnect: () => Promise<void>;
   drain: () => Promise<void>;
   disconnect: () => Promise<void>;
   resume: (session: SavedSession) => Promise<void>;
@@ -44,6 +47,7 @@ export class HostView {
   readonly files: WorkspaceFiles;
   readonly journal: ReviewJournal;
   readonly compactionThreshold = new CompactionThresholdState();
+  readonly contextLimit = new ContextLimitControl();
   private readonly editor: ReviewEditor;
 
   constructor(
@@ -232,6 +236,38 @@ export class HostView {
 
   beginCompactionThreshold(): number | undefined {
     return this.compactionThreshold.read(vscode.workspace.getConfiguration('omp'));
+  }
+
+  contextLimitPresentation() {
+    return this.contextLimit.presentation(this.compactionThreshold.value, this.actions.connected());
+  }
+
+  changeContextLimit(tokens: number): Promise<void> {
+    return this.contextLimit.change(tokens, {
+      connected: this.actions.connected,
+      available: this.actions.available,
+      idle: this.actions.idle,
+      reconnect: this.actions.reconnect,
+      persist: async (value) => {
+        await vscode.workspace
+          .getConfiguration('omp')
+          .update(COMPACTION_THRESHOLD_KEY, value, vscode.ConfigurationTarget.Global);
+      },
+    });
+  }
+
+  refreshContextLimit(
+    executable: string,
+    run: Parameters<ContextLimitControl['refresh']>[1],
+    model: string | undefined,
+  ): Promise<void> {
+    return this.contextLimit.refresh(
+      executable,
+      run,
+      () => this.root().uri.fsPath,
+      model,
+      this.output,
+    );
   }
 
   async switchSession(): Promise<void> {

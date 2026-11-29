@@ -22,6 +22,8 @@ export async function setup(context: TestContext, cleanupFailure = false) {
   transport.backend = 'local';
   transport.version = OMP_TESTED_VERSION;
   transport.configError = undefined;
+  transport.models = undefined;
+  transport.modelsError = undefined;
   transport.nextSessionId = undefined;
   transport.configOptions = undefined;
   transport.onPrompt = async () => {};

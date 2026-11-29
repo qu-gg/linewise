@@ -104,6 +104,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       idle: (kind, action) => this.idleOperation(kind, action),
       busy: () => this.busy,
       available: () => !this.operation,
+      connected: () => Boolean(this.client?.connected && this.view.active()),
+      reconnect: () => this.connect(false),
       drain: () => this.drainQueue(),
       disconnect: () => this.disconnect(),
       resume: (session) => this.connect(false, session),
@@ -156,6 +158,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     },
     terminals: () => this.tools?.pickTerminal(this.view.chat.focusTerminals),
     config: (id, value) => this.configure(id, value),
+    contextLimit: (tokens) => this.view.changeContextLimit(tokens),
     openInBrowser: () => this.openInBrowser(),
     sessionCommand: (command) => this.sessionCommand(command),
   };
@@ -457,6 +460,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       if (id === 'model') {
         this.modelRoutes.modelChanged();
         this.activeRoute = undefined;
+        await this.view.refreshContextLimit(this.executable(), execute, value);
       }
     });
     if (id === 'model') void this.modelRoutes.refresh();
@@ -473,6 +477,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       historyChanging: this.historyChanging,
       ...sessionPresentation(this.view.active()),
       ...this.view.sessionPresentation(),
+      contextLimit: this.view.contextLimitPresentation(),
       canCompact: this.commands.includes('compact'),
       canInspectContext: this.commands.includes('context'),
       browserUrl: this.tools?.browserUrl() ?? '',

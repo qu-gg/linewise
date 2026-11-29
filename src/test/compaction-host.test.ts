@@ -6,7 +6,7 @@ import { fixture } from './vscode-fixture.js';
 import { setup } from './extension-setup.js';
 import { transport } from './acp-fixture.js';
 
-test('compaction threshold is exact, startup-only, and confined to the generated session config', async (context) => {
+test('compaction threshold is exact and confined to the generated session config at connect', async (context) => {
   const host = await setup(context);
   const configFile = path.join(host.storage, 'session-config.json');
   const readConfig = async () => JSON.parse(await readFile(configFile, 'utf8'));
