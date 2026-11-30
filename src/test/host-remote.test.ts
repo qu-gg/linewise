@@ -47,7 +47,7 @@ function registerProfile(authority = remote.authority, root = remoteRoot) {
 }
 
 test('simulated remote profile records authority in snapshot, preflight and session root', async (context) => {
-  const host = await setup(context, false, remote);
+  const host = await setup(context, remote);
   assert.equal(host.status()!.host, remote.authority);
   await fixture.commands.get('omp.preflight')!();
   assert.ok(fixture.logs.some((message) => message.includes(`host: ${remote.authority}`)));
@@ -60,7 +60,7 @@ test('simulated remote profile records authority in snapshot, preflight and sess
 });
 
 test('mixed, foreign and ambiguous remote identities refuse before exec, spawn or terminal creation', async (context) => {
-  const host = await setup(context, false, remote);
+  const host = await setup(context, remote);
   let terminals = 0;
   context.mock.method(vscode.window, 'createTerminal', () => {
     terminals++;
@@ -104,7 +104,7 @@ test('mixed, foreign and ambiguous remote identities refuse before exec, spawn o
 });
 
 test('remote discovery, version and auth failures name the host without a spawn fallback', async (context) => {
-  const host = await setup(context, false, remote);
+  const host = await setup(context, remote);
   transport.versionError = new Error('spawn omp ENOENT');
   await fixture.commands.get('omp.preflight')!();
   assert.ok(host.status()!.error.includes(remote.authority));
@@ -130,7 +130,7 @@ test('remote discovery, version and auth failures name the host without a spawn 
 });
 
 test('remote storage is host-scoped, owner-only, and refuses a foreign host marker', async (context) => {
-  const host = await setup(context, false, remote);
+  const host = await setup(context, remote);
   assert.equal((await stat(host.storage)).mode & 0o777, 0o700);
   const markerFile = path.join(host.storage, 'host.json');
   assert.equal((await stat(markerFile)).mode & 0o777, 0o600);
@@ -262,7 +262,7 @@ test('remote review isolates remote bytes and refuses dirty, outside, traversal 
 });
 
 test('remote pending review survives reconnect without touching local bytes', async (context) => {
-  const host = await setup(context, false, remote);
+  const host = await setup(context, remote);
   const target = path.join(host.root, 'pending.txt');
   seedRemoteFile(remote.authority, target, 'before');
   seedFile(target, 'local sentinel');
@@ -292,7 +292,7 @@ test('remote pending review survives reconnect without touching local bytes', as
 });
 
 test('stale remote requests cannot retarget a host or start a terminal after disconnect', async (context) => {
-  const host = await setup(context, false, remote);
+  const host = await setup(context, remote);
   await host.request({ type: 'connect' });
   const client = transport.client!;
   const sessionId = client.sessionId!;

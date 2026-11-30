@@ -22,7 +22,7 @@ export interface RemoteSetup {
   root?: string;
 }
 
-export async function setup(context: TestContext, cleanupFailure = false, remote?: RemoteSetup) {
+export async function setup(context: TestContext, remote?: RemoteSetup) {
   reset();
   transport.client = undefined;
   transport.backend = 'local';
