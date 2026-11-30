@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: Create a candidate or publish an accepted candidate
+        description: Create a candidate, publish an accepted candidate, or promote a published prerelease
         type: choice
-        options: [candidate, publish]
+        options: [candidate, publish, promote]
         default: candidate
       visibility:
         description: Expected repository visibility; public publication must be explicit
@@ -20,7 +20,17 @@ on:
         description: Exact local release-acceptance JSON (publish only)
         type: string
       approve_publication:
-        description: Approve creating a prerelease and version tag at the selected visibility
+        description: Approve creating a prerelease and version tag at the selected visibility (publish only)
+        type: boolean
+        default: false
+      tag:
+        description: Exact published prerelease tag to promote (promote only)
+        type: string
+      promotion:
+        description: Exact published installation/smoke JSON (promote only)
+        type: string
+      approve_promotion:
+        description: Approve clearing prerelease and marking the exact tag latest (promote only)
         type: boolean
         default: false
 
@@ -189,3 +199,62 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded
           for file in release/*; do cmp "$file" "downloaded/$(basename "$file")"; done
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+
+  promote:
+    needs: authorize
+    if: github.ref == 'refs/heads/main' && needs.authorize.outputs.allowed == 'true' && inputs.phase == 'promote' && inputs.approve_promotion
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: linewise-release
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ inputs.tag }}
+      PROMOTION_JSON: ${{ inputs.promotion }}
+      EXPECTED_PRIVATE: ${{ needs.authorize.outputs.private }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Verify Published Release And Installation Record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p reports published
+          test -n "$TAG"
+          test "${#PROMOTION_JSON}" -le 4096
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = "$EXPECTED_PRIVATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > reports/published-release.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.type')" = commit
+          tag_commit=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
+          printf '%s' "$PROMOTION_JSON" > reports/promotion.json
+          node scripts/release-promote.mjs verify published reports/promotion.json reports/published-release.json "$tag_commit"
+      - name: Upload Promotion Evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-promotion
+          path: |
+            reports/published-release.json
+            reports/promotion.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Clear Prerelease And Mark Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+      - name: Verify Latest State
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > reports/promoted-release.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > reports/latest-release.json
+          node scripts/release-promote.mjs verify-latest reports/promoted-release.json reports/latest-release.json "$TAG"
