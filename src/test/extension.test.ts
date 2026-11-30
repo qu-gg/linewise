@@ -64,6 +64,7 @@ test('host cancellation and operation ownership reject overlapping review/config
   assert.equal(host.status()!.permissions, 'all');
   await host.request({ type: 'permissionSettings' });
   assert.ok(fixture.commandCalls.some((call) => call.id === 'workbench.action.openSettings'));
+  transport.nextSessionId = 'inherited-permission';
   await host.request({ type: 'new' });
   assert.equal(host.status()!.permissions, 'all');
   let release!: () => void;
@@ -102,6 +103,8 @@ test('host cancellation and operation ownership reject overlapping review/config
   await host.request({ type: 'cancel' });
   await pending;
   assert.equal(host.status()!.busy, false);
+  await host.request({ type: 'disconnect' });
+  assert.equal(host.status()!.connected, true);
   await host.request({ type: 'disconnect' });
   assert.equal(host.status()!.connected, false);
 });

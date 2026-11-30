@@ -109,14 +109,14 @@ test('session picker searches, filters archived sessions, and switches without g
   assert.equal(dom.window.document.activeElement, element('#prompt'));
 });
 
-test('Add Session is explicit and stays available beyond two live sessions', () => {
-  update({ sessions, canAddSession: true, liveSessions: 3 });
+test('New Session starts a parallel session and stays available beyond two live sessions', () => {
+  update({ sessions, canNewSession: true, liveSessions: 3 });
   message({ type: 'showSessions' });
-  action('add');
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'addSession' });
-  update({ sessions, canAddSession: false });
+  action('new');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'new' });
+  update({ sessions, canNewSession: false });
   message({ type: 'showSessions' });
-  assert.equal(element<HTMLButtonElement>('[data-session="add"]').disabled, true);
+  assert.equal(element<HTMLButtonElement>('[data-session="new"]').disabled, true);
   action('close');
 });
 

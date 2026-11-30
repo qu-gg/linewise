@@ -208,14 +208,9 @@ function sessionNotice(state, ui, kind) {
   return `<button type="button" class="text-button secondary" data-session="close">${ui.icon('bell')}${state.question ? 'Has Questions' : 'Needs Approval'}</button>`;
 }
 
-function addSessionButton(state, ui) {
-  const disabled = state.canAddSession === false || state.connecting;
-  return `<button type="button" class="session-new session-add" data-session="add" ${disabled ? 'disabled' : ''}>${ui.icon('add')}<span>Add Session</span></button>`;
-}
-
 function panelFields(state, ui, kind) {
-  const busy = state.busy || state.connecting;
-  return `${searchFields(ui)}<button type="button" class="session-new" data-session="new" ${busy ? 'disabled' : ''}>${ui.icon('add')}<span>New Session</span></button>${addSessionButton(state, ui)}${sessionNotice(state, ui, kind)}`;
+  const disabled = state.canNewSession === false || state.connecting;
+  return `${searchFields(ui)}<button type="button" class="session-new" data-session="new" ${disabled ? 'disabled' : ''}>${ui.icon('add')}<span>New Session</span></button>${sessionNotice(state, ui, kind)}`;
 }
 
 function panel(state, ui, kind) {
@@ -265,10 +260,6 @@ function actionsFor(send, state, id) {
     new: () => {
       if (!isWide()) display.open = false;
       send('new');
-    },
-    add: () => {
-      if (!isWide()) display.open = false;
-      send('addSession');
     },
   };
 }

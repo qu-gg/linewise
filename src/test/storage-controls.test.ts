@@ -11,6 +11,7 @@ async function sessions(context: import('node:test').TestContext) {
   transport.nextSessionId = 'old';
   await host.request({ type: 'new' });
   await host.request({ type: 'prompt', text: 'Old session' });
+  await host.request({ type: 'disconnect' });
   transport.nextSessionId = 'active';
   await host.request({ type: 'new' });
   return host;

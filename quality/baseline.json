@@ -19,8 +19,8 @@
       "max": { "fileLines": 518 }
     },
     "src/session-controller.ts": {
-      "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling.",
-      "max": { "fileLines": 620 }
+      "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling. The parallel New Session inherits the focused permission mode so a new child starts with the workbench-window elevation.",
+      "max": { "fileLines": 624 }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
       "reason": "UX-12 snapshots combine pending/editability flags with the existing bounded review presentation.",
