@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 import { turnAttachments } from './context.js';
 import { safeError, type OmpClient } from './acp.js';
+import { finishToolScope } from './cleanup-recovery.js';
 import { assertPromptAllowed } from './history.js';
 import type { Attachment, SavedSession, StateStore, Turn } from './state.js';
 import type { HostTools } from './host-tools.js';
@@ -48,6 +49,7 @@ export class SessionController extends HostOperations {
   private compacting = false;
   private commands: string[] = [];
   private error = '';
+  private cleanupMessage = '';
   private permissionMode: PermissionMode | undefined;
   private activeRoute: AppliedRoute | undefined;
   private liveId: string | undefined;
@@ -260,6 +262,7 @@ export class SessionController extends HostOperations {
       setClient: (client, tools) => {
         this.client = client;
         this.tools = tools;
+        this.cleanupMessage = '';
       },
       setError: (message) => {
         this.error = message;
@@ -327,7 +330,7 @@ export class SessionController extends HostOperations {
     );
     const launch = this.modelRoutes.pendingLaunch();
     if (launch) await this.connect(true, undefined, launch);
-    if (!this.client?.connected) await this.connect();
+    if (!this.client?.connected || !this.tools) await this.connect();
     const client = this.client!;
     const tools = this.tools!;
     const session = this.session();
@@ -521,14 +524,17 @@ export class SessionController extends HostOperations {
   }
 
   private async finishTools(tools = this.tools): Promise<void> {
-    try {
-      await tools?.finish();
-    } catch (error) {
-      this.error = 'Terminal cleanup failed; tool execution is disabled. See OMP output.';
-      this.host.output.appendLine(this.error);
-      this.publish();
-      throw error;
+    const result = await finishToolScope(tools);
+    if (result.status === 'clean') {
+      this.cleanupMessage = '';
+      return;
     }
+    this.cleanupMessage = result.message;
+    this.error = result.message;
+    if (this.tools === tools) this.tools = undefined;
+    this.host.output.appendLine(result.message);
+    this.publish();
+    if (result.cause !== undefined) throw result.cause;
   }
 
   private update(notification: SessionNotification): void {
@@ -560,7 +566,11 @@ export class SessionController extends HostOperations {
     this.turnAbort?.abort();
     this.clearGrants();
     void this.finishTools(tools).catch(() => {});
-    if (!this.ending && !['connect', 'disconnect', 'shutdown'].includes(this.operation?.kind ?? ''))
+    if (
+      !this.ending &&
+      !this.cleanupMessage &&
+      !['connect', 'disconnect', 'shutdown'].includes(this.operation?.kind ?? '')
+    )
       this.error = 'OMP stopped unexpectedly. Reconnect to continue.';
     this.publish();
   }

@@ -15,6 +15,7 @@ import {
 } from './live-editor.js';
 import { mixedQuestionWorkflow, questionWorkflow } from './live-questions.js';
 import { taskWorkflow, taskGraphWorkflow } from './live-tasks.js';
+import { delegationWorkflow } from './live-delegation.js';
 import { webWorkflow } from './live-web.js';
 import { codeActionWorkflow, retrievalRefactorWorkflow } from './live-code-actions.js';
 import { sessionBrowserWorkflow } from './live-browser-session.js';
@@ -89,6 +90,10 @@ const workflows = new Map([
   ],
   ['tasks', { run: taskWorkflow, name: 'six-turn-native-task-repair-discard-stop-and-recovery' }],
   [
+    'delegation',
+    { run: delegationWorkflow, name: 'two-turn-real-child-read-usage-and-parent-reviewed-edit' },
+  ],
+  [
     'task-graphs',
     {
       run: taskGraphWorkflow,
@@ -158,7 +163,11 @@ async function prompt(
     } else
       assert.ok(
         !turn.blocks.some((block) => block.kind === 'tool' && block.status === 'failed'),
-        'Live tool failed; provider content withheld.',
+        `Live tool failed; provider content withheld: ${JSON.stringify(
+          turn.blocks
+            .filter((block) => block.kind === 'tool' && block.status === 'failed')
+            .map((block) => ({ toolName: block.toolName, title: block.title })),
+        )}`,
       );
     return turn.blocks
       .filter((block) => block.kind === 'text')
@@ -178,6 +187,7 @@ async function seed(root: vscode.Uri) {
       'export const rate = 7;\nexport function quote(weight: number) {\n  return Math.ceil(weight) * rate;\n}\n',
     'src/nested/rates.policy': 'Billing uses whole rounded-up weight units.\n',
     'scratch.md': 'UNRELATED_USER_WORK\n',
+    'live-child.txt': 'CHILD_VALUE=alpha\n',
   };
   for (const [file, text] of Object.entries(files))
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(root, file), Buffer.from(text));
