@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Render inline `$...$` and display `$$...$$` TeX in model answers and thought
+  blocks with a bundled, network-free KaTeX MathML renderer. Code spans, fenced
+  code, links, raw HTML, escaped dollars and currency-like text stay literal;
+  unsupported or malformed TeX falls back to readable source. KaTeX output
+  passes the existing DOMPurify boundary with MathML tags and attributes only,
+  so no scripts, event handlers, URLs, inline styles or external images are
+  introduced.
+
 ## 0.1.15
 
 Patch release for shebang-preserving native edits. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
