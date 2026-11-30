@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { ChatView, isChatRequest } from './chat-view.js';
+import { ChatView, isChatRequest, isHousekeepingMessage } from './chat-view.js';
 import { ContextAttachments, isContextRequest } from './context.js';
 import { isQueueRequest, type QueueRequest } from './follow-ups.js';
 import { PathGuard, ReviewJournal } from './review.js';
@@ -36,7 +36,7 @@ export interface SessionStatus {
 interface ViewActions {
   snapshot: () => unknown;
   dispatch: (request: SidebarRequest) => Promise<void>;
-  perform: (action: () => Promise<void>) => Promise<void>;
+  perform: (action: () => Promise<void>, clearError?: boolean) => Promise<void>;
   fileOwner: () => () => boolean;
   idle: (kind: 'config' | 'context' | 'review', action: () => Promise<void>) => Promise<void>;
   windowIdle: (action: () => Promise<void>) => Promise<void>;
@@ -77,7 +77,7 @@ export class HostView {
       context,
       output,
       actions.snapshot,
-      (message) => actions.perform(() => this.dispatch(message)),
+      (message) => actions.perform(() => this.dispatch(message), !isHousekeepingMessage(message)),
       actions.fileOwner,
       () => this.clearGrants(),
       () => this.journal.tempWriteRoot(),
@@ -127,7 +127,7 @@ export class HostView {
       void this.actions.perform(async () => {
         await this.journal.refresh();
         this.chat.publish();
-      });
+      }, false);
     };
     this.context.subscriptions.push(
       ...this.editor.register(this.context.extensionUri),

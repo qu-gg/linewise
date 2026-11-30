@@ -24,6 +24,11 @@ export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>):
   ].includes(request.type);
 }
 
+export function isHousekeepingMessage(message: unknown): boolean {
+  const type = (message as { type?: unknown } | null)?.type;
+  return type === 'focus' || type === 'ready';
+}
+
 export class ChatView {
   private view: vscode.WebviewView | undefined;
   private focused = false;

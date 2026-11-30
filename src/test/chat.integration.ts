@@ -415,6 +415,7 @@ async function nativeStartupRoot(api: Api, root: vscode.Uri) {
     await vscode.workspace.fs.writeFile(target, Buffer.from('STARTUP_ROOT_FIXTURE'));
     await vscode.window.showTextDocument(target);
     const before = api.storedState!();
+    const wasConnected = api.status()!.connected;
     const ready = fileSignal(`${gate}.ready`);
     connecting = request({ type: 'new' });
     void connecting.catch(() => {});
@@ -431,7 +432,7 @@ async function nativeStartupRoot(api: Api, root: vscode.Uri) {
     await changeAdditionalRoot();
     await writeFile(gate, 'release', { mode: 0o600 });
     await assert.rejects(rootDeadline(connecting), /workspace root changed during connection/);
-    assert.equal(api.status()!.connected, false);
+    assert.equal(api.status()!.connected, wasConnected);
     assert.equal(api.status()!.connecting, false);
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
     assert.deepEqual(api.storedState!(), before);
