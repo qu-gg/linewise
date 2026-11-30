@@ -87,7 +87,14 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       queue: (request) => this.requireController().queue(request),
       busy: () => this.current()?.isBusy ?? false,
       available: () => this.current()?.isAvailable ?? !this.operation,
-      windowAvailable: () => !this.operation,
+      windowAvailable: (request) =>
+        !this.operation &&
+        (!this.current()?.isBusy ||
+          Boolean(
+            request?.type === 'resumeSession' &&
+            request.id &&
+            this.controllerFor(request.id)?.isLive,
+          )),
       connected: () => this.current()?.status().connected ?? false,
       reconnect: () => this.connectFocused(),
       drain: () => this.current()?.drain() ?? Promise.resolve(),

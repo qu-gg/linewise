@@ -49,10 +49,24 @@ async function controlsClearCode(inline) {
   assert.ok(clear, 'Floating review controls must not cover source or deleted lines');
 }
 
+async function inlineReady(workspace) {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    try {
+      const ready = JSON.parse(
+        await signalFile(path.join(workspace, 'native-ux-inline-ready.json')),
+      );
+      if (ready.id && Array.isArray(ready.hunks) && ready.hunks.length) return ready;
+    } catch {
+      // The question-flow fixture reuses this filename before the review payload is written.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('Native inline review payload missing.');
+}
+
 export async function driveInlineReview(page, workspace, output, capture) {
-  const { id, hunks } = JSON.parse(
-    await signalFile(path.join(workspace, 'native-ux-inline-ready.json')),
-  );
+  const { id, hunks } = await inlineReady(workspace);
   const frame = await approvalFrame(page, `[data-id="${id}"][data-action="review"]`);
   assert.equal(await frame.locator('.inline-diff, .review-hunks, [data-hunk-id]').count(), 0);
   await capture(page, output, 'inline-review-chat');
