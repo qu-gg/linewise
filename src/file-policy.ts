@@ -8,6 +8,12 @@ export function hasShebang(content: string): boolean {
   return content.startsWith('#!') && !content.startsWith('#![');
 }
 
+export function introducesShebang(before: string | null | undefined, after: string): boolean {
+  return hasShebang(after) && (before == null || !hasShebang(before));
+}
+
+export const SHEBANG_ERROR = 'Executable-bit side effects are disabled.';
+
 const textExtensions = new Set([
   '.txt',
   '.md',

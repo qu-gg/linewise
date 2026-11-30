@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.15
+
+Patch release for shebang-preserving native edits. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+- Allow native edit, write, move, and rename to preserve an existing leading
+  interpreter shebang. Introducing a shebang is still refused, so scripts
+  remain editable without granting executable-bit authority.
+- Compare native mutation postimages against their captured preimages and cover
+  the behavior in focused host and rename tests.
+
 ## 0.1.14
 
 Feature release for parallel sessions, bounded terminal cleanup, and controlled release promotion. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

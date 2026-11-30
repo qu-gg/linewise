@@ -161,6 +161,28 @@ test('rename refuses absent, excessive, uncaptured and unsafe provider edits bef
   }
 });
 
+test('rename preserves an existing leading interpreter shebang', async (context) => {
+  const current = await setup(context);
+  const target = path.join(current.cwd, 'main.ts');
+  const before = '#!/usr/bin/env node\nconst rate = 7;\n';
+  const document = current.documents[0]!;
+  document.text = before;
+  document.isDirty = false;
+  seedFile(target, before);
+  const rename = {
+    range: new Range(new Position(1, 6), new Position(1, 10)),
+    newText: 'price',
+  };
+  fixture.commands.set('vscode.executeDocumentRenameProvider', () =>
+    current.result([[document.uri, [rename]]]),
+  );
+  await current.invoke({ paths: ['main.ts'] });
+  assert.deepEqual(
+    current.writes.map(({ before: preimage, content }) => [preimage, content]),
+    [[before, '#!/usr/bin/env node\nconst price = 7;\n']],
+  );
+});
+
 test('rename rejects changed buffers, versions, disk images and retired owners', async (context) => {
   const current = await setup(context);
   const document = current.documents[0]!;

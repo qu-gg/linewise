@@ -184,7 +184,14 @@ test('pre-execution policy rejects unreviewable mutation routes and allows plain
   for (const toolName of ['bash', 'edit', 'delete', 'move', 'eval', 'task', 'lsp', 'unknown']) {
     assert.ok(guardReason({ toolName, input: {} }), toolName);
   }
-  assert.ok(guardReason({ toolName: 'write', input: { path: 'script.sh', content: '#!/bin/sh' } }));
+  assert.equal(
+    guardReason({ toolName: 'write', input: { path: 'script.sh', content: '#!/bin/sh' } }),
+    undefined,
+  );
+  assert.equal(
+    guardReason({ toolName: 'write', input: { path: 'src/hello.ts', content: 42 } }),
+    'Non-text writes are disabled in this feasibility build.',
+  );
   assert.equal(
     guardReason({
       toolName: 'write',
