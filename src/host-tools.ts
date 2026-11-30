@@ -67,6 +67,7 @@ export class HostTools {
   private readonly browsers = new SessionBrowser();
   private closing: Promise<void> | undefined;
   private failed = false;
+  cleanupCause: unknown;
   private readonly commandPermissions = new CommandPermissions(() => this.assertPermissionIdle());
   constructor(
     private readonly files: Pick<WorkspaceFiles, 'normalize'> &
@@ -92,11 +93,9 @@ export class HostTools {
     if (!vscode.workspace.isTrusted) this.grants?.clear();
     this.grants?.bind(scope.sessionId, scope.owner);
   }
-
   get cleanupFailed(): boolean {
     return this.failed;
   }
-
   private get privateRoot(): string | undefined {
     return this.mutationDirectory && path.dirname(this.mutationDirectory);
   }
@@ -496,6 +495,7 @@ export class HostTools {
       .then(() => {})
       .catch((cause: unknown) => {
         this.failed = true;
+        this.cleanupCause = cause;
         throw new Error('Terminal cleanup failed; tool execution remains disabled.', { cause });
       })
       .finally(() => {

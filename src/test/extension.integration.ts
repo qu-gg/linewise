@@ -6,6 +6,7 @@ import { nativeMutationFiles, nativeWorkspaceFiles } from './native-files.js';
 import { waitForDocsCapture } from './docs.integration.js';
 import { retryLastTurn } from './retry.integration.js';
 import { nativeChat } from './chat.integration.js';
+import { nativeConcurrentSessions } from './concurrent.integration.js';
 import { prepareUXReopen, verifyUXReopen } from './ux.integration.js';
 import { inspectEditor } from '../host-inspect.js';
 import { editorRequest } from '../editor-policy.js';
@@ -78,6 +79,7 @@ export async function run(): Promise<void> {
   await nativeMutationFiles(extension.exports, root);
   await nativeChat(extension.exports, root);
   await prepareUXReopen(extension.exports, root);
+  await nativeConcurrentSessions(extension.exports);
 }
 
 async function nativeReviewedRename(root: vscode.Uri): Promise<void> {

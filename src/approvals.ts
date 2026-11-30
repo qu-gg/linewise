@@ -31,6 +31,7 @@ export type RequestApprovalDecision = (
 ) => Promise<ApprovalDecision>;
 
 interface Pending {
+  owner: string;
   prompt: PendingApproval;
   signal: AbortSignal;
   valid(): boolean;
@@ -66,14 +67,22 @@ export class Approvals {
 
   constructor(private readonly changed: () => void) {}
 
-  request(prompt: ApprovalPrompt, signal: AbortSignal, valid: () => boolean): Promise<boolean> {
-    return this.requestDecision(prompt, signal, valid).then((decision) => decision === 'allow');
+  request(
+    prompt: ApprovalPrompt,
+    signal: AbortSignal,
+    valid: () => boolean,
+    owner = 'new',
+  ): Promise<boolean> {
+    return this.requestDecision(prompt, signal, valid, owner).then(
+      (decision) => decision === 'allow',
+    );
   }
 
   requestDecision(
     prompt: ApprovalPrompt,
     signal: AbortSignal,
     valid: () => boolean,
+    owner = 'new',
   ): Promise<ApprovalDecision> {
     if (!current(signal, valid) || this.pending.size >= 8) return Promise.resolve('skip');
     const captured = { ...structuredClone(prompt), id: randomUUID() };
@@ -85,21 +94,24 @@ export class Approvals {
       resolve(decision);
       this.changed();
     };
-    this.pending.set(captured.id, { prompt: captured, signal, valid, finish });
+    this.pending.set(captured.id, { owner, prompt: captured, signal, valid, finish });
     signal.addEventListener('abort', abort, { once: true });
     this.changed();
     if (signal.aborted) abort();
     return promise;
   }
 
-  snapshot(): { approval: PendingApproval | undefined; approvalCount: number } {
-    const first = [...this.pending.values()][0];
-    return { approval: structuredClone(first?.prompt), approvalCount: this.pending.size };
+  snapshot(owner = 'new'): { approval: PendingApproval | undefined; approvalCount: number } {
+    const owned = [...this.pending.values()].filter((entry) => entry.owner === owner);
+    const first = owned[0];
+    return { approval: structuredClone(first?.prompt), approvalCount: owned.length };
   }
 
-  decide(id: string, decision: ApprovalDecision | boolean, grant?: FileGrant): void {
-    const first = [...this.pending.values()][0];
-    if (first?.prompt.id !== id) return;
+  decide(id: string, decision: ApprovalDecision | boolean, grant?: FileGrant, owner = 'new'): void {
+    const first = [...this.pending.values()].find(
+      (entry) => entry.owner === owner && entry.prompt.id === id,
+    );
+    if (!first) return;
     const requested = requestedDecision(decision);
     if (!current(first.signal, first.valid) || requested === 'skip') {
       first.finish('skip');
@@ -109,7 +121,8 @@ export class Approvals {
     first.finish(offeredDecision(first.prompt, selected) ? selected : 'skip');
   }
 
-  cancel(): void {
-    for (const entry of [...this.pending.values()]) entry.finish('skip');
+  cancel(owner?: string): void {
+    for (const entry of [...this.pending.values()])
+      if (owner === undefined || entry.owner === owner) entry.finish('skip');
   }
 }

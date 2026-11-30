@@ -1,6 +1,7 @@
-import { mkdir, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { selectOptions, OmpClient } from './acp.js';
+import { remoteFailure } from './remote-failure.js';
 import { HostTools, toolConfiguration } from './host-tools.js';
 import {
   instructionArguments,
@@ -17,7 +18,10 @@ import { EXTENSION_HANDLER_TIMEOUT_MS } from './extension-timeout.js';
 import { routeBaseModel } from './model-routes.js';
 import type { LaunchRoute } from './model-route.js';
 import type { PermissionMode } from './terminal-policy.js';
+import type { ContextLimitView } from './context-limit-view.js';
+import type { SessionGrants } from './session-grants.js';
 import { compactionThresholdConfig } from './compaction-settings.js';
+import type { SessionRoots } from './session-roots.js';
 
 export function createConnection(
   files: ConstructorParameters<typeof HostTools>[0],
@@ -152,12 +156,6 @@ export async function bindConnectedSession(
   }
 }
 
-export async function artifactsDirectory(directory: string): Promise<string> {
-  const native = path.join(directory, 'omp-sessions');
-  await mkdir(native, { recursive: true, mode: 0o700 });
-  return realpath(native);
-}
-
 async function legacyFile(directory: string, saved: SavedSession) {
   const candidates = (await readdir(directory)).filter(
     (file) => file.endsWith(`_${saved.id}.jsonl`) && /^[\w.-]+\.jsonl$/.test(file),
@@ -226,7 +224,7 @@ export async function startupConfig(
 export function startupArguments(
   config: string,
   guard: string,
-  artifacts: string,
+  sessionDirectory: string,
   fixture?: string,
   instructions?: string,
   model?: string,
@@ -245,7 +243,7 @@ export function startupArguments(
     '--no-lsp',
     '--no-title',
     '--session-dir',
-    artifacts,
+    sessionDirectory,
     '--approval-mode',
     'write',
   ];
@@ -256,13 +254,14 @@ export async function startSessionClient(
   options: Omit<Parameters<OmpClient['start']>[0], 'args'> & {
     config: string;
     storage: string;
+    sessionDirectory: string;
     guard: string;
     fixture?: string;
     model?: string;
   },
   read: (target: string) => Promise<string | null>,
 ): Promise<void> {
-  const { storage, config, guard, fixture, model, ...start } = options;
+  const { storage, config, sessionDirectory, guard, fixture, model, ...start } = options;
   const instructions = await workspaceInstructions(start.cwd, async (target) =>
     read(await checkedReadPath(target, start.cwd, storage)),
   );
@@ -270,7 +269,7 @@ export async function startSessionClient(
     client.start({
       ...start,
       storage,
-      args: startupArguments(config, guard, start.artifacts, fixture, snapshot, model),
+      args: startupArguments(config, guard, sessionDirectory, fixture, snapshot, model),
     }),
   );
   if (!client.sessionId) throw new Error('OMP did not return a session identifier.');
@@ -294,6 +293,10 @@ export interface ConnectionHost {
   saved?: SavedSession;
   replace?: SavedSession;
   launch?: LaunchRoute;
+  owner: () => string;
+  roots: SessionRoots;
+  limits: ContextLimitView;
+  grants: SessionGrants;
   update(notification: SessionNotification): void;
   closed(client: OmpClient, tools: HostTools): void;
   setClient(client: OmpClient, tools: HostTools): void;
@@ -360,36 +363,39 @@ async function persistConnectedSession(
 }
 
 export async function establishConnection(host: ConnectionHost): Promise<void> {
-  const { view, store, executable, saved, permissions, replace, launch } = host;
+  const { view, store, executable, saved, permissions, replace, launch, roots } = host;
   const root = view.root(saved);
-  const directory = store.directory;
-  const artifacts = await artifactsDirectory(directory);
-  const sessionFile = await resumeArtifact(artifacts, saved);
-  const backend = await host.run(executable, ['config', 'get', 'memory.backend', '--json'], {
-    cwd: root.uri.fsPath,
-    timeout: 15_000,
-    maxBuffer: 65536,
-  });
+  const sessionFile = await resumeArtifact(roots.sessions, saved);
+  const backend = await host
+    .run(executable, ['config', 'get', 'memory.backend', '--json'], {
+      cwd: root.uri.fsPath,
+      timeout: 15_000,
+      maxBuffer: 65536,
+    })
+    .catch((error) => {
+      throw remoteFailure(view, 'OMP discovery failed', error);
+    });
   const config = await startupConfig(
-    directory,
+    roots.config,
     JSON.parse(backend.stdout).value,
     host.fixture,
-    view.limits.begin(),
+    host.limits.begin(),
   );
   view.assertRoot(root);
   const { tools, client } = createConnection(
     view.files,
     view.journal,
-    artifacts,
-    view.chat.requestApproval,
+    roots.control,
+    (prompt, signal, valid) => view.chat.requestApprovalFor(host.owner())(prompt, signal, valid),
     permissions,
     {
       update: host.update,
       closed: host.closed,
       log: host.log,
-      questions: view.chat.requestQuestions,
+      questions: (request, signal, valid) =>
+        view.chat.requestQuestionsFor(host.owner())(request, signal, valid),
     },
-    view.grants,
+    host.grants,
   );
   host.setClient(client, tools);
   await startSessionClient(
@@ -397,17 +403,20 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
     {
       executable,
       cwd: root.uri.fsPath,
-      artifacts,
+      artifacts: roots.control,
+      sessionDirectory: roots.sessions,
       sessionFile,
       config,
-      storage: directory,
+      storage: store.directory,
       extension: process.env.VS_OMP_EXTENSION_ROOT,
       guard: host.guard,
       fixture: host.fixture,
       model: launch?.selector,
     },
     (target) => view.journal.inspect(target),
-  );
+  ).catch((error) => {
+    throw remoteFailure(view, 'OMP could not start', error);
+  });
   await applyStartupModel(client, store, saved, host.configuredModel, launch);
   view.assertRoot(root);
   const binding = await bindConnectedSession(
@@ -419,7 +428,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
   );
   await persistConnectedSession(view, store, host, binding, replace ?? launch?.replace, launch);
   view.assertRoot(root);
-  await view.limits.refresh(executable, host.run, store.data.lastModel);
+  await host.limits.refresh(executable, host.run, store.data.lastModel);
   host.refreshRoutes();
 }
 

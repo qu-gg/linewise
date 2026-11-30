@@ -5,6 +5,19 @@
 - Auto-approve web `fetch` URL/redirect consent under **Allow All** and
   **YOLO**. Rules/Ask still prompt for every URL and redirect; browser consent
   remains independent.
+- Add a multi-session workbench lane. **Add Session** starts another independent
+  OMP child with its own operation gate, prompt/Stop lifecycle, permission mode,
+  follow-up queue, owned terminal/browser pages, grants, approvals/questions,
+  context limit and unique mutation/history/config roots. New Session stays
+  sequential in the focused controller. Selecting a live session changes the
+  visible conversation and input target without disconnecting the others; review
+  remains active-only and window-serialized. Live sessions are protected from
+  delete/retention, and root/reload/archive/dispose paths retire every controller.
+  A browser page handle is rejected by another session, and closing one session
+  revokes only that session's owned pages.
+- Recover from terminal cleanup failure without requiring an extension reload.
+  The failed tool scope is quarantined, its cause is reported, and reconnecting
+  or sending the next prompt creates fresh tools while preserving the session.
 - Enable native OMP `task` for delegated subagents. The child may use `read`,
   `grep`, and `glob` inside its workspace, plus `edit` through the parent review
   gate. Child edits carry an opaque child session id and remain in the parent's
@@ -15,6 +28,15 @@
 - Rename the VS Code task runner extension tool from `task` to `workspace_task`
   so the native OMP `task` tool can be enabled without a name collision.
   `workspace_task` keeps its exact-name/source schema and approval path.
+- Add a deterministic local host-identity and simulated remote profile. Local
+  and `vscode-remote` roots/storage are identified strictly; mixed or
+  ambiguous authorities refuse before OMP discovery, spawn, or terminal
+  creation. Remote storage is host-marked with owner-only modes, remote URI
+  paths are canonicalized under their authority, and remote review bytes stay
+  isolated from local files while dirty/CRLF/conflict refusals remain
+  explicit. The fixture records fake exec/spawn attempts and never starts a
+  process. This is local contract evidence only, not Remote-SSH support; a
+  named real host remains SSH-12.
 - Add a deterministic native child fixture that starts OMP's real child runtime
   with a fake provider and no network. It checks guard loading, exact child tool
   scope, outside-root/private/mutation refusal, and parent Stop abort.

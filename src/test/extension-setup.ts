@@ -16,45 +16,85 @@ register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const vscode = await import('vscode');
 const { activate, deactivate } = await import('../extension.js');
 
-export async function setup(context: TestContext, cleanupFailure = false) {
+export interface RemoteSetup {
+  remoteName: string;
+  authority: string;
+  root?: string;
+}
+
+export async function setup(context: TestContext, remote?: RemoteSetup) {
   reset();
   transport.client = undefined;
+  transport.clients.length = 0;
   transport.backend = 'local';
   transport.version = OMP_TESTED_VERSION;
+  transport.versionError = undefined;
   transport.configError = undefined;
   transport.models = undefined;
   transport.modelsError = undefined;
   transport.nextSessionId = undefined;
   transport.configOptions = undefined;
+  transport.launches.length = 0;
   transport.onPrompt = async () => {};
   transport.onCancel = () => {};
   const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-host-unit-'));
-  const root = path.join(directory, 'workspace');
-  const storage = path.join(directory, 'storage');
-  await mkdir(root);
-  fixture.roots = [{ name: 'workspace', uri: Uri.file(root), index: 0 }];
+  const localRoot = path.join(directory, 'workspace');
+  await mkdir(localRoot);
+  let root = localRoot;
+  let storage = path.join(directory, 'storage');
+  let roots = [{ name: 'workspace', uri: Uri.file(localRoot), index: 0 }];
+  let storageUri = Uri.file(storage);
+  let globalStorageUri = Uri.file(storage);
+  if (remote) {
+    root = remote.root ?? path.join(directory, 'remote-workspace');
+    await mkdir(root, { recursive: true });
+    storage = path.join(directory, `storage-${remote.authority.replace(/[^A-Za-z0-9._-]/g, '_')}`);
+    fixture.remoteName = remote.remoteName;
+    fixture.remoteProfiles.set(remote.authority, {
+      remoteName: remote.remoteName,
+      root,
+      storage,
+    });
+    roots = [
+      {
+        name: 'workspace',
+        uri: Uri.from({
+          scheme: 'vscode-remote',
+          authority: remote.authority,
+          path: root,
+        }),
+        index: 0,
+      },
+    ];
+    storageUri = Uri.from({
+      scheme: 'vscode-remote',
+      authority: remote.authority,
+      path: storage,
+    });
+    globalStorageUri = storageUri;
+  }
+  fixture.roots = roots;
   const extensionContext: Pick<
     ExtensionContext,
     'subscriptions' | 'extensionMode' | 'storageUri' | 'globalStorageUri' | 'extensionUri'
   > = {
     subscriptions: [],
     extensionMode: vscode.ExtensionMode.Test,
-    storageUri: vscode.Uri.file(storage),
-    globalStorageUri: vscode.Uri.file(storage),
+    storageUri: storageUri as unknown as ExtensionContext['storageUri'],
+    globalStorageUri: globalStorageUri as unknown as ExtensionContext['globalStorageUri'],
     extensionUri: vscode.Uri.file(process.cwd()),
   };
   const extension = await activate(extensionContext as ExtensionContext);
   fixture.provider!.resolveWebviewView(view);
   context.after(async () => {
     try {
-      if (cleanupFailure) await assert.rejects(deactivate(), /cleanup failed/);
-      else await deactivate();
+      await deactivate();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
   });
   const request = (message: object) => extension.request!({ v: 1, ...message });
-  return { ...extension, request, root, storage, extensionContext };
+  return { ...extension, request, root, storage, directory, remote, extensionContext };
 }
 
 export async function pendingApproval(host: Awaited<ReturnType<typeof setup>>) {

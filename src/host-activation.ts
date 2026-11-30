@@ -7,6 +7,7 @@ interface Application {
   preflight(): Promise<void>;
   connect(fresh?: boolean, selected?: SavedSession): Promise<void>;
   cancel(): Promise<void>;
+  cancelAll(): Promise<void>;
   switchSession(): Promise<void>;
   closeBrowser(): Promise<void>;
   openInBrowser(url?: string): Promise<void>;
@@ -22,7 +23,7 @@ export function registerHostCommands(
     vscode.workspace.onDidChangeWorkspaceFolders(() =>
       application.perform(async () => {
         try {
-          await application.cancel();
+          await application.cancelAll();
         } catch (error) {
           await application.closeBrowser();
           throw error;
