@@ -14,11 +14,12 @@ export const questionAnswers = z
   .min(1)
   .max(4);
 export type QuestionAnswers = z.infer<typeof questionAnswers>;
-export type PendingQuestion = QuestionRequest & { id: string };
+export type PendingQuestion = QuestionRequest & { id: string; toolCallId?: string };
 export type RequestQuestions = (
   request: QuestionRequest,
   signal: AbortSignal,
   valid: () => boolean,
+  toolCallId?: string,
 ) => Promise<string>;
 
 interface Pending {
@@ -61,8 +62,12 @@ export class Questions {
   private readonly pending = new Map<string, Pending>();
   constructor(private readonly changed: () => void) {}
 
+  readonly request: RequestQuestions = (request, signal, valid, toolCallId) =>
+    this.ask(request, signal, valid, 'new', toolCallId);
+
   requestFor(owner: string): RequestQuestions {
-    return (request, signal, valid) => this.ask(request, signal, valid, owner);
+    return (request, signal, valid, toolCallId) =>
+      this.ask(request, signal, valid, owner, toolCallId);
   }
 
   private async ask(
@@ -70,10 +75,17 @@ export class Questions {
     signal: AbortSignal,
     valid: () => boolean,
     owner: string,
+    toolCallId?: string,
   ): Promise<string> {
     signal.throwIfAborted();
     if (!current(signal, valid) || this.pending.size >= 8) return cancelled;
-    const prompt = { ...questionRequest.parse(structuredClone(request)), id: randomUUID() };
+    const prompt: PendingQuestion = {
+      ...questionRequest.parse(structuredClone(request)),
+      id: randomUUID(),
+      ...(typeof toolCallId === 'string' && toolCallId.length > 0 && toolCallId.length <= 16 * 1024
+        ? { toolCallId }
+        : {}),
+    };
     return new Promise((resolve, reject) => {
       const abort = () => finish(cancelled, signal.reason);
       const finish = (value: string, error?: unknown) => {
@@ -89,9 +101,6 @@ export class Questions {
       if (signal.aborted) abort();
     });
   }
-
-  readonly request: RequestQuestions = (request, signal, valid) =>
-    this.ask(request, signal, valid, 'new');
 
   snapshot(owner = 'new') {
     const owned = [...this.pending.values()].filter((entry) => entry.owner === owner);

@@ -48,6 +48,7 @@ test('chat questions validate complete exact answers, custom text and once-only 
     status: 'answered',
     answers: { Format: { selected: ['JSON', 'Text'], freeText: 'custom also' } },
   });
+
   const strict = questions.request(
     request({ allowFreeformInput: false }),
     new AbortController().signal,
@@ -58,6 +59,21 @@ test('chat questions validate complete exact answers, custom text and once-only 
   assert.throws(() => questions.answer(next, [{ selected: ['JSON'], freeText: 'not allowed' }]));
   questions.cancel(next);
   assert.equal(JSON.parse(await strict).status, 'cancelled');
+});
+
+test('chat question snapshots carry bounded tool-call correlation', async () => {
+  const questions = new Questions(() => {});
+  const signal = new AbortController().signal;
+  const correlated = questions.request(request(), signal, () => true, 'call-1');
+  assert.equal(questions.snapshot().question!.toolCallId, 'call-1');
+  questions.cancel();
+  assert.equal(JSON.parse(await correlated).status, 'cancelled');
+  for (const invalid of ['', 'x'.repeat(16 * 1024 + 1)]) {
+    const pending = questions.request(request(), signal, () => true, invalid);
+    assert.equal('toolCallId' in questions.snapshot().question!, false);
+    questions.cancel();
+    assert.equal(JSON.parse(await pending).status, 'cancelled');
+  }
 });
 
 test('chat questions cancel on stale ownership, Stop and view disposal without reviving or auto-answering', async () => {
