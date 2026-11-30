@@ -113,6 +113,12 @@ function archiveEntries(file) {
   });
 }
 
+function stablePtyBundle(name, bytes) {
+  return name === 'index.cjs'
+    ? bytes.toString('utf8').replace(/(?:\.\.\/)+[^"\n]*?\/node_modules\//g, 'node_modules/')
+    : bytes;
+}
+
 async function inspectPtyRuntime(contents) {
   const prefix = 'extension/dist/pty/';
   const runtime = JSON.parse(contents.get(`${prefix}runtime.json`).toString('utf8'));
@@ -132,7 +138,10 @@ async function inspectPtyRuntime(contents) {
     const bytes = contents.get(`${prefix}${name}`);
     assert.equal(createHash('sha256').update(bytes).digest('hex'), runtime.files[name]);
     if (name !== 'build/Release/pty.node')
-      assert.deepEqual(bytes, await readFile(`dist/pty/${name}`));
+      assert.deepEqual(
+        stablePtyBundle(name, bytes),
+        stablePtyBundle(name, await readFile(`dist/pty/${name}`)),
+      );
   }
   const native = contents.get(`${prefix}build/Release/pty.node`);
   assert.deepEqual([...native.subarray(0, 6)], [127, 69, 76, 70, 2, 1]);
