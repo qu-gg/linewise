@@ -104,29 +104,32 @@ export function engine(context: TestContext) {
     routes: [] as Array<(route: unknown) => Promise<void>>,
     pages: [] as ReturnType<typeof fakePage>[],
   };
-  const fakeContext = {
-    setDefaultTimeout: () => {},
-    setDefaultNavigationTimeout: () => {},
-    route: async (_pattern: string, callback: (route: unknown) => Promise<void>) => {
-      state.routes.push(callback);
-    },
-    newPage: async () => {
-      const current = fakePage(state);
-      state.pages.push(current);
-      return current;
-    },
+  const fakeContext = () => {
+    const pages: ReturnType<typeof fakePage>[] = [];
+    return {
+      pages,
+      setDefaultTimeout: () => {},
+      setDefaultNavigationTimeout: () => {},
+      route: async (_pattern: string, callback: (route: unknown) => Promise<void>) => {
+        state.routes.push(callback);
+      },
+      newPage: async () => {
+        const current = fakePage(state);
+        pages.push(current);
+        state.pages.push(current);
+        return current;
+      },
+    };
   };
-  context.mock.method(
-    chromium,
-    'launch',
-    async () =>
-      ({
-        newContext: async () => fakeContext,
-        close: async () => {
-          state.closed = true;
-          for (const current of state.pages) await current.close();
-        },
-      }) as unknown as Browser,
-  );
+  context.mock.method(chromium, 'launch', async () => {
+    let context: ReturnType<typeof fakeContext> | undefined;
+    return {
+      newContext: async () => (context ??= fakeContext()),
+      close: async () => {
+        state.closed = true;
+        for (const current of context?.pages ?? []) await current.close();
+      },
+    } as unknown as Browser;
+  });
   return { dom, state };
 }

@@ -3,6 +3,10 @@ import type { HostView } from './host-view.js';
 import type { Operation } from './host-operations.js';
 import type { AppliedRoute, RoutePresentation } from './model-route.js';
 import type { PermissionMode } from './terminal-policy.js';
+import type { SavedSession } from './state.js';
+import type { FollowUps } from './follow-ups.js';
+import type { SessionGrants } from './session-grants.js';
+import type { ContextLimitView } from './context-limit-view.js';
 import {
   configPresentation,
   connectionPresentation,
@@ -21,22 +25,28 @@ export interface SnapshotState {
   error: string;
   activeRoute: AppliedRoute | undefined;
   modelRoute: RoutePresentation;
+  session: SavedSession | undefined;
+  owner: string;
+  followUps: FollowUps;
+  grants: SessionGrants;
+  limits: ContextLimitView;
 }
 
 export function hostSnapshot(view: HostView, state: SnapshotState) {
   const operation = state.operation;
   const connecting = operation?.kind === 'connect' || operation?.kind === 'select';
   return {
-    ...connectionPresentation(state.client, view.active()),
+    ...connectionPresentation(state.client, state.session),
     permissions: state.permissionMode ?? 'rules',
     busy: Boolean(operation && !connecting),
     connecting,
     compacting: state.compacting,
     cancellable: operation?.kind === 'prompt',
     historyChanging: operation?.kind === 'history',
-    ...sessionPresentation(view.active()),
+    ...sessionPresentation(state.session),
     ...view.sessionPresentation(),
-    contextLimit: view.limits.presentation(),
+    contextLimit: state.limits.presentation(),
+    compactionThresholdTokens: state.limits.threshold.value,
     canCompact: state.commands.includes('compact'),
     canInspectContext: state.commands.includes('context'),
     browserUrl: state.browserUrl,
@@ -45,8 +55,8 @@ export function hostSnapshot(view: HostView, state: SnapshotState) {
     error: state.error,
     ...view.chat.presentation(),
     ...view.contextPresentation(),
-    grants: view.grantsPresentation(),
-    ...view.followUps.snapshot(view.owner()),
+    grants: state.grants.presentation(),
+    ...state.followUps.snapshot(state.owner),
     configs: configPresentation(state.client, state.activeRoute),
     modelRoute: state.modelRoute,
     changes: view.changes(),

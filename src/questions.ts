@@ -23,6 +23,7 @@ export type RequestQuestions = (
 ) => Promise<string>;
 
 interface Pending {
+  owner: string;
   prompt: PendingQuestion;
   signal: AbortSignal;
   valid(): boolean;
@@ -61,9 +62,23 @@ export class Questions {
   private readonly pending = new Map<string, Pending>();
   constructor(private readonly changed: () => void) {}
 
-  readonly request: RequestQuestions = async (request, signal, valid, toolCallId) => {
+  readonly request: RequestQuestions = (request, signal, valid, toolCallId) =>
+    this.ask(request, signal, valid, 'new', toolCallId);
+
+  requestFor(owner: string): RequestQuestions {
+    return (request, signal, valid, toolCallId) =>
+      this.ask(request, signal, valid, owner, toolCallId);
+  }
+
+  private async ask(
+    request: QuestionRequest,
+    signal: AbortSignal,
+    valid: () => boolean,
+    owner: string,
+    toolCallId?: string,
+  ): Promise<string> {
     signal.throwIfAborted();
-    if (!current(signal, valid) || this.pending.size >= 8) return Promise.resolve(cancelled);
+    if (!current(signal, valid) || this.pending.size >= 8) return cancelled;
     const prompt: PendingQuestion = {
       ...questionRequest.parse(structuredClone(request)),
       id: randomUUID(),
@@ -80,23 +95,26 @@ export class Questions {
         else reject(error);
         this.changed();
       };
-      this.pending.set(prompt.id, { prompt, signal, valid, finish });
+      this.pending.set(prompt.id, { owner, prompt, signal, valid, finish });
       signal.addEventListener('abort', abort, { once: true });
       this.changed();
       if (signal.aborted) abort();
     });
-  };
+  }
 
-  snapshot() {
+  snapshot(owner = 'new') {
+    const owned = [...this.pending.values()].filter((entry) => entry.owner === owner);
     return {
-      question: structuredClone([...this.pending.values()][0]?.prompt),
-      questionCount: this.pending.size,
+      question: structuredClone(owned[0]?.prompt),
+      questionCount: owned.length,
     };
   }
 
-  answer(id: string, input: unknown): boolean {
-    const first = [...this.pending.values()][0];
-    if (first?.prompt.id !== id) return false;
+  answer(id: string, input: unknown, owner = 'new'): boolean {
+    const first = [...this.pending.values()].find(
+      (entry) => entry.owner === owner && entry.prompt.id === id,
+    );
+    if (!first) return false;
     if (!current(first.signal, first.valid)) {
       first.finish(cancelled);
       return false;
@@ -113,8 +131,10 @@ export class Questions {
     return true;
   }
 
-  cancel(id?: string): void {
+  cancel(id?: string, owner?: string): void {
     const entries = [...this.pending.values()];
-    for (const entry of entries) if (!id || entry.prompt.id === id) entry.finish(cancelled);
+    for (const entry of entries)
+      if ((owner === undefined || entry.owner === owner) && (!id || entry.prompt.id === id))
+        entry.finish(cancelled);
   }
 }

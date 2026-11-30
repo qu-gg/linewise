@@ -42,6 +42,34 @@ if (installed) {
   assert.ok(['fresh-install', 'update-rollback'].includes(path.basename(installed)));
 }
 
+async function classifyLiveFailure(file, userData) {
+  try {
+    const report = JSON.parse(await readFile(file, 'utf8'));
+    if ((report.refused || []).some((reason) => /budget|deadline/i.test(reason))) return 'budget';
+  } catch {
+    // The observer report may be absent for setup failures.
+  }
+  try {
+    const root = path.join(userData, 'User', 'workspaceStorage');
+    const entries = await readdir(root, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      try {
+        const state = await readFile(
+          path.join(root, entry.name, 'vs-omp-local.vs-omp', 'state.json'),
+          'utf8',
+        );
+        if (/Rate limit exceeded|free-models-per-day/i.test(state)) return 'provider';
+      } catch {
+        // Only completed extension turns have a readable state file.
+      }
+    }
+  } catch {
+    // A missing profile is a workflow failure, not a provider failure.
+  }
+  return 'workflow';
+}
+
 async function isolatedExtension(directory) {
   if (process.env.VS_OMP_VSIX) {
     const extracted = path.join(directory, 'package');
@@ -173,6 +201,15 @@ try {
       VS_OMP_FIXTURE_CONTEXT: path.join(directory, 'provider-context.json'),
       ...(live
         ? {
+            VS_OMP_LIVE_TESTS: '1',
+            VS_OMP_LIVE_MODEL: process.env.VS_OMP_LIVE_MODEL,
+            VS_OMP_LIVE_CASE: process.env.VS_OMP_LIVE_CASE,
+            VS_OMP_LIVE_SECONDS: process.env.VS_OMP_LIVE_SECONDS,
+            VS_OMP_LIVE_REQUESTS: process.env.VS_OMP_LIVE_REQUESTS,
+            VS_OMP_LIVE_TOOLS: process.env.VS_OMP_LIVE_TOOLS,
+            VS_OMP_LIVE_TOKENS: process.env.VS_OMP_LIVE_TOKENS,
+            VS_OMP_LIVE_RUN_SECONDS: process.env.VS_OMP_LIVE_RUN_SECONDS,
+            ...(process.env.VS_OMP_LIVE_TRANSPORT ? { VS_OMP_LIVE_TRANSPORT: '1' } : {}),
             VS_OMP_LIVE_REPORT: liveReport,
             VS_OMP_LIVE_USER_DATA: userData,
             VS_OMP_LIVE_SOURCE_ROOT: process.cwd(),
@@ -240,6 +277,14 @@ try {
   throw error;
 } finally {
   if (originalSettings) await writeFile(settingsFile, originalSettings, { mode: 0o600 });
+  if (live && process.env.VS_OMP_LIVE_RESULT_FILE) {
+    const classification = passed ? 'pass' : await classifyLiveFailure(liveReport, userData);
+    await writeFile(
+      process.env.VS_OMP_LIVE_RESULT_FILE,
+      JSON.stringify({ scenario: process.env.VS_OMP_LIVE_CASE, passed, classification }),
+      { mode: 0o600 },
+    );
+  }
   if (passed) await rm(directory, { recursive: true, force: true });
   else console.error(`Retained failed extension-fixture evidence: ${directory}`);
 }

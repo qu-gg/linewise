@@ -380,9 +380,10 @@ test('unexpected connection close cancels owned processes and stale close callba
   assert.equal(host.status()!.turns.at(-1)!.status, 'completed');
 });
 
-test('host reports cleanup failure, stops OMP and retains operation/storage cleanup', async (context) => {
-  const host = await setup(context, true);
+test('host quarantines cleanup failure and recovers with fresh tools', async (context) => {
+  const host = await setup(context);
   await host.request({ type: 'connect' });
+  const sessionId = host.status()!.sessionId;
   transport.onPrompt = async () => {
     const handle = await transport.client!.handlers.terminals!.create(terminalCommand(''));
     await transport.client!.handlers.terminals!.waitForExit({
@@ -408,7 +409,17 @@ test('host reports cleanup failure, stops OMP and retains operation/storage clea
   assert.equal(host.status()!.turns[0]!.status, 'failed');
   assert.equal(host.status()!.busy, false);
   assert.equal(host.status()!.connected, false);
-  assert.match(host.status()!.error, /cleanup failed/);
-  assert.ok(fixture.logs.some((entry) => entry.includes('tool execution is disabled')));
-  await assert.rejects(host.request({ type: 'connect' }), /cleanup failed/);
+  assert.match(host.status()!.error, /cleanup failed: injected cleanup failure/);
+  assert.ok(fixture.logs.some((entry) => entry.includes('Reconnect to replace')));
+  await writeFile(
+    path.join(host.storage, 'omp-sessions', `fixture_${sessionId}.jsonl`),
+    'test transport artifact',
+  );
+  await host.request({ type: 'connect' });
+  assert.equal(host.status()!.connected, true);
+  assert.equal(host.status()!.sessionId, sessionId);
+  assert.equal(host.status()!.error, '');
+  transport.onPrompt = async () => {};
+  await host.request({ type: 'prompt', text: 'Recovered tools' });
+  assert.equal(host.status()!.turns.at(-1)!.status, 'completed');
 });

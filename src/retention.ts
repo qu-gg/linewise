@@ -10,8 +10,12 @@ import {
 } from './storage-files.js';
 import type { StateStore } from './state.js';
 
-export function retentionCandidates(store: StateStore, now = Date.now()) {
-  const inventory = inspectStorage(store.data);
+export function retentionCandidates(
+  store: StateStore,
+  now = Date.now(),
+  liveIds: readonly string[] = [],
+) {
+  const inventory = inspectStorage(store.data, liveIds);
   let retainedBytes = inventory.serializedStateBytes;
   const candidates: string[] = [];
   const eligible = inventory.sessions
@@ -32,23 +36,31 @@ function revision(store: StateStore): string {
 }
 
 export class StorageMaintenance {
-  constructor(readonly store: StateStore) {}
+  constructor(
+    readonly store: StateStore,
+    private readonly live: () => readonly string[] = () => [],
+  ) {}
+
+  liveSessionIds(): readonly string[] {
+    return this.live();
+  }
 
   async inspect() {
     const artifacts = await scanArtifacts(this.store);
+    const live = this.live();
     return {
-      ...inspectStorage(this.store.data),
+      ...inspectStorage(this.store.data, live),
       nativeArtifactSizes: 'regular-jsonl-only',
       nativeArtifactBytes: artifacts.reduce((sum, file) => sum + file.size, 0),
       artifacts,
-      retentionPlan: retentionCandidates(this.store),
+      retentionPlan: retentionCandidates(this.store, Date.now(), live),
     };
   }
 
   async planRemoval(ids: readonly string[]) {
     if (ids.length > retentionPolicy.maximumRemovalFiles)
       throw new Error('Select at most 128 sessions per removal.');
-    const selected = planSessionRemoval(this.store.data, ids);
+    const selected = planSessionRemoval(this.store.data, ids, this.live());
     const artifacts = await scanArtifacts(this.store);
     const removed = new Set(ids);
     const removable = artifacts.filter(

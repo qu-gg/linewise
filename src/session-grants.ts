@@ -15,6 +15,41 @@ function normalizedRoot(value: string | undefined): string | null {
   return value && cleanAbsolute(value) ? path.resolve(value) : null;
 }
 
+export class ActiveGrants implements SessionGrantsPolicy {
+  constructor(private readonly current: () => SessionGrants | undefined) {}
+
+  readAllowed(): boolean {
+    return this.current()?.readAllowed() ?? false;
+  }
+
+  grantRead(): void {
+    this.current()?.grantRead();
+  }
+
+  grantWrite(grant: WriteGrant, tempRoot?: string): void {
+    this.current()?.grantWrite(grant, tempRoot);
+  }
+
+  writeAllowed(canonicalPath: string, tempRoot?: string): boolean {
+    return this.current()?.writeAllowed(canonicalPath, tempRoot) ?? false;
+  }
+
+  presentation(): SessionGrantsPresentation {
+    return (
+      this.current()?.presentation() ?? {
+        readSession: false,
+        tempWriteSession: false,
+        writeSession: false,
+        tempRoot: null,
+      }
+    );
+  }
+
+  clear(): void {
+    this.current()?.clear();
+  }
+}
+
 export class SessionGrants implements SessionGrantsPolicy {
   private sessionId: string | null = null;
   private owner: string | null = null;

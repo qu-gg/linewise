@@ -137,10 +137,10 @@ test('mixed history replays the owned reference before population and leaves onl
 test('mixed task evidence isolates its segment but cannot waive failed exits or foreign tools', () => {
   const tools = [
     { name: 'editor', input: '{"action":"tasks"}' },
-    ...Array.from({ length: 5 }, () => ({ name: 'task', input: '{}' })),
+    ...Array.from({ length: 5 }, () => ({ name: 'workspace_task', input: '{}' })),
   ];
   const results = [1, 0, 1, 1].map((exitCode) => ({
-    name: 'task',
+    name: 'workspace_task',
     isError: false,
     content: JSON.stringify([
       {
@@ -151,7 +151,7 @@ test('mixed task evidence isolates its segment but cannot waive failed exits or 
       },
     ]),
   }));
-  results.push({ name: 'task', isError: true, content: 'cancelled' });
+  results.push({ name: 'workspace_task', isError: true, content: 'cancelled' });
   const report = {
     tools: [{ name: 'ask', input: '{}' }, ...tools],
     results: [{ name: 'other', isError: true, content: 'earlier failure' }, ...results],

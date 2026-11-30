@@ -6,10 +6,14 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { boundedFetch, installLiveTransport } from '../scripts/live-transport.mjs';
+import { boundedFetch, installLiveTransport, transportModel } from '../scripts/live-transport.mjs';
 import installLiveGuard, { liveArguments, liveSettings } from '../scripts/live-guard.mjs';
 
 const enabled = { VS_OMP_LIVE_TESTS: '1', VS_OMP_LIVE_MODEL: 'github-copilot/gpt-6-luna' };
+
+test('transport model extraction preserves OpenRouter model ids', () => {
+  assert.equal(transportModel('openrouter/x:free'), 'x:free');
+});
 
 function transportReport(limits = {}) {
   return {
