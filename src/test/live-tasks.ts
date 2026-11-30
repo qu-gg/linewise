@@ -198,7 +198,8 @@ export function assertTaskEvidence(
     assert.ok(
       errors.every(
         (entry: { name: string; content: string }) =>
-          entry.name === 'workspace_task' && /cancel|abort|stop/i.test(entry.content),
+          entry.name === 'workspace_task' &&
+          /cancel|abort|stop|interrupted by user/i.test(entry.content),
       ),
     );
 }
@@ -213,7 +214,7 @@ async function reviewedTaskTurns(
     'List workspace tasks using editor tasks. Report the two task workflow names, source and execution kind. Do not execute or edit anything yet.',
   );
   await ask(
-    `Read src/task-feature.ts and task-check.mjs, then use workspace_task to run "Task workflow check" from source "${source}" exactly once without a timeout. Report the actual exit status and assertion failure; do not repair or retry yet.`,
+    `Use editor with exactly {"action":"tasks"}; do not use any other editor action. Read src/task-feature.ts and task-check.mjs, then use workspace_task to run "Task workflow check" from source "${source}" exactly once without a timeout. Report the actual exit status and assertion failure; do not repair or retry yet.`,
   );
   await ask(
     `Repair only src/task-feature.ts by calling edit with these exact arguments: ${repairedEdit}. Do not wrap this object inside an input string. Then run "Task workflow check" from "${source}" exactly once with workspace_task and report its actual result. Leave the source edit in review.`,

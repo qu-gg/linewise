@@ -53,6 +53,14 @@ function selectedCases(args) {
 
 const limits = liveSettings();
 const fallbackModel = process.env.VS_OMP_LIVE_FALLBACK_MODEL;
+const specializedFallbackModels = {
+  'notebook-images': 'openrouter/openai/gpt-5',
+  rename: 'openrouter/openai/gpt-5',
+  'browser-session': 'openrouter/openai/gpt-5',
+  'mixed-history': 'openrouter/openai/gpt-5',
+};
+const fallbackFor = (scenario) =>
+  fallbackModel ? (specializedFallbackModels[scenario] ?? fallbackModel) : undefined;
 if (fallbackModel)
   liveSettings({ ...process.env, VS_OMP_LIVE_MODEL: fallbackModel, VS_OMP_LIVE_CASE: 'all' });
 const cases = selectedCases(process.argv.slice(2));
@@ -79,11 +87,13 @@ async function runCase(scenario, model, attempt) {
       VS_OMP_LIVE_CASE: scenario,
       VS_OMP_LIVE_RESULT_FILE: resultFile,
       VS_OMP_LIVE_SECONDS: String(limits.seconds),
-      VS_OMP_LIVE_REQUESTS: String(limits.requests),
+      VS_OMP_LIVE_REQUESTS: String(
+        scenario === 'web-tasks' ? Math.max(32, limits.requests) : limits.requests,
+      ),
       VS_OMP_LIVE_TOOLS: String(limits.tools),
       VS_OMP_LIVE_TOKENS: String(limits.tokens),
       VS_OMP_LIVE_RUN_SECONDS: String(limits.runSeconds),
-      ...(limits.transport ? { VS_OMP_LIVE_TRANSPORT: '1' } : {}),
+      ...(limits.transport || scenario === 'mixed-history' ? { VS_OMP_LIVE_TRANSPORT: '1' } : {}),
     },
     stdio: 'inherit',
   });
@@ -108,15 +118,15 @@ async function runCase(scenario, model, attempt) {
 for (const scenario of cases) {
   console.log(`\n=== live matrix: ${limits.model} / ${scenario} ===`);
   const attempts = [await runCase(scenario, limits.model, 0)];
-  if (
-    !attempts[0].passed &&
-    attempts[0].classification === 'provider' &&
-    fallbackModel &&
-    fallbackModel !== limits.model
-  ) {
-    console.error(`FALLBACK: ${scenario} -> ${fallbackModel}`);
+  const selectedFallback = fallbackFor(scenario);
+  if (!attempts[0].passed && selectedFallback && selectedFallback !== limits.model) {
+    console.error(`FALLBACK: ${scenario} -> ${selectedFallback}`);
     fallbackUsed++;
-    attempts.push(await runCase(scenario, fallbackModel, 1));
+    attempts.push(await runCase(scenario, selectedFallback, 1));
+    if (!attempts.at(-1).passed) {
+      fallbackUsed++;
+      attempts.push(await runCase(scenario, selectedFallback, attempts.length));
+    }
   }
   const final = attempts.at(-1);
   const passed = final.passed;

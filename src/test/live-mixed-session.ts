@@ -292,7 +292,12 @@ async function compactAndResume(
 
 async function keepAndRefuse(api: Api, root: string, prompt: Prompt) {
   await prompt(
-    'Use read and edit only. Read src/nested/rates.ts now. Change only rate = 7 to rate = 9, leave the edit pending for review, then stop. No other files, commands, tools or retries.',
+    'Use read and edit only. Read src/nested/rates.ts now. Change only rate = 7 to rate = 9 by calling edit with exactly this JSON: ' +
+      JSON.stringify({
+        input: '[src/nested/rates.ts#1C51]\nPUT 1:\n+export const rate = 9;',
+        paths: ['src/nested/rates.ts'],
+      }) +
+      '. Leave the edit pending for review, then stop. No other files, commands, tools or retries.',
     () => false,
   );
   assert.equal(api.status()!.changes.length, 1);

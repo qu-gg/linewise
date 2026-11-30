@@ -57,7 +57,7 @@ export async function sessionBrowserWorkflow(
       fixture.approve,
     );
     const retained = await prompt(
-      'Use only browser. Call pages, then use the returned pageId to read the same page from the previous prompt without navigating or reopening it; never use url for read. Capture its screenshot with that pageId. Report the exact retained saved confirmation. Leave it open.',
+      'Use only browser. Call {"action":"pages"}, then use the returned pageId to read the same page from the previous prompt without navigating or reopening it; never use url for read. Capture its screenshot with exactly {"action":"screenshot","pageId":"<the returned pageId>"} and no width or height. Report the exact retained saved confirmation. Leave it open.',
       () => false,
     );
     assert.ok(retained.includes(fixture.canary));

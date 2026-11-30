@@ -119,14 +119,27 @@ export async function browserWorkflow(api: Api, root: string, prompt: Prompt): P
   };
   await prompt(
     'Please start the supplied OMP Webview fixture on its ephemeral loopback port, inspect it with Playwright, and report the visual and interaction results. ' +
-      'Use bash runtime node with action start and exactly this JavaScript command: ' +
-      JSON.stringify(startSource) +
-      ', with timeout 1. Wait for startup output with action output and waitMs 10000. ' +
-      'Then use runtime node/action run, timeout 120, and exactly this JavaScript command: ' +
-      JSON.stringify(browserSource) +
+      'Use only the bash tool and read; do not use workspace_task or task, which cannot run this managed preview. ' +
+      'Call bash exactly once with this JSON input: ' +
+      JSON.stringify({
+        command: startSource,
+        runtime: 'node',
+        action: 'start',
+        timeout: 1,
+      }) +
+      '. It returns a jobId. Call bash with this JSON input, substituting that returned jobId: ' +
+      JSON.stringify({ action: 'output', jobId: '<returned jobId>', waitMs: 10000 }) +
+      '. Then call bash with this JSON input: ' +
+      JSON.stringify({
+        command: browserSource,
+        runtime: 'node',
+        action: 'run',
+        timeout: 120,
+      }) +
       '. The supplied checker inspects mobile/desktop views, validates submission, adds/removes a queued prompt, dismisses context with Escape, removes an attachment, clicks Skip, and writes screenshots and browser-result.json. ' +
       'Read browser-420.png and browser-1100.png with read and visually describe the rendered controls and layout. ' +
-      'Stop your managed job when done. Do not install dependencies, detach, or use other commands.',
+      'Stop the managed preview with bash action stop and the jobId returned by the start call; do not call JavaScript stop and do not leave it running. ' +
+      'Do not probe versions, install dependencies, detach, or use other commands.',
     approveAfterDelay,
   );
   const result = JSON.parse(await readFile(path.join(root, 'browser-result.json'), 'utf8'));

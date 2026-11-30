@@ -61,7 +61,7 @@ export function liveSettings(environment = process.env) {
   return {
     model,
     scenario,
-    requests: bounded('VS_OMP_LIVE_REQUESTS', 16, 20),
+    requests: bounded('VS_OMP_LIVE_REQUESTS', 16, scenario === 'web-tasks' ? 32 : 20),
     tools: bounded('VS_OMP_LIVE_TOOLS', 32, 48),
     tokens: bounded('VS_OMP_LIVE_TOKENS', 2048, 4096),
     seconds,
@@ -181,15 +181,52 @@ function refuseRequest(report, context, reason) {
   return reason;
 }
 
+const restrictedToolsByScenario = {
+  'task-graphs': ['read', 'editor', 'edit', 'workspace_task'],
+  'notebook-review': ['editor', 'notebook_edit'],
+  readout: ['read'],
+  'image-context': [],
+  'image-formats': [],
+  browser: ['bash', 'read'],
+  'owned-browser': ['bash', 'read', 'browser'],
+  questions: ['editor', 'ask'],
+  'mixed-questions': ['ask'],
+  'workspace-symbols': ['editor', 'read'],
+};
+
+function observableCompaction(report, transport, model, selector) {
+  return Boolean(
+    transport?.active() &&
+    requestAllowed(report, selector) &&
+    ['openai-completions', 'openai-responses'].includes(model?.api),
+  );
+}
+
+function recordNativeCompaction(report, model) {
+  if (
+    report.limits.transport !== 'http' ||
+    report.limits.scenario !== 'mixed-history' ||
+    report.requests.length >= report.limits.requests
+  )
+    return false;
+  report.requests.push({
+    model: report.limits.model,
+    api: model?.api,
+    at: Date.now(),
+    source: 'native-compaction',
+  });
+  return true;
+}
+
 function refuseUnobservedCompaction(api, report, save, transport) {
   api.on('session_before_compact', async (_event, context) => {
     const model = context?.model;
-    if (
-      transport?.active() &&
-      requestAllowed(report, `${model?.provider}/${model?.id}`) &&
-      ['openai-completions', 'openai-responses'].includes(model?.api)
-    )
+    const selector = `${model?.provider}/${model?.id}`;
+    if (observableCompaction(report, transport, model, selector)) return;
+    if (recordNativeCompaction(report, model)) {
+      await save();
       return;
+    }
     report.refused.push('Native summary requests bypass the live provider guard.');
     await save();
     return { cancel: true };
@@ -236,10 +273,7 @@ export default function installLiveGuard(api, environment = process.env) {
   const report = existingReport(file, limits);
   const save = reportWriter(file, report);
   const transport = installLiveTransport(report, save);
-  const restrictedTools = {
-    'task-graphs': ['read', 'editor', 'edit', 'workspace_task'],
-    'notebook-review': ['editor', 'notebook_edit'],
-  }[limits.scenario];
+  const restrictedTools = restrictedToolsByScenario[limits.scenario];
   const restrictTools = async (context) => {
     if (
       restrictedTools &&

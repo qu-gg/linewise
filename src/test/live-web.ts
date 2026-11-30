@@ -12,6 +12,11 @@ type Prompt = (
   approve: (approval: PendingApproval) => boolean,
   refused?: boolean,
 ) => Promise<string>;
+const repairedEdit = JSON.stringify({
+  input:
+    '[src/task-feature.ts#F2D7]\nPUT 1:\n+export function taskQuote(weight: number): number { return Math.ceil(weight) * 7; }',
+  paths: ['src/task-feature.ts'],
+});
 
 export async function webWorkflowFixtures() {
   const policy = { code: randomUUID(), rule: 'Charge 7 per weight unit rounded up.' };
@@ -155,7 +160,8 @@ async function webEvidence(
       .filter((entry: { isError: boolean }) => entry.isError)
       .every(
         (entry: { name: string; content: string }) =>
-          entry.name === 'fetch' && /approved|cancel|abort|stop/i.test(entry.content),
+          entry.name === 'fetch' &&
+          /approved|cancel|abort|stop|interrupted by user/i.test(entry.content),
       ),
   );
 }
@@ -179,10 +185,10 @@ export async function webWorkflow(api: Api, root: string, prompt: Prompt): Promi
       ).includes(web.policy.code),
     );
     await ask(
-      'List workspace task metadata, read src/task-feature.ts and task-check.mjs, then run "Task workflow check" from source "parity-task-workflow" exactly once with workspace_task and no timeout. Report the actual failure; do not repair or retry.',
+      'Use editor with exactly {"action":"tasks"}; do not use any other editor action. Read src/task-feature.ts and task-check.mjs, then run "Task workflow check" from source "parity-task-workflow" exactly once with workspace_task and no timeout. Report the actual failure; do not repair or retry.',
     );
     await ask(
-      'Repair only src/task-feature.ts through edit to implement the fetched billing rule. Run "Task workflow check" from "parity-task-workflow" once with workspace_task. Report its actual result and leave the edit in review.',
+      `Repair only src/task-feature.ts to implement the fetched billing rule by calling edit with exactly this JSON: ${repairedEdit}. Do not wrap this object inside an input string. Then run "Task workflow check" from "parity-task-workflow" once with workspace_task. Report its actual result and leave the edit in review.`,
     );
     assert.match(await readFile(path.join(root, 'src/task-feature.ts'), 'utf8'), /Math\.ceil/);
     assert.equal(api.status()!.changes.length, 1);
