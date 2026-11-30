@@ -79,7 +79,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     this.view = new HostView(context, store, output, {
       snapshot: () => this.snapshot(),
       dispatch: (request) => routeRequest(request, this.handlers),
-      perform: (action) => this.perform(action),
+      perform: (action, clearError) => this.perform(action, clearError),
       fileOwner: () => this.current()?.fileApprovalOwner() ?? (() => false),
       idle: (kind, action) =>
         this.current()?.idle(kind, action) ?? this.idleOperation(kind, action),
@@ -266,8 +266,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     });
   }
 
-  async perform(action: () => Promise<void>): Promise<void> {
-    this.windowError = '';
+  async perform(action: () => Promise<void>, clearError = true): Promise<void> {
+    if (clearError) this.windowError = '';
     try {
       await action();
     } catch (error) {
