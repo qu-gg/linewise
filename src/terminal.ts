@@ -16,10 +16,9 @@ import { z } from 'zod';
 import { reserveCommands } from './terminal-reservation.js';
 import type { TerminalCommand, ReservedTerminals } from './terminal-reservation.js';
 export type { TerminalCommand, ReservedTerminals } from './terminal-reservation.js';
-
+import { processGroupAlive, settleProcessGroup } from './process-group.js';
 import { agentRuntimeEnvironment } from './host-runtime.js';
 import { nodeRuntimeMode } from './runtime-mode.js';
-
 const text = z
   .string()
   .max(32_768)
@@ -40,7 +39,6 @@ const requestSchema = z
     (value) => Buffer.byteLength(JSON.stringify(value)) <= 65_536,
     'Terminal request is too large.',
   );
-
 export interface TerminalOptions {
   sessionId: string;
   cwd: string;
@@ -54,7 +52,6 @@ export interface TerminalOptions {
   ): ManagedTerminal | undefined;
   onTerminal?(terminal: TerminalObservation): void;
 }
-
 export interface TerminalObservation {
   terminalId: string;
   command: TerminalCommand;
@@ -132,6 +129,7 @@ export class RunningTerminal {
     private readonly command: TerminalCommand,
     timeoutMs: number | null,
     private readonly write?: (text: string) => void,
+    private readonly groupAlive: (pgid: number) => boolean = processGroupAlive,
   ) {
     this.child = spawn(command.command, command.args, {
       cwd: command.cwd,
@@ -159,7 +157,10 @@ export class RunningTerminal {
         this.status = { exitCode, signal };
         if (this.termination) this.status._meta = { 'vs-omp/termination': this.termination };
         this.notify();
-        resolve(this.status);
+        void settleProcessGroup(this.child.pid, this.groupAlive).then((error) => {
+          this.cleanupError ??= error;
+          resolve(this.status!);
+        });
       });
     });
   }

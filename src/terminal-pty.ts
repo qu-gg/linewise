@@ -5,6 +5,7 @@ import { spawn } from 'node-pty';
 import type { IPty } from 'node-pty';
 import { environment } from './terminal.js';
 import type { ManagedTerminal, TerminalCommand } from './terminal.js';
+import { settleProcessGroup } from './process-group.js';
 
 export class PtyTerminal implements ManagedTerminal {
   private readonly child: IPty;
@@ -58,7 +59,10 @@ export class PtyTerminal implements ManagedTerminal {
         if (this.termination) this.status._meta = { 'vs-omp/termination': this.termination };
         this.notify();
         this.changes.emit('change');
-        resolve(structuredClone(this.status));
+        void settleProcessGroup(this.child.pid).then((error) => {
+          this.cleanupError ??= error;
+          resolve(structuredClone(this.status!));
+        });
       });
     });
   }
