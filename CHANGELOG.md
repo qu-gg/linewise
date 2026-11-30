@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.13
+
+Feature release for concurrent sessions, native delegation, host identity groundwork, inline questions, elevated web fetch, and live-model validation.
 
 - Render pending and completed agent questions at their `ask` tool position,
   including between surrounding tool activity, instead of at the end of the
@@ -68,6 +70,9 @@
 - Isolate the managed-shell Node shim by host version and rewrite it from the
   current executable, so a stale shim from another VS Code host cannot pin an
   older Node runtime.
+
+- Keep the local Linux x64, VS Code 1.147.0 and OMP 19.2.1 acceptance profile.
+  Remote-SSH remains unvalidated.
 
 ## 0.1.12
 
