@@ -5,6 +5,9 @@
 - Render pending and completed agent questions at their `ask` tool position,
   including between surrounding tool activity, instead of at the end of the
   transcript. Completed asks collapse to bounded, read-only answer summaries.
+- Auto-approve web `fetch` URL/redirect consent under **Allow All** and
+  **YOLO**. Rules/Ask still prompt for every URL and redirect; browser consent
+  remains independent.
 - Allow opt-in live validation against exact free OpenRouter models. Add a
   no-inference catalog doctor and a local matrix runner over the existing
   real-model workflows, with separate budget/provider/workflow classification

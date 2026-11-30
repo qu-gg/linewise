@@ -253,7 +253,7 @@ test('approved redirects, empty bodies and Unicode boundaries preserve exact res
   await assert.rejects(current.invoke('/missing-target'), /missing a target/);
 });
 
-test('registered web reads require per-URL consent through the broker under command Allow All and YOLO', async (context) => {
+test('registered web reads skip host consent only under Allow All or YOLO', async (context) => {
   reset();
   const current = await setup(context, (_request, response) => {
     response.writeHead(200, { 'content-type': 'text/plain' });
@@ -282,7 +282,7 @@ test('registered web reads require per-URL consent through the broker under comm
   delete process.env.VS_OMP_ARTIFACTS_ROOT;
   await assert.rejects(execute(), /storage is unavailable/);
   process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
-  let allowed = true;
+  let allowed = false;
   let approvals = 0;
   const tools = new HostTools(
     {
@@ -304,21 +304,25 @@ test('registered web reads require per-URL consent through the broker under comm
       return allowed;
     },
   );
-  for (const mode of ['all', 'yolo'] as const) {
+  const run = (mode: 'all' | 'yolo' | 'rules' | 'ask', check: () => Promise<void>) => {
     tools.setPermissions(mode, true);
     assert.equal(tools.permissions, mode);
-    allowed = true;
-    await tools.run(
+    return tools.run(
       { sessionId: 'owner', owner: 'local', cwd, signal: current.abort.signal, valid: () => true },
-      async () => {
-        const result = (await execute()) as { content: { text: string }[] };
-        assert.equal(JSON.parse(result.content[0]!.text).text, 'BROKER_WEB_DATA');
-        allowed = false;
-        await assert.rejects(execute(), /not approved/);
-      },
+      check,
     );
-  }
-  assert.equal(approvals, 4);
+  };
+  for (const mode of ['rules', 'ask'] as const)
+    await run(mode, async () => {
+      await assert.rejects(execute(), /not approved/);
+    });
+  assert.equal(approvals, 2);
+  for (const mode of ['all', 'yolo'] as const)
+    await run(mode, async () => {
+      const result = (await execute()) as { content: { text: string }[] };
+      assert.equal(JSON.parse(result.content[0]!.text).text, 'BROKER_WEB_DATA');
+    });
+  assert.equal(approvals, 2);
   assert.equal(current.requests.length, 2);
   await assert.rejects(
     tool.execute(randomUUID(), input, AbortSignal.abort(new Error('Stopped')), undefined, native),
