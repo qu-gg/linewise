@@ -10,7 +10,7 @@ import path from 'node:path';
 import { TerminalManager } from '../terminal.js';
 import type { TerminalOptions } from '../terminal.js';
 import { createClientApp } from '../acp.js';
-import { eventuallyNotRunning, notRunning } from './process-liveness.js';
+import { notRunning } from './process-liveness.js';
 
 async function fixture(
   context: TestContext,
@@ -359,8 +359,8 @@ test(
     await manager.kill(request);
     assert.equal((await manager.waitForExit(request)).signal, 'SIGKILL');
     assert.equal(manager.output(request).exitStatus?._meta?.['vs-omp/termination'], 'kill');
-    await eventuallyNotRunning(pids.parent);
-    await eventuallyNotRunning(pids.child);
+    await notRunning(pids.parent);
+    await notRunning(pids.child);
     await manager.release(request);
   },
 );
@@ -449,8 +449,8 @@ test(
     const handle = { sessionId: 'owner', ...(await manager.create(command(source))) };
     const pids = await ready;
     assert.equal((await manager.waitForExit(handle)).exitCode, 0);
-    await eventuallyNotRunning(pids.parent);
-    await eventuallyNotRunning(pids.child);
+    await notRunning(pids.parent);
+    await notRunning(pids.child);
   },
 );
 

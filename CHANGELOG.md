@@ -22,6 +22,10 @@ Feature release for concurrent sessions, native delegation, host identity ground
   guard writes use unique temporary files.
 - Tell host and delegated child models that read paths must be non-empty and
   that `.` is the workspace root.
+- Wait for an owned terminal process group to disappear before reporting exit,
+  and fail closed if its bounded cleanup deadline expires, so `waitForExit`,
+  `kill`, and `release` cannot finish while a background descendant is still
+  live.
 - Add a multi-session workbench lane. **Add Session** starts another independent
   OMP child with its own operation gate, prompt/Stop lifecycle, permission mode,
   follow-up queue, owned terminal/browser pages, grants, approvals/questions,
