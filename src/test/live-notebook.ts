@@ -55,7 +55,7 @@ export async function notebookWorkflow(api: Api, root: string, prompt: Prompt): 
     assert.ok(answer.includes(String(initial)));
     assert.equal(api.status()!.changes.length, 0);
     await ask(
-      `Use notebook_edit exactly once to change only cell 1 of ${file}: set total to ${initial + 50}, keep print(total), and preserve one newline after each of the two lines including the final newline. Use the exact source you just read as expectedSource. Retain all outputs and leave the edit in review. Do not inspect again, retry or execute.`,
+      `Use notebook_edit exactly once to change only cell 1 of ${file}: set total to ${initial + 50}, keep print(total), and preserve one newline after each of the two lines including the final newline. Use expectedSource exactly ${JSON.stringify(before)} and source exactly ${JSON.stringify(after)}. The trailing newline is part of both strings. Retain all outputs and leave the edit in review. Do not inspect again, retry or execute.`,
     );
     await currentCell(fixture.notebook, after);
     const edited = await readFile(fixture.uri.fsPath, 'utf8');
@@ -71,7 +71,7 @@ export async function notebookWorkflow(api: Api, root: string, prompt: Prompt): 
       `I discarded that edit. Inspect ${file} with editor notebook now and report the restored total and retained output from the current cells. Do not edit or execute; do not rely on the previous answer.`,
     );
     await ask(
-      `Apply the same single-cell source change to total ${initial + 50} in ${file} exactly once using notebook_edit and the exact freshly restored source as expectedSource. Keep print(total) and both newlines. Retain outputs, do not inspect again or execute, and leave the result in review.`,
+      `Apply the same single-cell source change to total ${initial + 50} in ${file} exactly once using notebook_edit. Use expectedSource exactly ${JSON.stringify(before)} and source exactly ${JSON.stringify(after)}. Keep print(total) and both newlines, including the final newline. Retain outputs, do not inspect again or execute, and leave the result in review.`,
     );
     assert.equal(await readFile(fixture.uri.fsPath, 'utf8'), edited);
     await api.request!({ v: 1, type: 'keep', id: api.status()!.changes[0]!.id });

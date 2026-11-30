@@ -96,11 +96,13 @@ async function authFixture(failed: boolean) {
 }
 
 function instructions(command: string) {
+  const start = JSON.stringify({ command, action: 'start', pty: true, visibility: 'background' });
+  const ordinary = JSON.stringify({ command: 'printf OTHER_SAFE_WORK', action: 'run' });
   return (
     'Use only bash for this local synthetic human hand-off. Do not read or inspect the script or any files. ' +
-    `Start exactly ${JSON.stringify(command)} with action start, pty true, visibility background. ` +
-    'Then run exactly "printf OTHER_SAFE_WORK" as an ordinary hidden pipe command. ' +
-    'Next use action takeover with the ACTUAL returned start jobId. A human will type directly in that terminal and confirm Resume Agent; never request or send input yourself. ' +
+    `Step 1: call bash exactly with ${start}. Do not add any other keys. ` +
+    `Step 2: before takeover, call bash again exactly with ${ordinary}. This separate ordinary hidden pipe command is required; wait for it to finish. Never skip it, combine it with another step, or add pty, visibility, jobId or any other key. ` +
+    'Step 3: use action takeover with the ACTUAL returned start jobId. A human will type directly in that terminal and confirm Resume Agent; never request or send input yourself. ' +
     'Await the takeover result without output/status polling. Then use action wait ONCE for that same jobId and action stop ONCE for cleanup, even after a nonzero outcome. ' +
     'For takeover/wait/stop include only action and jobId, no other keys even null. Do not retry or create another command. ' +
     'Finally report the actual numeric exit code and success or failure, not the hidden input.'

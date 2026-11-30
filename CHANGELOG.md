@@ -5,6 +5,18 @@
 - Auto-approve web `fetch` URL/redirect consent under **Allow All** and
   **YOLO**. Rules/Ask still prompt for every URL and redirect; browser consent
   remains independent.
+- Allow opt-in live validation against exact free OpenRouter models. Add a
+  no-inference catalog doctor and a local matrix runner over the existing
+  real-model workflows, with separate budget/provider/workflow classification
+  and an optional paid fallback for provider limits; this remains separate from
+  fork CI and release gates.
+- Fix native OMP `task` approval in real sessions. OMP's task approval bypasses
+  ACP `session/request_permission`; the generated config now auto-approves the
+  tool while the Linewise guard still validates the delegation shape and child
+  tools. Live matrix subagents are pinned to the selected model, and concurrent
+  guard writes use unique temporary files.
+- Tell host and delegated child models that read paths must be non-empty and
+  that `.` is the workspace root.
 - Add a multi-session workbench lane. **Add Session** starts another independent
   OMP child with its own operation gate, prompt/Stop lifecycle, permission mode,
   follow-up queue, owned terminal/browser pages, grants, approvals/questions,
