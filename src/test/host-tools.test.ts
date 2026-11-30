@@ -402,7 +402,7 @@ test('outside read authorization includes directories and is consumed once by te
   await assert.rejects(tools.read({ sessionId: scope.sessionId, path: target }), /active prompt/);
 });
 
-test('host brokers read/delete/move preimages and rejects executable side effects and missing adapters', async (context) => {
+test('host brokers read/delete/move preimages and refuses introducing executable shebangs and missing adapters', async (context) => {
   const { scope, cwd } = await setup(context);
   process.env.VS_OMP_ARTIFACTS_ROOT = path.join(cwd, 'private');
   context.after(() => delete process.env.VS_OMP_ARTIFACTS_ROOT);
@@ -448,9 +448,16 @@ test('host brokers read/delete/move preimages and rejects executable side effect
       /Executable-bit/,
     );
     await exchangeMutations(directory, [
+      { op: 'write', path: target, before: '#!/bin/sh\n', content: '#!/bin/sh\necho updated\n' },
+    ]);
+    await exchangeMutations(directory, [
       { op: 'write', path: target, before: null, content: 'const marker = "#!";\n' },
     ]);
     await exchangeMutations(directory, [{ ...move, content: 'moved "#!" marker' }]);
+    await exchangeMutations(directory, [
+      { ...move, before: '#!/bin/sh\n', content: '#!/bin/sh\n' },
+    ]);
+    assert.equal(calls.length, 4);
   });
   const missing = new HostTools(
     { normalize: async (_target, content) => content },
@@ -497,4 +504,39 @@ test('native writes refuse a dirty open buffer before staging review', async (co
     );
   });
   await assert.rejects(exchangeMutations(directory, []), /ENOENT/);
+});
+
+test('generic write permits preserving an existing shebang but refuses introducing one', async (context) => {
+  const { scope } = await setup(context);
+  const writes: string[] = [];
+  let current: string | null = null;
+  const tools = new HostTools(
+    {
+      normalize: async (_target, content) => content,
+      read: async () => current,
+    },
+    {
+      read: async () => '',
+      write: async (_owner, _path, content) => {
+        writes.push(content);
+      },
+    },
+  );
+  await tools.run(scope, async () => {
+    await assert.rejects(
+      tools.write({
+        sessionId: scope.sessionId,
+        path: '/script.py',
+        content: '#!/usr/bin/env python3\n',
+      }),
+      /Executable-bit/,
+    );
+    current = '#!/usr/bin/env python3\nprint("old")\n';
+    await tools.write({
+      sessionId: scope.sessionId,
+      path: '/script.py',
+      content: '#!/usr/bin/env python3\nprint("new")\n',
+    });
+  });
+  assert.deepEqual(writes, ['#!/usr/bin/env python3\nprint("new")\n']);
 });

@@ -8,6 +8,10 @@ export function hasShebang(content: string): boolean {
   return content.startsWith('#!') && !content.startsWith('#![');
 }
 
+export function introducesShebang(before: string | null, after: string): boolean {
+  return hasShebang(after) && (before === null || !hasShebang(before));
+}
+
 const textExtensions = new Set([
   '.txt',
   '.md',

@@ -14,6 +14,9 @@ Feature release for parallel sessions, bounded terminal cleanup, and controlled 
   prerelease assets, tag/checksum binding, and a post-publication
   installation/smoke record before clearing `prerelease` and marking that tag
   latest.
+- Allow native edit, write, move, and rename to preserve an existing leading
+  interpreter shebang. Introducing a shebang is still refused, so scripts
+  remain editable without granting executable-bit authority.
 
 ## 0.1.13
 

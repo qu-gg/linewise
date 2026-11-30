@@ -14,7 +14,7 @@ import type { WorkspaceFiles } from './workspace.js';
 import type { TerminalManager, TerminalCommand, TerminalObservation } from './terminal.js';
 import { MutationBroker, permissionInput, isReviewedService } from './mutations.js';
 import type { Mutation, MutationOrigin } from './mutations.js';
-import { checkedPath, checkedReadPath, hasShebang } from './file-policy.js';
+import { checkedPath, checkedReadPath, introducesShebang } from './file-policy.js';
 import { commandDecision } from './terminal-policy.js';
 import { CommandPermissions, permissionSetting } from './host-permissions.js';
 import { delegationRequest } from './delegation-policy.js';
@@ -71,7 +71,7 @@ export class HostTools {
   private readonly commandPermissions = new CommandPermissions(() => this.assertPermissionIdle());
   constructor(
     private readonly files: Pick<WorkspaceFiles, 'normalize'> &
-      Partial<Pick<WorkspaceFiles, 'isDirty'>>,
+      Partial<Pick<WorkspaceFiles, 'isDirty' | 'read'>>,
     private readonly journal: Pick<ReviewJournal, 'read' | 'write'> &
       Partial<Pick<ReviewJournal, 'authorizeRead' | 'inspect' | 'delete' | 'move'>>,
     private readonly mutationDirectory?: string,
@@ -170,8 +170,11 @@ export class HostTools {
   async write(request: WriteTextFileRequest): Promise<void> {
     const scope = this.current(request.sessionId);
     const content = await this.files.normalize(request.path, request.content);
+    const previous = this.files.read ? await this.files.read(request.path) : null;
     if (this.current(request.sessionId) !== scope)
       throw new Error('Tool request belongs to a retired prompt.');
+    if (introducesShebang(previous, content))
+      throw new Error('Executable-bit side effects are disabled.');
     await this.journal.write(scope.owner, request.path, content, scope.signal, undefined, {
       turnId: scope.turnId,
       tool: 'write',
@@ -273,7 +276,8 @@ export class HostTools {
   ): Promise<string> {
     const content = await this.files.normalize(target, mutation.content);
     this.assertCurrent(scope);
-    if (hasShebang(content)) throw new Error('Executable-bit side effects are disabled.');
+    if (introducesShebang(mutation.before, content))
+      throw new Error('Executable-bit side effects are disabled.');
     if (this.files.isDirty?.(target))
       throw new Error('Save or close the dirty buffer before applying a native edit.');
     await this.journal.write(
@@ -398,7 +402,7 @@ export class HostTools {
       if (destination !== mutation.destination)
         throw new Error('Native mutation path changed after capture.');
       this.assertCurrent(scope);
-      if (hasShebang(mutation.content))
+      if (introducesShebang(mutation.before, mutation.content))
         throw new Error('Executable-bit side effects are disabled.');
       await this.journal.move(
         scope.owner,

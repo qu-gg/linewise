@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hasShebang,
+  introducesShebang,
   lineNumbersForRead,
   pathReason,
   readLineRanges,
@@ -12,6 +13,14 @@ test('only a leading interpreter shebang is executable text', () => {
   assert.equal(hasShebang('#!/bin/sh\n'), true);
   assert.equal(hasShebang('const marker = "#!";\n'), false);
   assert.equal(hasShebang('#![allow(dead_code)]\nfn main() {}\n'), false);
+});
+
+test('introducing a leading interpreter shebang is executable text', () => {
+  assert.equal(introducesShebang(null, '#!/bin/sh\n'), true);
+  assert.equal(introducesShebang('plain\n', '#!/bin/sh\n'), true);
+  assert.equal(introducesShebang('#!/bin/sh\n', '#!/bin/sh\necho updated\n'), false);
+  assert.equal(introducesShebang('#!/bin/sh\n', 'echo updated\n'), false);
+  assert.equal(introducesShebang('plain\n', 'plain\n'), false);
 });
 
 test('privileged URI schemes are refused before a filesystem target is resolved', () => {
