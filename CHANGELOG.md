@@ -14,6 +14,16 @@
   guard writes use unique temporary files.
 - Tell host and delegated child models that read paths must be non-empty and
   that `.` is the workspace root.
+- Add a multi-session workbench lane. **Add Session** starts another independent
+  OMP child with its own operation gate, prompt/Stop lifecycle, permission mode,
+  follow-up queue, owned terminal/browser pages, grants, approvals/questions,
+  context limit and unique mutation/history/config roots. New Session stays
+  sequential in the focused controller. Selecting a live session changes the
+  visible conversation and input target without disconnecting the others; review
+  remains active-only and window-serialized. Live sessions are protected from
+  delete/retention, and root/reload/archive/dispose paths retire every controller.
+  A browser page handle is rejected by another session, and closing one session
+  revokes only that session's owned pages.
 - Recover from terminal cleanup failure without requiring an extension reload.
   The failed tool scope is quarantined, its cause is reported, and reconnecting
   or sending the next prompt creates fresh tools while preserving the session.

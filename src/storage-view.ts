@@ -25,11 +25,11 @@ async function confirm(action: string, detail: string): Promise<boolean> {
   );
 }
 
-async function chooseSession(store: StateStore, removable: boolean) {
+async function chooseSession(store: StateStore, removable: boolean, live: readonly string[] = []) {
   const sessions = store.data.sessions.filter((saved) => {
     if (!removable) return true;
     try {
-      planSessionRemoval(store.data, [saved.id]);
+      planSessionRemoval(store.data, [saved.id], live);
       return true;
     } catch {
       return false;
@@ -70,9 +70,13 @@ async function exportSession(service: StorageMaintenance) {
 }
 
 async function removeSessions(service: StorageMaintenance, retention: boolean) {
-  const picked = retention ? undefined : await chooseSession(service.store, true);
+  const live = service.liveSessionIds();
+  const picked = retention ? undefined : await chooseSession(service.store, true, live);
   const ids = retention
-    ? retentionCandidates(service.store).candidates.slice(0, retentionPolicy.maximumRemovalFiles)
+    ? retentionCandidates(service.store, Date.now(), live).candidates.slice(
+        0,
+        retentionPolicy.maximumRemovalFiles,
+      )
     : picked
       ? [picked.id]
       : [];
@@ -112,6 +116,7 @@ async function cleanOrphans(service: StorageMaintenance) {
 export async function initializeStorage(
   context: vscode.ExtensionContext,
   runner?: StorageRunner,
+  liveSessions: () => readonly string[] = () => [],
 ): Promise<StateStore> {
   const identity = workspaceHost(context);
   const directory = hostStorageDirectory(identity, context.storageUri, context.globalStorageUri);
@@ -119,7 +124,7 @@ export async function initializeStorage(
   const store = new StateStore(directory);
   await store.load();
   reconcileActiveSession(store.data);
-  const service = new StorageMaintenance(store);
+  const service = new StorageMaintenance(store, liveSessions);
   const run = (action: () => Promise<void>) => {
     if (!runner || identity.kind === 'remote' || process.platform !== 'linux')
       throw new Error(

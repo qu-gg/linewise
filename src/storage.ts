@@ -3,6 +3,7 @@ import type { SavedSession, StateStore } from './state.js';
 type StoredState = StateStore['data'];
 type Protection =
   | 'active'
+  | 'connected'
   | 'running'
   | 'pending-review'
   | 'history-recovery'
@@ -40,7 +41,7 @@ function sessionContent(saved: SavedSession) {
   };
 }
 
-function protections(data: StoredState) {
+function protections(data: StoredState, liveIds: readonly string[] = []) {
   const result = new Map<string, Set<Protection>>();
   const protect = (id: string, reason: Protection) => {
     const reasons = result.get(id) ?? new Set<Protection>();
@@ -48,6 +49,7 @@ function protections(data: StoredState) {
     result.set(id, reasons);
   };
   if (data.activeSessionId !== undefined) protect(data.activeSessionId, 'active');
+  for (const id of liveIds) if (id !== data.activeSessionId) protect(id, 'connected');
   for (const change of data.changes) protect(change.sessionId, 'pending-review');
   for (const saved of data.sessions) {
     if (saved.archivedAt !== undefined) protect(saved.id, 'user-archive');
@@ -76,10 +78,14 @@ function reviewTextBytes(changes: StoredState['changes']): number {
   );
 }
 
-export function planSessionRemoval(data: StoredState, ids: readonly string[]): SavedSession[] {
+export function planSessionRemoval(
+  data: StoredState,
+  ids: readonly string[],
+  liveIds: readonly string[] = [],
+): SavedSession[] {
   if (!ids.length || new Set(ids).size !== ids.length)
     throw new Error('Select distinct sessions to remove.');
-  const protectedIds = protections(data);
+  const protectedIds = protections(data, liveIds);
   const known = new Map(data.sessions.map((saved) => [saved.id, saved]));
   if (known.size !== data.sessions.length || [...protectedIds.keys()].some((id) => !known.has(id)))
     throw new Error('Storage references are ambiguous; no sessions can be removed.');
@@ -92,8 +98,8 @@ export function planSessionRemoval(data: StoredState, ids: readonly string[]): S
   });
 }
 
-export function inspectStorage(data: StoredState) {
-  const protectedIds = protections(data);
+export function inspectStorage(data: StoredState, liveIds: readonly string[] = []) {
+  const protectedIds = protections(data, liveIds);
   const known = new Set(data.sessions.map((saved) => saved.id));
   const sessions = data.sessions.map((saved) => ({
     ...sessionContent(saved),

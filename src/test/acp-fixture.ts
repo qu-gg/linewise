@@ -7,6 +7,7 @@ export { promptBlocks, safeError, selectOptions } from '../acp.js';
 
 export const transport = {
   client: undefined as OmpClient | undefined,
+  clients: [] as OmpClient[],
   started: undefined as Parameters<ActualClient['start']>[0] | undefined,
   launches: [] as { kind: 'exec' | 'spawn'; executable: string; args: string[] }[],
   onPrompt: async (_blocks: ContentBlock[]) => {},
@@ -45,6 +46,9 @@ export const execFile = Object.assign(
 export class OmpClient {
   connected = false;
   historyAvailable = false;
+  started: Parameters<ActualClient['start']>[0] | undefined;
+  onPrompt: ((blocks: ContentBlock[]) => Promise<void>) | undefined;
+  onCancel: (() => void) | undefined;
   sessionId = transport.nextSessionId ?? 'native-session';
   configOptions: SessionConfigOption[] = transport.configOptions ?? [
     {
@@ -60,8 +64,10 @@ export class OmpClient {
     readonly log: (message: string) => void = () => {},
   ) {
     transport.client = this;
+    transport.clients.push(this);
   }
   async start(options: Parameters<ActualClient['start']>[0]) {
+    this.started = options;
     transport.started = options;
     transport.launches.push({
       kind: 'spawn',
@@ -74,10 +80,10 @@ export class OmpClient {
     this.connected = false;
   }
   async cancel() {
-    transport.onCancel();
+    (this.onCancel ?? transport.onCancel)();
   }
   async prompt(blocks: ContentBlock[]) {
-    await transport.onPrompt(blocks);
+    await (this.onPrompt ?? transport.onPrompt)(blocks);
     return { stopReason: 'end_turn' };
   }
   async setConfig(id: string, value: string) {

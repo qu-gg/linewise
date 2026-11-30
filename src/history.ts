@@ -151,7 +151,7 @@ function snapshot(context: HistoryContext): HistorySnapshot {
 }
 
 async function resumePrivateSession(fileName: string, context: HistoryContext): Promise<void> {
-  const artifacts = process.env.VS_OMP_ARTIFACTS_ROOT;
+  const artifacts = process.env.VS_OMP_SESSION_DIR ?? process.env.VS_OMP_ARTIFACTS_ROOT;
   if (!artifacts || !context.switchSession)
     throw new Error('Private session resume is unavailable.');
   const root = await realpath(artifacts);
