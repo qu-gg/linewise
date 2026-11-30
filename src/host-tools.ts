@@ -99,22 +99,22 @@ export class HostTools {
   private get privateRoot(): string | undefined {
     return this.mutationDirectory && path.dirname(this.mutationDirectory);
   }
-
   get permissions(): PermissionMode {
     return this.commandPermissions.value;
   }
-
   setPermissions(mode: PermissionMode, confirmed = false): void {
     this.commandPermissions.set(mode, confirmed);
   }
-
+  private readonly fetchApproval: RequestApproval = (prompt, signal, valid) =>
+    this.permissions === 'all' || this.permissions === 'yolo'
+      ? Promise.resolve(valid())
+      : this.requestApproval(prompt, signal, valid);
   private assertPermissionIdle(): void {
     if (!vscode.workspace.isTrusted || this.scope || this.closing || this.failed)
       throw new Error(
         'Command permissions cannot change before command cleanup in a trusted workspace.',
       );
   }
-
   async run<Result>(scope: ToolScope, action: () => Promise<Result>): Promise<Result> {
     this.begin(scope);
     let completed = false;
@@ -303,7 +303,7 @@ export class HostTools {
       },
     };
     if (mutation.op === 'fetch')
-      return fetchWeb(mutation.request, serviceScope, this.requestApproval);
+      return fetchWeb(mutation.request, serviceScope, this.fetchApproval);
     if (mutation.op === 'task')
       return executeWorkspaceTask(mutation.request, serviceScope, this.terminalManager(scope));
     if (isReviewedService(mutation)) {
