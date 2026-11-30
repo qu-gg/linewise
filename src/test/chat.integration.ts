@@ -364,8 +364,7 @@ async function nativeHandoffTransition(
     const before = await providerContext();
     assert.equal(before.fixtureReply[0].arguments.action, 'takeover');
     await terminalControlsHandshake(root, owned, action);
-    for (const message of [{ type: 'new' }, { type: 'permissions', mode: 'rules' }])
-      await assert.rejects(request(message), /current operation/);
+    await assert.rejects(request({ type: 'permissions', mode: 'rules' }), /current operation/);
     await heldSessionControls(api);
     const handoffId = api.status()!.sessionId!;
     await request({ type: 'queuePrompt', text: 'MUST_NOT_RUN_AFTER_ROOT_TRANSITION' });

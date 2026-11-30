@@ -95,6 +95,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
             request.id &&
             this.controllerFor(request.id)?.isLive,
           )),
+      newSessionAvailable: () => !this.operation,
       connected: () => this.current()?.status().connected ?? false,
       reconnect: () => this.connectFocused(),
       drain: () => this.current()?.drain() ?? Promise.resolve(),
@@ -203,11 +204,6 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
 
   private async newSession(): Promise<void> {
     if (this.operation) throw new Error('Wait for the current operation to finish.');
-    if (this.current()?.isBusy) {
-      // A refused session transition still retires the focused session's authority.
-      this.view.clearGrants();
-      throw new Error('Wait for the current operation to finish.');
-    }
     const previous = this.current();
     const controller = this.createController();
     this.store.data.activeSessionId = undefined;

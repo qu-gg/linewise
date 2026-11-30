@@ -133,6 +133,23 @@ test('session rows show connected and running status', () => {
   action('close');
 });
 
+test('background session rows flag pending approvals and questions', () => {
+  update({
+    sessions: [
+      { ...sessions[0], active: false, approvalCount: 1, questionCount: 0 },
+      { ...sessions[1], archived: false, approvalCount: 0, questionCount: 2 },
+    ],
+  });
+  message({ type: 'showSessions' });
+  const approvals = element('.session-open[data-id="one"] .session-attention');
+  const questions = element('.session-open[data-id="two"] .session-attention');
+  assert.equal(approvals.title, '1 approval required');
+  assert.equal(approvals.textContent, '1');
+  assert.equal(questions.title, '2 questions waiting');
+  assert.equal(questions.textContent, '2');
+  action('close');
+});
+
 test('inactive empty sessions stay out of the picker while the active empty chat remains named', () => {
   const now = Date.now();
   update({

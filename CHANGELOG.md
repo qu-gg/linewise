@@ -33,6 +33,8 @@ Feature release for concurrent sessions, native delegation, host identity ground
   root/reload/archive/dispose paths retire every controller. A browser page
   handle is rejected by another session, and closing one session revokes only
   that session's owned pages.
+  The picker flags background sessions waiting on an approval or question, and
+  New Session remains available while another session is prompting.
 - Recover from terminal cleanup failure without requiring an extension reload.
   The failed tool scope is quarantined, its cause is reported, and reconnecting
   or sending the next prompt creates fresh tools while preserving the session.

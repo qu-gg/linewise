@@ -73,6 +73,20 @@ function sessionPending(session, ui) {
     : '';
 }
 
+function sessionAttention(session, ui) {
+  const approvals = session.approvalCount ?? 0;
+  const questions = session.questionCount ?? 0;
+  const total = approvals + questions;
+  if (!total) return '';
+  const label = [
+    approvals ? `${approvals} approval${approvals === 1 ? '' : 's'} required` : '',
+    questions ? `${questions} question${questions === 1 ? '' : 's'} waiting` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  return `<span class="session-attention" title="${ui.escape(label)}" aria-label="${ui.escape(label)}">${ui.icon('bell')}<span>${total}</span></span>`;
+}
+
 function sessionTurns(session) {
   if (!(session.turns > 0)) return '';
   return `<span class="session-turns">${session.turns} ${session.turns === 1 ? 'prompt' : 'prompts'}</span>`;
@@ -92,7 +106,7 @@ function sessionLive(session) {
 }
 
 function sessionMeta(session, ui) {
-  const parts = `${sessionLive(session)}${sessionDiff(session)}${sessionTime(session, ui)}${sessionPending(session, ui)}${sessionTurns(session)}${sessionContext(session)}`;
+  const parts = `${sessionLive(session)}${sessionDiff(session)}${sessionTime(session, ui)}${sessionPending(session, ui)}${sessionAttention(session, ui)}${sessionTurns(session)}${sessionContext(session)}`;
   return parts ? `<small>${parts}</small>` : '';
 }
 

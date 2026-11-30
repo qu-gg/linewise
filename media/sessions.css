@@ -209,6 +209,17 @@
 .session-pending .codicon {
   font-size: 12px;
 }
+.session-attention {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  color: var(--vscode-notificationsWarningIcon-foreground, var(--vscode-editorWarning-foreground));
+  font-variant-numeric: tabular-nums;
+}
+.session-attention .codicon {
+  font-size: 12px;
+}
 .session-row-actions {
   position: absolute;
   right: 3px;

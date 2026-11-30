@@ -290,7 +290,6 @@ test('Stop during host command approval rejects late allow and preserves operati
   };
   const pending = host.request({ type: 'prompt', text: 'Await command approval' });
   const card = await pendingApproval(host);
-  await assert.rejects(host.request({ type: 'new' }), /current operation/);
   await assert.rejects(host.request({ type: 'keepAll' }), /current operation/);
   await host.request({ type: 'cancel' });
   await pending;
