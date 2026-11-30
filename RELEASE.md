@@ -29,7 +29,8 @@ Local acceptance records the authenticated GitHub maintainer login in the legacy
 3. Download the exact hosted candidate. Inspect inventory/licenses/checksum, extract and run native tests, install into a fresh isolated workbench, and verify reopening/update behavior. Preserve the candidate bytes and failed evidence.
 4. A maintainer performs actual desktop/narrow review and permission/Stop smoke on that exact artifact. A fixture runner cannot invent human approval. Record explicit rollback/scope acknowledgements and run official local acceptance from a clean matching checkout.
 5. Dispatch phase `publish` with exact successful candidate run, bounded acceptance JSON, intended visibility, and explicit publication approval. Preflight rechecks current-main, actor/destination, candidate provenance, complete deterministic gate, audit, exact bytes/licenses, and all acceptance flags. Approval is an input, not authorization to skip those checks.
-6. The protected publish job rechecks visibility/current-main/unused tag/checksum, creates a draft with only exact approved assets, downloads and byte-compares them, then publishes a prerelease. After the final install/smoke from the downloaded published VSIX, mark that exact release latest before announcing support.
+6. The protected publish job rechecks visibility/current-main/unused tag/checksum, creates a draft with only exact approved assets, downloads and byte-compares them, then publishes a prerelease. It never marks latest.
+7. Download the published prerelease assets, install that exact VSIX, and complete the final published-package smoke. Record the published installation/smoke attestation and dispatch phase `promote` with the exact tag, bounded JSON, intended visibility, and explicit promotion approval. Promote rechecks maintainer/visibility/current-main, tag target, published prerelease state, exact downloaded assets, candidate/acceptance checksums, and the published installation/smoke record before clearing `prerelease` and marking that exact tag latest; it then verifies the latest release identity. Approval is an input, not authorization to skip those checks.
 
 Any source/version/manifest/UI/runtime change invalidates previous-byte acceptance for a new release. Historical successful candidates must not be relabeled as Linewise acceptance. Do not upload raw model logs, profiles, private runbooks, crash dumps, or arbitrary generated notes.
 
@@ -45,6 +46,16 @@ npm run release:accept -- reports/candidate reports/acceptance.json \
 ```
 
 `release:accept` requires a clean matching commit, actual branded CLI versions, a fresh dependency audit, the complete release/native/crash gate, and an extracted exact-VSIX native check. It writes a new-only mode-0600 attestation outside the candidate directory. It does not bypass or automate owner desktop smoke.
+
+After publication, download the **published** prerelease (not the candidate artifact), install that exact VSIX, and run the published-package smoke. Then record the post-publication attestation:
+
+```sh
+gh release download <tag> --repo qu-gg/linewise --dir reports/published
+npm run release:promote -- record reports/published reports/promotion.json \
+  --published-install-smoke-passed
+```
+
+`release:promote record` revalidates the downloaded candidate/acceptance assets and VSIX checksum before writing a new-only mode-0600 attestation outside the published directory. The flag is an operator attestation, not cryptographic proof that installation occurred. Dispatch phase `promote` with `tag`, that bounded JSON, intended visibility, and `approve_promotion` only after the install/smoke. The workflow rejects draft, already-stable, mismatched, or unverified releases, and verifies that the selected tag is the latest release after promotion.
 
 For v0.1.13, use `--rollback=passed` only after testing an update from the published v0.1.12 package. Do not claim a rollback test that did not happen; restoring an extension never restores workspace files, provider state, memory or external effects.
 

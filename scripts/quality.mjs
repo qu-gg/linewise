@@ -28,6 +28,7 @@ const tasks = {
       'quality/metrics.test.mjs',
       'quality/architecture.test.mjs',
       'quality/release.test.mjs',
+      'quality/release-promotion.test.mjs',
       'quality/version.test.mjs',
       'quality/live.test.mjs',
       'quality/live-transport.test.mjs',
