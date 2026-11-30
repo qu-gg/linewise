@@ -375,7 +375,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       canCompact: false,
       canInspectContext: false,
       browserUrl: '',
-      host: vscode.env.remoteName ?? 'Local',
+      host: this.view.hostLabel(),
       workspace: vscode.workspace.workspaceFolders?.[0]?.name ?? '',
       error: this.windowError,
       ...this.view.chat.presentation(),

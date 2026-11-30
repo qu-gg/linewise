@@ -10,6 +10,9 @@ import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
 import { ActiveGrants, SessionGrants } from './session-grants.js';
 import { canonicalTempRoot } from './path-guard.js';
+import { hostLabel, type HostIdentity } from './host-identity.js';
+import { assertWorkspaceRoot, savedWorkspaceRoot } from './host-root.js';
+import { workspaceHost } from './storage-view.js';
 import {
   OMP_TESTED_VERSION,
   ompVersionRequirement,
@@ -211,6 +214,18 @@ export class HostView {
     await this.addFileContext(vscode.Uri.parse(uri));
   }
 
+  host(): HostIdentity {
+    return workspaceHost(this.context);
+  }
+
+  hostLabel(): string {
+    try {
+      return hostLabel(this.host());
+    } catch {
+      return 'Unsupported workspace host';
+    }
+  }
+
   root(session?: SavedSession): vscode.WorkspaceFolder {
     const roots = vscode.workspace.workspaceFolders;
     if (!vscode.workspace.isTrusted) {
@@ -218,15 +233,8 @@ export class HostView {
       throw new Error('Trust this workspace before running OMP.');
     }
     if (!roots?.length) throw new Error('Open a workspace folder to start OMP.');
-    if (
-      roots.some(
-        (folder) =>
-          !['file', 'vscode-remote'].includes(folder.uri.scheme) ||
-          folder.uri.authority !== roots[0]!.uri.authority,
-      )
-    )
-      throw new Error("Only filesystem roots on this window's workspace host are supported.");
-    if (session) return this.savedRoot(session, roots);
+    const identity = this.host();
+    if (session) return savedWorkspaceRoot(identity, roots, session.root);
     return (
       (vscode.window.activeTextEditor &&
         vscode.workspace.getWorkspaceFolder(vscode.window.activeTextEditor.document.uri)) ||
@@ -236,19 +244,7 @@ export class HostView {
 
   assertRoot(root: vscode.WorkspaceFolder): void {
     this.root();
-    if (
-      !vscode.workspace.workspaceFolders!.some(
-        (folder) => folder.uri.toString() === root.uri.toString(),
-      )
-    )
-      throw new Error('The workspace root changed during connection.');
-  }
-
-  private savedRoot(session: SavedSession, roots: readonly vscode.WorkspaceFolder[]) {
-    const original = roots.find((folder) => folder.uri.toString() === session.root);
-    if (!original)
-      throw new Error("This session's folder is no longer open. Reopen it or start a new session.");
-    return original;
+    assertWorkspaceRoot(this.host(), vscode.workspace.workspaceFolders!, root);
   }
 
   async switchSession(): Promise<void> {
@@ -273,21 +269,26 @@ export class HostView {
     ) => Promise<{ stdout: string }>,
   ) {
     const root = this.root();
-    const result = await run(executable, ['--version'], {
-      cwd: root.uri.fsPath,
-      timeout: 15_000,
-      maxBuffer: 65536,
-    });
+    const label = this.hostLabel();
+    let result: { stdout: string };
+    try {
+      result = await run(executable, ['--version'], {
+        cwd: root.uri.fsPath,
+        timeout: 15_000,
+        maxBuffer: 65536,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`OMP could not be discovered on ${label}: ${message}`, { cause: error });
+    }
     if (!supportsOmpVersion(result.stdout))
-      throw new Error(`${ompVersionRequirement()} is required; found ${result.stdout.trim()}.`);
+      throw new Error(
+        `${ompVersionRequirement()} is required on ${label}; found ${result.stdout.trim() || 'no version'}.`,
+      );
     const version = parseOmpVersion(result.stdout) ?? result.stdout.trim();
-    this.output.appendLine(
-      `Runtime: ${version}; host: ${vscode.env.remoteName ?? 'local'}; root: ${root.uri.fsPath}`,
-    );
+    this.output.appendLine(`Runtime: ${version}; host: ${label}; root: ${root.uri.toString()}`);
     const tested = version === OMP_TESTED_VERSION ? '' : ` (tested with ${OMP_TESTED_VERSION})`;
-    await vscode.window.showInformationMessage(
-      `OMP ${version} is available on ${vscode.env.remoteName ?? 'the local workspace host'}${tested}.`,
-    );
+    await vscode.window.showInformationMessage(`OMP ${version} is available on ${label}${tested}.`);
   }
 
   async editPrompt(id: string, branch: () => Promise<void>) {

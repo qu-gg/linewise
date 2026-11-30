@@ -1,6 +1,7 @@
 import { readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { selectOptions, OmpClient } from './acp.js';
+import { remoteFailure } from './remote-failure.js';
 import { HostTools, toolConfiguration } from './host-tools.js';
 import {
   instructionArguments,
@@ -365,11 +366,15 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
   const { view, store, executable, saved, permissions, replace, launch, roots } = host;
   const root = view.root(saved);
   const sessionFile = await resumeArtifact(roots.sessions, saved);
-  const backend = await host.run(executable, ['config', 'get', 'memory.backend', '--json'], {
-    cwd: root.uri.fsPath,
-    timeout: 15_000,
-    maxBuffer: 65536,
-  });
+  const backend = await host
+    .run(executable, ['config', 'get', 'memory.backend', '--json'], {
+      cwd: root.uri.fsPath,
+      timeout: 15_000,
+      maxBuffer: 65536,
+    })
+    .catch((error) => {
+      throw remoteFailure(view, 'OMP discovery failed', error);
+    });
   const config = await startupConfig(
     roots.config,
     JSON.parse(backend.stdout).value,
@@ -409,7 +414,9 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
       model: launch?.selector,
     },
     (target) => view.journal.inspect(target),
-  );
+  ).catch((error) => {
+    throw remoteFailure(view, 'OMP could not start', error);
+  });
   await applyStartupModel(client, store, saved, host.configuredModel, launch);
   view.assertRoot(root);
   const binding = await bindConnectedSession(
