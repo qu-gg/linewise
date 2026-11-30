@@ -25,6 +25,7 @@ export interface RemoteSetup {
 export async function setup(context: TestContext, remote?: RemoteSetup) {
   reset();
   transport.client = undefined;
+  transport.clients.length = 0;
   transport.backend = 'local';
   transport.version = OMP_TESTED_VERSION;
   transport.versionError = undefined;

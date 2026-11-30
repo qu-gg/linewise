@@ -90,6 +90,20 @@
 .session-new:hover:not(:disabled) {
   background: var(--vscode-toolbar-hoverBackground);
 }
+.session-add {
+  margin-top: 4px;
+}
+.session-live {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vscode-testing-iconPassed);
+}
+.session-live.running {
+  background: var(--vscode-progressBar-background);
+}
 .session-results {
   flex: 1;
   min-height: 0;

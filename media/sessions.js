@@ -83,8 +83,16 @@ function sessionContext(session) {
   return `<span class="session-turns session-context" title="Attached context">${session.attachments} ${session.attachments === 1 ? 'context' : 'contexts'}</span>`;
 }
 
+function sessionLive(session) {
+  if (session.running)
+    return '<span class="session-live running" title="Session running" aria-label="Session running"></span>';
+  if (session.connected)
+    return '<span class="session-live" title="Session connected" aria-label="Session connected"></span>';
+  return '';
+}
+
 function sessionMeta(session, ui) {
-  const parts = `${sessionDiff(session)}${sessionTime(session, ui)}${sessionPending(session, ui)}${sessionTurns(session)}${sessionContext(session)}`;
+  const parts = `${sessionLive(session)}${sessionDiff(session)}${sessionTime(session, ui)}${sessionPending(session, ui)}${sessionTurns(session)}${sessionContext(session)}`;
   return parts ? `<small>${parts}</small>` : '';
 }
 
@@ -185,19 +193,29 @@ function panelHeader(state, ui, kind) {
   return `<header><h2 id="sessions-heading">Sessions</h2><span class="session-header-actions">${stop}${control('refresh', 'refresh', 'Refresh Sessions', '', ui)}${control('toggleSearch', 'search', 'Search Sessions', '', ui, false, display.searchOpen)}${control('filters', 'filter', 'Filter Sessions', '', ui, false, display.filtersOpen)}${tail}</span></header>`;
 }
 
-function panelFields(state, ui, kind) {
+function searchFields(ui) {
   const search = display.searchOpen
     ? `<label class="session-search">${ui.icon('search')}<input id="session-search" type="search" aria-label="Search Sessions" placeholder="Search sessions" value="${ui.escape(display.filter)}"></label>`
     : '';
   const filters = display.filtersOpen
     ? `<div class="session-filters" role="group" aria-label="Session Filters"><label><input id="session-show-archived" type="checkbox" ${display.showArchived ? 'checked' : ''}><span>Show archived</span></label></div>`
     : '';
+  return `${search}${filters}`;
+}
+
+function sessionNotice(state, ui, kind) {
+  if (kind !== 'session-surface' || !(state.approval || state.question)) return '';
+  return `<button type="button" class="text-button secondary" data-session="close">${ui.icon('bell')}${state.question ? 'Has Questions' : 'Needs Approval'}</button>`;
+}
+
+function addSessionButton(state, ui) {
+  const disabled = state.canAddSession === false || state.connecting;
+  return `<button type="button" class="session-new session-add" data-session="add" ${disabled ? 'disabled' : ''}>${ui.icon('add')}<span>Add Session</span></button>`;
+}
+
+function panelFields(state, ui, kind) {
   const busy = state.busy || state.connecting;
-  const notice =
-    kind === 'session-surface' && (state.approval || state.question)
-      ? `<button type="button" class="text-button secondary" data-session="close">${ui.icon('bell')}${state.question ? 'Has Questions' : 'Needs Approval'}</button>`
-      : '';
-  return `${search}${filters}<button type="button" class="session-new" data-session="new" ${busy ? 'disabled' : ''}>${ui.icon('add')}<span>New Session</span></button>${notice}`;
+  return `${searchFields(ui)}<button type="button" class="session-new" data-session="new" ${busy ? 'disabled' : ''}>${ui.icon('add')}<span>New Session</span></button>${addSessionButton(state, ui)}${sessionNotice(state, ui, kind)}`;
 }
 
 function panel(state, ui, kind) {
@@ -247,6 +265,10 @@ function actionsFor(send, state, id) {
     new: () => {
       if (!isWide()) display.open = false;
       send('new');
+    },
+    add: () => {
+      if (!isWide()) display.open = false;
+      send('addSession');
     },
   };
 }

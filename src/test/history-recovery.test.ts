@@ -208,6 +208,14 @@ test('editing a prompt archives its recovery copy instead of a duplicate live se
   assert.equal(listed.active, false);
 });
 
+test('retry uses the focused view edit acknowledgement', async (context) => {
+  const { host } = await recoveryFixture(context, 'archive');
+  const last = host.status()!.turns.at(-1)!;
+  await host.request({ type: 'retryTurn', id: last.id });
+  assert.equal(host.status()!.turns.at(-1)!.prompt, last.prompt);
+  assert.equal(host.status()!.turns.at(-1)!.status, 'completed');
+});
+
 test('forking a prompt preserves a selected Ask permission mode', async (context) => {
   const { host } = await recoveryFixture(context, 'archive');
   await host.request({ type: 'permissions', mode: 'ask' });

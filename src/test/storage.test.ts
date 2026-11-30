@@ -16,6 +16,31 @@ function turn(): Turn {
   return { id: 'turn', prompt: 'private prompt', status: 'completed', startedAt: 10, blocks: [] };
 }
 
+test('every live session is protected from deletion and retention', () => {
+  const data = {
+    version: 1 as const,
+    activeSessionId: 'active',
+    sessions: [saved('active'), saved('background'), saved('idle')],
+    changes: [],
+  };
+  assert.deepEqual(
+    inspectStorage(data, ['background']).sessions.map((session) => [
+      session.id,
+      session.protectedBy,
+    ]),
+    [
+      ['active', ['active']],
+      ['background', ['connected']],
+      ['idle', []],
+    ],
+  );
+  assert.throws(
+    () => planSessionRemoval(data, ['background'], ['background']),
+    /protected by active work/,
+  );
+  assert.equal(planSessionRemoval(data, ['idle'], ['background'])[0]!.id, 'idle');
+});
+
 test('empty storage inventory is exact, non-destructive and never schedules deletion', () => {
   const data = { version: 1 as const, sessions: [], changes: [] };
   const inventory = inspectStorage(data);
@@ -276,6 +301,7 @@ test('inspection retains protected session metadata after missing native history
   const original = host.storedState!();
   const stateFile = path.join(host.storage, 'state.json');
   const committed = await readFile(stateFile, 'utf8');
+  await host.request({ type: 'disconnect' });
   await fixture.commands.get('omp.sessions')!();
   await assert.rejects(
     host.request({ type: 'resumeSession', id: original.activeSessionId }),
