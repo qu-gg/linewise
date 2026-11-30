@@ -5,6 +5,32 @@
 - Auto-approve web `fetch` URL/redirect consent under **Allow All** and
   **YOLO**. Rules/Ask still prompt for every URL and redirect; browser consent
   remains independent.
+- Enable native OMP `task` for delegated subagents. The child may use `read`,
+  `grep`, and `glob` inside its workspace, plus `edit` through the parent review
+  gate. Child edits carry an opaque child session id and remain in the parent's
+  pending Keep/Undo journal; the child never owns a separate review. Shells,
+  terminals, web, browser, questions, task spawning, rename, code actions,
+  notebook edits, todo, memory tools, `write`, `move`, and `delete` are blocked
+  before execution.
+- Rename the VS Code task runner extension tool from `task` to `workspace_task`
+  so the native OMP `task` tool can be enabled without a name collision.
+  `workspace_task` keeps its exact-name/source schema and approval path.
+- Add a deterministic native child fixture that starts OMP's real child runtime
+  with a fake provider and no network. It checks guard loading, exact child tool
+  scope, outside-root/private/mutation refusal, and parent Stop abort.
+- Append a bounded, runtime-reported child usage/status summary to the parent
+  `task` result. It shows only child fields OMP reports (`id`, agent, status,
+  tokens, context window, input/output) and hides unknown values instead of
+  inventing zeros. The parent footer remains aggregate-only. The native fixture
+  now starts two children and verifies parent Stop aborts both.
+- Auto-approve guard-bounded native `task` calls in the generated OMP config so
+  delegation reaches the guard instead of OMP's ACP elicitation prompt, and accept
+  the inert empty `context` that batch-capable models attach to a single task.
+  Add a two-turn real-model live case for child read, reported usage,
+  parent-reviewed edit, and Discard.
+- Isolate the managed-shell Node shim by host version and rewrite it from the
+  current executable, so a stale shim from another VS Code host cannot pin an
+  older Node runtime.
 
 ## 0.1.12
 

@@ -336,12 +336,11 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   }
 
   private update(notification: SessionNotification): void {
-    if (notification.sessionId !== this.client?.sessionId) return;
     this.commands = applyNotification(
       this.client!,
       this.view.active(),
       this.currentTurn,
-      notification.update,
+      notification,
       this.commands,
       this.connecting,
     );

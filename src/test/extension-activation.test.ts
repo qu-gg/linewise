@@ -48,7 +48,11 @@ test('host refuses untrusted, missing and unsupported workspace roots without re
   assert.equal(host.status()!.busy, false);
   const generated = await readFile(path.join(host.storage, 'session-config.json'), 'utf8');
   const configuration = JSON.parse(generated);
-  assert.deepEqual(configuration.tools, { xdev: false, approvalMode: 'write' });
+  assert.deepEqual(configuration.tools, {
+    xdev: false,
+    approvalMode: 'write',
+    approval: { task: 'allow' },
+  });
   assert.deepEqual(configuration.bash, { direnv: 'off', autoBackground: { enabled: false } });
   assert.deepEqual(configuration.async, { enabled: false });
   assert.deepEqual(configuration.launch, { enabled: false });
@@ -57,7 +61,9 @@ test('host refuses untrusted, missing and unsupported workspace roots without re
     toolCallTimeoutMs: EXTENSION_HANDLER_TIMEOUT_MS,
   });
   assert.ok(
-    transport.started!.args.includes('read,write,todo,retain,recall,memory_edit,edit,bash'),
+    transport.started!.args.includes(
+      'read,write,todo,retain,recall,memory_edit,edit,bash,task,grep,glob',
+    ),
   );
   assert.equal(transport.started!.cwd, host.root);
 });

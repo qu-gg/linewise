@@ -91,6 +91,7 @@ test('live inference requires opt-in, an exact model and bounded limits', () => 
     'instructions',
   );
   assert.equal(liveSettings({ ...enabled, VS_OMP_LIVE_CASE: 'editor' }).scenario, 'editor');
+  assert.equal(liveSettings({ ...enabled, VS_OMP_LIVE_CASE: 'delegation' }).scenario, 'delegation');
   assert.equal(liveSettings({ ...enabled, VS_OMP_LIVE_CASE: 'questions' }).scenario, 'questions');
   assert.equal(
     liveSettings({ ...enabled, VS_OMP_LIVE_CASE: 'mixed-questions' }).scenario,

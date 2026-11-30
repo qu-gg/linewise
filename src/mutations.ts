@@ -61,11 +61,16 @@ export function isReviewedService(
 ): mutation is Extract<Mutation, { op: 'rename' | 'code_action' | 'notebook_edit' }> {
   return ['rename', 'code_action', 'notebook_edit'].includes(mutation.op);
 }
+export const mutationOrigin = z
+  .object({ sessionId: z.string().min(1).max(200), agent: z.literal('sub') })
+  .strict();
+export type MutationOrigin = z.infer<typeof mutationOrigin>;
 const requestSchema = z
   .object({
     id: z.uuid(),
     scope: z.uuid().optional(),
     toolCallId: toolIdentity.optional(),
+    origin: mutationOrigin.optional(),
     mutations: z.array(mutationSchema).max(8),
   })
   .strict();
@@ -122,9 +127,10 @@ export async function stageMutation(
   mutations: Mutation[],
   scope?: string,
   toolCallId?: string,
+  origin?: MutationOrigin,
 ): Promise<void> {
   await privateDirectory(directory);
-  const request = requestSchema.parse({ id, mutations, scope, toolCallId });
+  const request = requestSchema.parse({ id, mutations, scope, toolCallId, origin });
   const target = path.join(directory, `request-${request.id}.json`);
   await writeFile(`${target}.tmp`, JSON.stringify(request), { mode: 0o600, flag: 'wx' });
   await rename(`${target}.tmp`, target);
@@ -182,7 +188,11 @@ export async function exchangeMutation(
 export async function serveMutation(
   directory: string,
   id: string,
-  apply: (mutation: Mutation, toolCallId?: string) => Promise<string | null>,
+  apply: (
+    mutation: Mutation,
+    toolCallId?: string,
+    origin?: MutationOrigin,
+  ) => Promise<string | null>,
   scope?: string,
 ): Promise<boolean> {
   if (!z.uuid().safeParse(id).success) throw new Error('Invalid mutation identity.');
@@ -198,7 +208,7 @@ export async function serveMutation(
     if (request.scope !== scope) throw new Error('Mutation belongs to a retired prompt.');
     let text: string | null = null;
     for (const mutation of request.mutations) {
-      text = await apply(mutation, request.toolCallId);
+      text = await apply(mutation, request.toolCallId, request.origin);
       completed++;
     }
     result = { id, ok: true, text };
@@ -232,7 +242,11 @@ export class MutationBroker {
 
   constructor(
     private readonly directory: string,
-    private readonly apply: (mutation: Mutation, toolCallId?: string) => Promise<string | null>,
+    private readonly apply: (
+      mutation: Mutation,
+      toolCallId?: string,
+      origin?: MutationOrigin,
+    ) => Promise<string | null>,
     private readonly signal: AbortSignal,
   ) {}
 
@@ -292,10 +306,10 @@ export class MutationBroker {
         await serveMutation(
           this.directory,
           id,
-          async (mutation, toolCallId) => {
+          async (mutation, toolCallId, origin) => {
             this.signal.throwIfAborted();
             if (this.closed) throw new Error('Mutation belongs to a retired prompt.');
-            return this.apply(mutation, toolCallId);
+            return this.apply(mutation, toolCallId, origin);
           },
           this.id,
         );
@@ -366,8 +380,9 @@ export async function exchangeMutations(
   mutations: Mutation[],
   signal?: AbortSignal,
   toolCallId?: string,
+  origin?: MutationOrigin,
 ): Promise<void> {
-  await exchangeResult(directory, mutations, signal, toolCallId);
+  await exchangeResult(directory, mutations, signal, toolCallId, origin);
 }
 
 export async function exchangeResult(
@@ -375,6 +390,7 @@ export async function exchangeResult(
   mutations: Mutation[],
   signal?: AbortSignal,
   toolCallId?: string,
+  origin?: MutationOrigin,
 ): Promise<string | null> {
   signal?.throwIfAborted();
   const scope = await activeScope(directory);
@@ -394,7 +410,7 @@ export async function exchangeResult(
       watcher.on('close', () => reject(new Error('Native mutation response wait closed.')));
     });
     const publish = async () => {
-      await stageMutation(directory, id, mutations, scope.id, toolCallId);
+      await stageMutation(directory, id, mutations, scope.id, toolCallId, origin);
       await assertScope();
     };
     await Promise.all([publish(), completed]);

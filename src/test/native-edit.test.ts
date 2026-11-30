@@ -42,11 +42,13 @@ async function setup(context: TestContext) {
   await writeFile(source, 'before');
   const native = { cwd: root, sessionManager: { getSessionId: () => 'durable' } };
   const results: Mutation[] = [];
+  const origins: unknown[] = [];
   let failCommit = false;
   const broker = new MutationBroker(
     path.join(artifacts, 'mutations'),
-    async (mutation) => {
+    async (mutation, _toolCallId, origin) => {
       results.push(mutation);
+      origins.push(origin);
       if (failCommit) throw new Error('commit failed');
       return null;
     },
@@ -80,6 +82,7 @@ async function setup(context: TestContext) {
     event,
     execute,
     results,
+    origins,
     tool,
     api,
     failCommit: (value: boolean) => {
@@ -134,6 +137,28 @@ test('native adapter captures write/delete/move without granting the parser file
   );
   for (const event of ['session_tree', 'session_switch', 'session_shutdown'])
     current.handlers.get(event)!();
+});
+
+test('native adapter tags child edits with the child session origin', async (context) => {
+  const current = await setup(context);
+  const id = randomUUID();
+  const child = { ...current.native, agent: { kind: 'sub' as const } };
+  const input = {
+    input: JSON.stringify({ path: current.source, op: 'update', content: 'child edit' }),
+  };
+  await current.handlers.get('tool_call')!({ toolName: 'edit', toolCallId: id, input }, child);
+  try {
+    const result = (await current.tool.execute(id, input, undefined, undefined, child)) as {
+      isError: boolean;
+    };
+    assert.equal(result.isError, false);
+  } finally {
+    await current.handlers.get('tool_result')!(
+      { ...current.event, toolName: 'edit', toolCallId: id },
+      child,
+    );
+  }
+  assert.deepEqual(current.origins.at(-1), { sessionId: 'durable', agent: 'sub' });
 });
 
 test('native adapter refuses stale, aliased, uncaptured, malformed and partially failed plans', async (context) => {
