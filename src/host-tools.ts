@@ -56,9 +56,6 @@ type ActiveScope = ToolScope & {
 };
 
 export const toolConfiguration = {
-  // OMP's task approval does not use ACP request_permission; without this
-  // policy the ACP UI has no approval form and the task is denied before the
-  // validated read-only delegation guard runs.
   tools: { xdev: false, approvalMode: 'write', approval: { task: 'allow' } },
   bash: { direnv: 'off', autoBackground: { enabled: false } },
   async: { enabled: false },
