@@ -43,7 +43,7 @@ interface ViewActions {
   queue: (request: QueueRequest) => Promise<void>;
   busy: () => boolean;
   available: () => boolean;
-  windowAvailable: () => boolean;
+  windowAvailable: (request?: SessionRequest) => boolean;
   connected: () => boolean;
   reconnect: () => Promise<void>;
   drain: () => Promise<void>;
@@ -360,7 +360,7 @@ export class HostView {
   }
 
   private async manageSession(request: SessionRequest) {
-    if (!this.actions.windowAvailable())
+    if (!this.actions.windowAvailable(request))
       throw new Error('Wait for the current operation before changing sessions.');
     const saved = this.store.data.sessions.find((session) => session.id === request.id);
     if (!saved) throw new Error('The selected session no longer exists.');
