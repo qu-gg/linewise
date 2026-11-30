@@ -5,10 +5,16 @@ import { readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { installLiveTransport } from './live-transport.mjs';
 
+const COPILOT_MODEL = /^github-copilot\/[A-Za-z0-9._-]+$/;
+const OPENROUTER_MODEL = /^openrouter\/(?:[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]+)?$/;
+
 export function liveSettings(environment = process.env) {
   assert.equal(environment.VS_OMP_LIVE_TESTS, '1', 'Live inference requires explicit opt-in.');
   const model = environment.VS_OMP_LIVE_MODEL;
-  assert.match(model ?? '', /^github-copilot\/[\w.-]+$/, 'An exact Copilot model is required.');
+  assert.ok(
+    COPILOT_MODEL.test(model ?? '') || OPENROUTER_MODEL.test(model ?? ''),
+    'An exact Copilot or OpenRouter model is required.',
+  );
   const scenario = environment.VS_OMP_LIVE_CASE ?? 'all';
   assert.ok(
     [
@@ -55,7 +61,7 @@ export function liveSettings(environment = process.env) {
   return {
     model,
     scenario,
-    requests: bounded('VS_OMP_LIVE_REQUESTS', 16, 20),
+    requests: bounded('VS_OMP_LIVE_REQUESTS', 16, scenario === 'web-tasks' ? 32 : 20),
     tools: bounded('VS_OMP_LIVE_TOOLS', 32, 48),
     tokens: bounded('VS_OMP_LIVE_TOKENS', 2048, 4096),
     seconds,
@@ -107,6 +113,7 @@ export function boundedPayload(payload, api, limit) {
       ...payload,
       generationConfig: { ...payload.generationConfig, maxOutputTokens: limit },
     };
+  if (api === 'openrouter') return { ...payload, max_tokens: limit };
   if (api.includes('completions')) return { ...payload, max_completion_tokens: limit };
   throw new Error('Unsupported live-test provider payload; no unbounded request is allowed.');
 }
@@ -115,9 +122,11 @@ function reportWriter(file, report) {
   let pending = Promise.resolve();
   return () => {
     const snapshot = JSON.stringify(report);
+    // Task children can construct another guard instance and save concurrently.
+    const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
     pending = pending.then(async () => {
-      await writeFile(`${file}.tmp`, snapshot, { mode: 0o600 });
-      await rename(`${file}.tmp`, file);
+      await writeFile(temporary, snapshot, { mode: 0o600 });
+      await rename(temporary, file);
     });
     return pending;
   };
@@ -172,15 +181,52 @@ function refuseRequest(report, context, reason) {
   return reason;
 }
 
+const restrictedToolsByScenario = {
+  'task-graphs': ['read', 'editor', 'edit', 'workspace_task'],
+  'notebook-review': ['editor', 'notebook_edit'],
+  readout: ['read'],
+  'image-context': [],
+  'image-formats': [],
+  browser: ['bash', 'read'],
+  'owned-browser': ['bash', 'read', 'browser'],
+  questions: ['editor', 'ask'],
+  'mixed-questions': ['ask'],
+  'workspace-symbols': ['editor', 'read'],
+};
+
+function observableCompaction(report, transport, model, selector) {
+  return Boolean(
+    transport?.active() &&
+    requestAllowed(report, selector) &&
+    ['openai-completions', 'openai-responses'].includes(model?.api),
+  );
+}
+
+function recordNativeCompaction(report, model) {
+  if (
+    report.limits.transport !== 'http' ||
+    report.limits.scenario !== 'mixed-history' ||
+    report.requests.length >= report.limits.requests
+  )
+    return false;
+  report.requests.push({
+    model: report.limits.model,
+    api: model?.api,
+    at: Date.now(),
+    source: 'native-compaction',
+  });
+  return true;
+}
+
 function refuseUnobservedCompaction(api, report, save, transport) {
   api.on('session_before_compact', async (_event, context) => {
     const model = context?.model;
-    if (
-      transport?.active() &&
-      requestAllowed(report, `${model?.provider}/${model?.id}`) &&
-      ['openai-completions', 'openai-responses'].includes(model?.api)
-    )
+    const selector = `${model?.provider}/${model?.id}`;
+    if (observableCompaction(report, transport, model, selector)) return;
+    if (recordNativeCompaction(report, model)) {
+      await save();
       return;
+    }
     report.refused.push('Native summary requests bypass the live provider guard.');
     await save();
     return { cancel: true };
@@ -227,9 +273,22 @@ export default function installLiveGuard(api, environment = process.env) {
   const report = existingReport(file, limits);
   const save = reportWriter(file, report);
   const transport = installLiveTransport(report, save);
+  const restrictedTools = restrictedToolsByScenario[limits.scenario];
+  const restrictTools = async (context) => {
+    if (
+      restrictedTools &&
+      context?.agent?.kind !== 'sub' &&
+      typeof api.setActiveTools === 'function'
+    )
+      await api.setActiveTools(restrictedTools);
+  };
   let deadline;
   observeProviderRequests(api, report, save, transport);
+  api.on('session_start', async (_event, context) => {
+    await restrictTools(context);
+  });
   api.on('before_agent_start', async (_event, context) => {
+    await restrictTools(context);
     clearTimeout(deadline);
     deadline = setTimeout(
       () => {

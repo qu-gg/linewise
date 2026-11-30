@@ -12,6 +12,10 @@ import { inlineJson, recordedFixture } from '../scripts/preview-data.mjs';
 import { installFixtureGuard } from '../scripts/fixture-guard.mjs';
 
 const enabled = { VS_OMP_LIVE_TESTS: '1', VS_OMP_LIVE_MODEL: 'github-copilot/gpt-6-luna' };
+const openrouter = {
+  ...enabled,
+  VS_OMP_LIVE_MODEL: 'openrouter/nvidia/nemotron-3.5-lightning:free',
+};
 
 test('native fixture guards refuse missing, foreign and normal models before generation or provider requests', () => {
   const handlers = new Map();
@@ -71,6 +75,8 @@ test('live inference requires opt-in, an exact model and bounded limits', () => 
   assert.throws(() => liveSettings({}));
   assert.throws(() => liveSettings({ VS_OMP_LIVE_TESTS: '1' }));
   assert.throws(() => liveSettings({ ...enabled, VS_OMP_LIVE_MODEL: 'automatic' }));
+  assert.throws(() => liveSettings({ ...enabled, VS_OMP_LIVE_MODEL: 'openrouter/free@route' }));
+  assert.equal(liveSettings(openrouter).model, openrouter.VS_OMP_LIVE_MODEL);
   assert.throws(() => liveSettings({ ...enabled, VS_OMP_LIVE_CASE: 'outside-typo' }));
   for (const key of [
     'VS_OMP_LIVE_REQUESTS',
@@ -181,6 +187,7 @@ test('live payload limits cover supported APIs and reject unknown payloads', () 
   const payload = { model: 'example', messages: [] };
   assert.equal(boundedPayload(payload, 'openai-responses', 100).max_output_tokens, 100);
   assert.equal(boundedPayload(payload, 'openai-completions', 100).max_completion_tokens, 100);
+  assert.equal(boundedPayload(payload, 'openrouter', 100).max_tokens, 100);
   assert.equal(boundedPayload(payload, 'anthropic-messages', 100).max_tokens, 100);
   assert.equal(
     boundedPayload(payload, 'google-generative-ai', 100).generationConfig.maxOutputTokens,

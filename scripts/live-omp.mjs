@@ -41,7 +41,13 @@ const args = await liveArguments(process.argv.slice(2), limits, process.env.VS_O
 const child = spawn(process.env.OMP_EXECUTABLE || 'omp', args, {
   stdio: ['pipe', 'pipe', 'pipe'],
   detached: true,
-  env: { ...process.env, ...(limits.transport === 'http' ? { PI_REQUEST_COMPRESSION: '0' } : {}) },
+  env: {
+    ...process.env,
+    // Child task agents default to the smol role; keep them on the exact
+    // model the guard and request budget were configured for.
+    PI_SMOL_MODEL: limits.model,
+    ...(limits.transport === 'http' ? { PI_REQUEST_COMPRESSION: '0' } : {}),
+  },
 });
 const kill = () => {
   try {

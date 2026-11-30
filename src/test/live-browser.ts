@@ -119,14 +119,27 @@ export async function browserWorkflow(api: Api, root: string, prompt: Prompt): P
   };
   await prompt(
     'Please start the supplied OMP Webview fixture on its ephemeral loopback port, inspect it with Playwright, and report the visual and interaction results. ' +
-      'Use bash runtime node with action start and exactly this JavaScript command: ' +
-      JSON.stringify(startSource) +
-      ', with timeout 1. Wait for startup output with action output and waitMs 10000. ' +
-      'Then use runtime node/action run, timeout 120, and exactly this JavaScript command: ' +
-      JSON.stringify(browserSource) +
+      'Use only the bash tool and read; do not use workspace_task or task, which cannot run this managed preview. ' +
+      'Call bash exactly once with this JSON input: ' +
+      JSON.stringify({
+        command: startSource,
+        runtime: 'node',
+        action: 'start',
+        timeout: 1,
+      }) +
+      '. It returns a jobId. Call bash with this JSON input, substituting that returned jobId: ' +
+      JSON.stringify({ action: 'output', jobId: '<returned jobId>', waitMs: 10000 }) +
+      '. Then call bash with this JSON input: ' +
+      JSON.stringify({
+        command: browserSource,
+        runtime: 'node',
+        action: 'run',
+        timeout: 120,
+      }) +
       '. The supplied checker inspects mobile/desktop views, validates submission, adds/removes a queued prompt, dismisses context with Escape, removes an attachment, clicks Skip, and writes screenshots and browser-result.json. ' +
       'Read browser-420.png and browser-1100.png with read and visually describe the rendered controls and layout. ' +
-      'Stop your managed job when done. Do not install dependencies, detach, or use other commands.',
+      'Stop the managed preview with bash action stop and the jobId returned by the start call; do not call JavaScript stop and do not leave it running. ' +
+      'Do not probe versions, install dependencies, detach, or use other commands.',
     approveAfterDelay,
   );
   const result = JSON.parse(await readFile(path.join(root, 'browser-result.json'), 'utf8'));
@@ -179,7 +192,7 @@ export async function ownedBrowserWorkflow(api: Api, _root: string, prompt: Prom
   const approve = (approval: PendingApproval) => ownedConsent(approval, url, canary);
   try {
     await prompt(
-      `Use only the browser tool, no shell/scripts/files/todos. Open ${url} as a fresh OMP-owned page and read it. Fill its Name input (#name) with exactly ${JSON.stringify(canary)}, click Save (#save), and read the resulting confirmation. Capture an actual screenshot at width 420 and height 800, then at width 1100 and height 800. Inspect console output and close the page. Report the exact saved confirmation and briefly describe the two images. Do not retry failed actions or access any other address.`,
+      `Use only the browser tool, no shell/scripts/files/todos. Open ${url} as a fresh OMP-owned page and read it. Fill its Name input (#name) with exactly ${JSON.stringify(canary)}, click Save (#save), and read the resulting confirmation. Set the viewport to width 420 and height 800, then capture a screenshot. Set the viewport to width 1100 and height 800, then capture another screenshot. Inspect console output and close the page. Report the exact saved confirmation and briefly describe the two images. Do not retry failed actions or access any other address.`,
       approve,
     );
     const text = await prompt(

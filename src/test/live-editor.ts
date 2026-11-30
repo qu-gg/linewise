@@ -9,6 +9,14 @@ import { chromium } from 'playwright-core';
 type Api = Awaited<ReturnType<typeof import('../extension.js').activate>>;
 type Prompt = (text: string, approve: (approval: PendingApproval) => boolean) => Promise<string>;
 const checkSource = "await import('./workflow-check.mjs')";
+const renameToolInput = (newName: string) =>
+  JSON.stringify({
+    path: 'src/rename-source.ts',
+    paths: ['src/rename-source.ts', 'src/rename-usage.ts'],
+    line: 1,
+    column: 14,
+    newName,
+  });
 
 export async function notebookImageFixtures(
   directory = path.dirname(process.env.VS_OMP_LIVE_REPORT!),
@@ -127,10 +135,12 @@ export async function renameWorkflow(api: Api, root: string, prompt: Prompt): Pr
       () => false,
     );
   await ask(
-    'Inspect src/rename-source.ts and src/rename-usage.ts. Use editor references on exported rate at line 1 column 14 of src/rename-source.ts. Report its references and the distinct shadowing local parameter. Do not change files yet.',
+    'Inspect src/rename-source.ts and src/rename-usage.ts with read. Use editor with exactly {"action":"references","path":"src/rename-source.ts","line":1,"column":14} for the exported rate. Do not use editor notebook. Report its references and the distinct shadowing local parameter. Do not change files yet.',
   );
   await ask(
-    'Use the rename tool to rename exported rate in src/rename-source.ts at line 1 column 14 to shippingRate. Capture paths src/rename-source.ts and src/rename-usage.ts. Preserve the unrelated local parameter rate. Do not manually replace text or run commands.',
+    'Use rename with exactly this JSON input: ' +
+      renameToolInput('shippingRate') +
+      '. Preserve the unrelated local parameter rate. Do not manually replace text or run commands.',
   );
   assert.match(await readFile(source.fsPath, 'utf8'), /export const shippingRate/);
   assert.match(await readFile(source.fsPath, 'utf8'), /local\(rate: number\) \{ return rate \+ 1;/);
@@ -145,7 +155,9 @@ export async function renameWorkflow(api: Api, root: string, prompt: Prompt): Pr
   );
   assert.match(reread, /\brate\b/);
   await ask(
-    'Now use rename again at the same exported declaration to rename rate to unitRate across those same two captured files. Preserve the shadowed local parameter. Leave the changes in review.',
+    'Use rename with exactly this JSON input: ' +
+      renameToolInput('unitRate') +
+      '. Preserve the shadowed local parameter. Leave the changes in review.',
   );
   assert.match(await readFile(source.fsPath, 'utf8'), /export const unitRate/);
   assert.match(await readFile(usage.fsPath, 'utf8'), /unitRate \* 3/);
@@ -301,13 +313,19 @@ export async function editorWorkflow(api: Api, root: string, prompt: Prompt): Pr
   const ask = (text: string, approve = (_approval: PendingApproval) => false) =>
     prompt('For this small fixture do not create todos. ' + text, approve);
   await ask(
-    'Use editor files with glob src/**/*.ts, editor symbols for src/feature.ts, and editor diagnostics for that file. Report the function and current error. Do not edit yet.',
+    'Use editor with JSON input {"action":"files","glob":"src/**/*.ts"}, then {"action":"symbols","path":"src/feature.ts"}, then {"action":"diagnostics","path":"src/feature.ts"}. Report the function and current error. Do not edit yet.',
   );
   await ask(
-    'Use editor definitions and references on shipping in src/feature.ts at line 1 column 17, then read the file. Explain its current rounding and return type. Do not edit yet.',
+    'Use editor with JSON input {"action":"definitions","path":"src/feature.ts","line":1,"column":17}, then {"action":"references","path":"src/feature.ts","line":1,"column":17}, then read src/feature.ts. Explain its current rounding and return type. Do not edit yet.',
   );
   await ask(
-    'Repair src/feature.ts: shipping must return numeric credits, 7 times the weight rounded up to whole units. Change only that file through the normal edit tool. Do not run commands yet.',
+    'Repair src/feature.ts by calling edit with exactly this JSON: ' +
+      JSON.stringify({
+        input:
+          '[src/feature.ts#BD51]\nPUT 1-3:\n+export function shipping(weight: number): number {\n+  return Math.ceil(weight) * 7;\n+}',
+        paths: ['src/feature.ts'],
+      }) +
+      '. Do not use any other edit form, edit other files, or run commands yet.',
   );
   assert.match(await readFile(target.fsPath, 'utf8'), /Math\.ceil/);
   await diagnosticState(target, false);

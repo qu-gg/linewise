@@ -5,6 +5,9 @@ import { watch } from 'node:fs';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { approvalFrame } from './native-frame.mjs';
+import { chooseChatQuestions } from './native-chat-questions.mjs';
+export { approvalFrame };
 
 export function signalFile(target, timeout = 90_000) {
   return new Promise((resolve, reject) => {
@@ -32,17 +35,6 @@ export function signalFile(target, timeout = 90_000) {
     watcher.once('error', finish);
     void inspect();
   });
-}
-
-export async function approvalFrame(page, selector = '.approval-card') {
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    for (const frame of page.frames()) {
-      if (await frame.locator(selector).isVisible()) return frame;
-    }
-    await page.waitForTimeout(50);
-  }
-  throw new Error('Production approval card was not visible in the workbench');
 }
 
 async function chooseCommand(page, workspace, scenario) {
@@ -328,12 +320,15 @@ export async function driveLiveQuestions(userData, workspace, report, timeout) {
     const page = context.pages()[0] ?? (await context.waitForEvent('page'));
     page.setDefaultTimeout(timeout);
     await page.locator('.monaco-workbench').waitFor({ state: 'visible' });
+    const capture = async (target, output, name) => {
+      const image = `${output}.${name}.png`;
+      await target.screenshot({ path: image });
+      await chmod(image, 0o600);
+    };
     if (['mixed-questions', 'mixed-session'].includes(process.env.VS_OMP_LIVE_CASE))
-      await driveChatQuestions(page, workspace, report, async (target, output, name) => {
-        const image = `${output}.${name}.png`;
-        await target.screenshot({ path: image });
-        await chmod(image, 0o600);
-      });
+      await driveChatQuestions(page, workspace, report, capture);
+    else if (process.env.VS_OMP_LIVE_CASE === 'questions')
+      await chooseChatQuestions(page, workspace, report, capture);
     else await chooseQuestions(page, workspace, `${report}.questions.png`);
   } finally {
     await browser.close();
