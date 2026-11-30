@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.14
+
+Feature release for parallel sessions, bounded terminal cleanup, and controlled release promotion. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+- **New Session** now always starts another independent OMP child. The previous
+  session stays live until disconnected or archived, and the picker flags
+  background sessions waiting on an approval or question.
+- Wait for an owned terminal process group to disappear before reporting exit,
+  and fail closed if its bounded cleanup deadline expires, so background
+  descendants cannot outlive `waitForExit`, `kill`, or `release`.
+- Add a controlled `promote` release phase. It verifies the exact published
+  prerelease assets, tag/checksum binding, and a post-publication
+  installation/smoke record before clearing `prerelease` and marking that tag
+  latest.
+
 ## 0.1.13
 
 Feature release for concurrent sessions, native delegation, host identity groundwork, inline questions, elevated web fetch, and live-model validation.
