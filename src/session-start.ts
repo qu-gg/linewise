@@ -346,7 +346,8 @@ async function persistConnectedSession(
       )
     : undefined;
   try {
-    await view.journal.refresh();
+    // A fresh connection must not wait behind another session's pending write approval.
+    if (!binding.createdId) await view.journal.refresh();
     await store.save();
   } catch (error) {
     if (binding.createdId) {

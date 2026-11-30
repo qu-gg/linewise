@@ -18,7 +18,7 @@ async function twoSessions(context: Parameters<typeof setup>[0]) {
   transport.nextSessionId = 'one';
   await host.request({ type: 'connect' });
   transport.nextSessionId = 'two';
-  await host.request({ type: 'addSession' });
+  await host.request({ type: 'new' });
   const one = transport.clients.find((client) => client.sessionId === 'one')!;
   const two = transport.clients.find((client) => client.sessionId === 'two')!;
   assert.ok(one);
@@ -63,7 +63,7 @@ test('host commands route New Session, Stop and browser controls through the foc
 test('multiple sessions have distinct identities and control roots without a live cap', async (context) => {
   const { host, one, two } = await twoSessions(context);
   transport.nextSessionId = 'three';
-  await host.request({ type: 'addSession' });
+  await host.request({ type: 'new' });
   const three = transport.clients.find((client) => client.sessionId === 'three')!;
   assert.ok(three);
   assert.equal(host.status()!.sessionId, 'three');
@@ -92,7 +92,7 @@ test('resuming a saved session while another is live adds it without replacing e
   await host.request({ type: 'connect' });
   await host.request({ type: 'disconnect' });
   transport.nextSessionId = 'two';
-  await host.request({ type: 'addSession' });
+  await host.request({ type: 'new' });
   const live = transport.clients.find((client) => client.sessionId === 'two')!;
   assert.equal(live.connected, true);
   const spawned = transport.clients.length;
@@ -106,12 +106,12 @@ test('resuming a saved session while another is live adds it without replacing e
   assert.equal(host.storedState!().sessions.length, 2);
 });
 
-test('a failed Add Session removes only the new controller and restores focus', async (context) => {
+test('a failed New Session removes only the new controller and restores focus', async (context) => {
   const host = await setup(context);
   transport.nextSessionId = 'one';
   await host.request({ type: 'connect' });
   transport.configError = new Error('second start failed');
-  await assert.rejects(host.request({ type: 'addSession' }), /second start failed/);
+  await assert.rejects(host.request({ type: 'new' }), /second start failed/);
   assert.equal(host.status()!.sessionId, 'one');
   assert.equal(host.status()!.connected, true);
   assert.equal(host.storedState!().sessions.length, 1);

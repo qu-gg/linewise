@@ -64,6 +64,7 @@ test('host cancellation and operation ownership reject overlapping review/config
   assert.equal(host.status()!.permissions, 'all');
   await host.request({ type: 'permissionSettings' });
   assert.ok(fixture.commandCalls.some((call) => call.id === 'workbench.action.openSettings'));
+  transport.nextSessionId = 'inherited-permission';
   await host.request({ type: 'new' });
   assert.equal(host.status()!.permissions, 'all');
   let release!: () => void;
@@ -102,6 +103,8 @@ test('host cancellation and operation ownership reject overlapping review/config
   await host.request({ type: 'cancel' });
   await pending;
   assert.equal(host.status()!.busy, false);
+  await host.request({ type: 'disconnect' });
+  assert.equal(host.status()!.connected, true);
   await host.request({ type: 'disconnect' });
   assert.equal(host.status()!.connected, false);
 });
@@ -287,7 +290,6 @@ test('Stop during host command approval rejects late allow and preserves operati
   };
   const pending = host.request({ type: 'prompt', text: 'Await command approval' });
   const card = await pendingApproval(host);
-  await assert.rejects(host.request({ type: 'new' }), /current operation/);
   await assert.rejects(host.request({ type: 'keepAll' }), /current operation/);
   await host.request({ type: 'cancel' });
   await pending;

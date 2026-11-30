@@ -169,7 +169,7 @@ test('history rollback clears armed session grants before any boundary work', as
   assert.equal(host.status()!.approvalCount, 0);
 });
 
-for (const scenario of ['sessions', 'new', 'cancel'] as const) {
+for (const scenario of ['sessions', 'cancel'] as const) {
   test(`pending outside write approvals cannot re-arm grants after ${scenario}`, async (context) => {
     const host = await setup(context);
     await host.request({ type: 'connect' });
@@ -183,8 +183,6 @@ for (const scenario of ['sessions', 'new', 'cancel'] as const) {
     const card = await pending(host);
     assert.equal(card.kind, 'file');
     if (scenario === 'sessions') await host.request({ type: 'sessions' });
-    if (scenario === 'new')
-      await assert.rejects(host.request({ type: 'new' }), /current operation/);
     if (scenario === 'cancel') await host.request({ type: 'cancel' });
     assert.equal(host.status()!.approvalCount, 0);
     assert.deepEqual(host.status()!.grants, {
@@ -211,6 +209,48 @@ for (const scenario of ['sessions', 'new', 'cancel'] as const) {
     assert.equal(host.status()!.changes.length, 1);
   });
 }
+
+test('New Session runs parallel without adopting a pending approval or grants', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'connect' });
+  const target = path.join(path.dirname(host.root), 'parallel-approval.txt');
+  seedFile(target, 'before\n');
+  writeOutside(target, 'after\n');
+  const previousId = host.status()!.sessionId!;
+  const first = promptResult(host, 'Write outside');
+  const card = await pending(host);
+  transport.nextSessionId = 'parallel-new';
+  await host.request({ type: 'new' });
+  assert.equal(host.status()!.sessionId, 'parallel-new');
+  assert.equal(host.status()!.approvalCount, 0);
+  assert.deepEqual(host.status()!.grants, {
+    readSession: false,
+    tempWriteSession: false,
+    writeSession: false,
+    tempRoot: null,
+  });
+  const previous = () => host.status()!.sessions.find((session) => session.id === previousId)!;
+  assert.equal(previous().approvalCount, 1);
+  await host.request({
+    type: 'approval',
+    id: card.id,
+    decision: 'allow',
+    grant: 'write-session',
+  });
+  assert.equal(host.status()!.approvalCount, 0);
+  assert.equal(previous().approvalCount, 1);
+  await host.request({ type: 'resumeSession', id: previousId });
+  assert.equal(host.status()!.approval!.id, card.id);
+  await host.request({
+    type: 'approval',
+    id: card.id,
+    decision: 'allow',
+    grant: 'write-session',
+  });
+  assert.equal(await first, undefined);
+  assert.equal(host.status()!.grants.writeSession, true);
+  assert.equal(host.status()!.changes.length, 1);
+});
 
 test('file approval cards display the journal temp root that enforcement uses', async (context) => {
   const host = await setup(context);

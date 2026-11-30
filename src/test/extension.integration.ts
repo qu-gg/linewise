@@ -462,13 +462,13 @@ async function operationGates({
     dispatch({ v: 1, type: 'config', id: 'model', value: 'vs-omp-fixture/history' }),
     dispatch({ v: 1, type: 'forkTurn', id: archive.turns[0].id, boundary: 'before' }),
     dispatch({ v: 1, type: 'keepAll' }),
-    dispatch({ v: 1, type: 'new' }),
   ]);
   for (const result of conflicts) {
     assert.equal(result.status, 'rejected');
     if (result.status === 'rejected') assert.match(String(result.reason), /current operation/);
   }
   await running;
+  await dispatch({ v: 1, type: 'new' });
   const cancelled = dispatch({ v: 1, type: 'prompt', text: 'CANCEL_BEFORE_SEND' });
   await dispatch({ v: 1, type: 'cancel' });
   await cancelled;
@@ -480,7 +480,7 @@ async function operationGates({
   );
   assert.deepEqual(extension.exports.storedState().changes, pending);
   console.log(
-    'PASS: operation ownership refuses overlapping config/review/history/session changes and cancellation before send never reaches the model.',
+    'PASS: operation ownership refuses overlapping config/review changes, New Session starts after the prompt, and cancellation before send never reaches the model.',
   );
   await request({ v: 1, type: 'new' });
   const emptyId = extension.exports.status().sessionId;

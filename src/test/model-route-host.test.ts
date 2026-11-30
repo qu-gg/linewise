@@ -231,6 +231,7 @@ test('New Session clears a pending route and uses Auto routing', async (context)
   );
   await host.request({ type: 'modelRoute', value: 'baseten' });
   assert.equal(host.status()!.modelRoute.value, 'baseten');
+  transport.nextSessionId = 'new-route-session-2';
   await host.request({ type: 'new' });
   assert.equal(host.status()!.modelRoute.value, 'auto');
   assert.equal(transport.started!.args.includes('--model'), false);

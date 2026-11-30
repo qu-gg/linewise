@@ -158,33 +158,31 @@ test('session manager archives idle owners, inspects without generation and requ
   await assert.rejects(host.request({ type: 'openSession', id: 'foreign' }), /no longer exists/);
 });
 
-test('fresh connects reuse an existing identity, replace an idle empty chat, and keep one record per chat', async (context) => {
+test('new sessions start a parallel child and keep each prior chat record', async (context) => {
   const host = await setup(context);
   await host.request({ type: 'connect' });
   const first = host.status()!.sessionId!;
   assert.equal(host.storedState!().sessions.length, 1);
   assert.equal(host.status()!.session, 'New Session');
 
-  await host.request({ type: 'new' });
-  assert.equal(host.storedState!().sessions.length, 1);
-  assert.equal(host.status()!.sessionId, first);
-
   const second = 'second-native';
   transport.nextSessionId = second;
   await host.request({ type: 'new' });
-  assert.equal(host.storedState!().sessions.length, 1);
+  assert.equal(host.storedState!().sessions.length, 2);
   assert.equal(host.status()!.sessionId, second);
+  assert.equal(transport.clients.find((client) => client.sessionId === first)!.connected, true);
 
   await host.request({ type: 'prompt', text: 'First prompt' });
   assert.equal(host.status()!.turns.length, 1);
   transport.nextSessionId = 'third-native';
   await host.request({ type: 'new' });
-  assert.equal(host.storedState!().sessions.length, 2);
+  assert.equal(host.storedState!().sessions.length, 3);
   assert.equal(host.status()!.sessionId, 'third-native');
   assert.equal(
-    host.storedState!().sessions.find((session) => session.id === 'second-native')!.turns.length,
+    host.storedState!().sessions.find((session) => session.id === second)!.turns.length,
     1,
   );
+  assert.equal(transport.clients.find((client) => client.sessionId === second)!.connected, true);
 });
 
 test('a failed first connect restores staged attachments instead of clearing them', async (context) => {
@@ -272,7 +270,7 @@ test('a failed connection removes only the empty session it created', async (con
     original,
   );
   assert.equal(host.status()!.sessionId, original[0]);
-  assert.equal(host.status()!.connected, false);
+  assert.equal(host.status()!.connected, true);
 });
 
 test('active-session reconciliation clears a stale id without dropping records', async (context) => {
