@@ -43,6 +43,8 @@ function nativeTests() {
   run('--test', ['quality/test-display.test.mjs', 'quality/test-display.integration.mjs']);
   run('node_modules/typescript-compiler/bin/tsc', ['-p', '.']);
   run('scripts/build.mjs');
+  run('scripts/delegation-child.mjs');
+  run('scripts/delegation-child.mjs', ['--stop']);
   run('--test', ['quality/live-transport.test.mjs', 'quality/customization.test.mjs'], {
     ...process.env,
     VS_OMP_NATIVE_TRANSPORT_TESTS: '1',
