@@ -55,3 +55,24 @@
   font-weight: 600;
   margin: 15px 0 8px;
 }
+
+.markdown math {
+  font-size: 1.05em;
+  overflow-wrap: normal;
+}
+
+.markdown math:not([display='block']) {
+  white-space: nowrap;
+}
+
+.markdown math[display='block'] {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 8px 0;
+}
+
+.markdown .katex {
+  overflow-wrap: normal;
+}
