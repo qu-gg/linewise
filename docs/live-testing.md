@@ -81,14 +81,16 @@ A `model-capability`, `provider-transient`, `budget`, or `infrastructure` result
 
 ## Live UX Evidence
 
-For non-native-input live cases, `scripts/live-ux.mjs` connects to the disposable workbench after the scenario records a passing outcome. It asserts semantic invariants and captures one private screenshot per scenario:
+For non-native-input live cases, `scripts/live-ux.mjs` connects to the disposable workbench after the scenario records a passing outcome. It asserts semantic invariants, opens the Session Info popover, and captures private transcript and context screenshots per scenario:
 
-- one transcript, unique turns, one prompt row per turn and at least one answer;
+- one transcript, unique turns, one prompt row per turn, at most one answer, and an answer after its activity;
+- tool cards nested in their activity group, with visible activity/tool labels;
 - no horizontal transcript/workbench overflow;
-- visible editable composer with bounded height, plus Send or Stop and the context control;
+- an idle editable composer with bounded height, a Send/Queue label, draft-dependent enablement, no stale Stop, explicit queued-follow-up controls, and the context control;
+- Session Info cost, token usage and percentage, a bounded progress value, the optional compaction threshold, and viewport containment with no `NaN`/`Infinity`/`undefined`;
 - explicit approval/question controls when present;
-- unique terminal cards with one output pane each;
-- session-manager search when the manager is open.
+- unique terminal cards with one pane and output each, a command heading, and no stale live/truncated badge after completion;
+- session-manager search and session rows when the manager is open.
 
 These checks complement the deterministic/native suite. A screenshot mismatch alone is not a product failure without a semantic assertion or human triage. The current slice does not include a hosted periodic lane or a paid-model certification claim; those remain separate approvals in issue #99.
 
