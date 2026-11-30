@@ -9,6 +9,11 @@
   passes the existing DOMPurify boundary with MathML tags and attributes only,
   so no scripts, event handlers, URLs, inline styles or external images are
   introduced.
+- Add a tiered cheap/free live-model matrix with `live:smoke`, multi-model
+  selection, USD/latency accounting, sanitized per-model reports, explicit
+  capability/provider/budget/infrastructure failure classes, and semantic
+  live-workbench UX screenshots. The lane stays opt-in, private, and outside
+  fork CI; paid and hosted runs remain separately approved.
 
 ## 0.1.15
 

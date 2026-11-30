@@ -353,6 +353,8 @@
     "test:live": "node scripts/quality.mjs live",
     "live:doctor": "node scripts/live-doctor.mjs",
     "live:matrix": "npm run build && node scripts/live-matrix.mjs",
+    "live:smoke": "npm run build && node scripts/live-matrix.mjs --smoke",
+    "live:report": "node scripts/live-report.mjs",
     "test": "node scripts/quality.mjs test",
     "spike:mutations": "npm run build && node scripts/mutation-spike.mjs",
     "spike:handshake": "node scripts/acp-spike.mjs",

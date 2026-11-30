@@ -348,6 +348,30 @@ async function outsideReads(api: Api) {
     await rm(directory, { recursive: true, force: true });
   }
 }
+async function uxCheckpoint(model: string, api: Api): Promise<void> {
+  const ready = process.env.VS_OMP_LIVE_UX_READY;
+  if (!ready) return;
+  await writeFile(
+    ready,
+    JSON.stringify({
+      model,
+      scenario: process.env.VS_OMP_LIVE_CASE,
+      turns: api.status()?.turns.length,
+    }),
+    { mode: 0o600 },
+  );
+  const done = process.env.VS_OMP_LIVE_UX_DONE;
+  if (!done) return;
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    try {
+      await readFile(done, 'utf8');
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}
 
 async function recordOutcome(model: string, scenarios: string[], api: Api) {
   const file = process.env.VS_OMP_LIVE_REPORT!;
@@ -386,6 +410,7 @@ async function recordOutcome(model: string, scenarios: string[], api: Api) {
     }),
     { mode: 0o600 },
   );
+  await uxCheckpoint(model, api);
 }
 
 export async function run(): Promise<void> {

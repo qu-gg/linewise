@@ -2,59 +2,96 @@
 
 Live tests exercise the actual OMP runtime and Linewise workbench against a provider. They are opt-in, never run in fork CI, and are not a release gate. See [QUALITY.md](../QUALITY.md) and [development.md](development.md) for the deterministic/native gates.
 
-## Free OpenRouter Models
+## Model Tiers
 
-The live lane accepts an exact Copilot or OpenRouter selector. For cheap/free smoke runs, verify the current public catalog first:
+Exact selectors are inputs, never inferred. Prices and capabilities are checked from the public OpenRouter catalog for OpenRouter models and OMP's local model catalog for availability; catalog snapshots are not a permanent support claim.
+
+| Tier | Purpose                               | Example selector                                |
+| ---- | ------------------------------------- | ----------------------------------------------- |
+| `F`  | Free text/tool canary                 | `openrouter/nvidia/nemotron-3.5-lightning:free` |
+| `FV` | Free vision canary                    | `openrouter/nvidia/nemotron-3.5-super-vl:free`  |
+| `C`  | Cheap paid capability, bounded by USD | explicit paid selector                          |
+| `H`  | Existing Copilot baseline             | `github-copilot/...`                            |
 
 ```sh
-export VS_OMP_LIVE_TESTS=1
 export VS_OMP_LIVE_MODEL='openrouter/nvidia/nemotron-3.5-lightning:free'
 export VS_OMP_LIVE_FREE=1
 export VS_OMP_LIVE_REQUIRE_TOOLS=1
 npm run live:doctor
 ```
 
-`live:doctor` fetches OpenRouter's public `/api/v1/models` catalog, requires the exact model, and checks free/tool/image capability flags. It does not send a prompt or use provider credentials. Catalog prices and availability change; recheck them for each run rather than treating this as a permanent support claim.
+`live:doctor` checks the exact OMP selector, the public catalog metadata, quiet-display availability, and finite budgets. It sends no prompt and uses no provider credentials. For the vision canary use the `...nemotron-3.5-super-vl:free` selector and `VS_OMP_LIVE_REQUIRE_IMAGES=1`.
 
-The free vision companion is:
+## Scenario Tiers
 
-```sh
-export VS_OMP_LIVE_MODEL='openrouter/nvidia/nemotron-3.5-super-vl:free'
-export VS_OMP_LIVE_REQUIRE_IMAGES=1
-npm run live:doctor
-```
+`scripts/live-scenarios.mjs` is the manifest. Existing workflows are reused; the manifest adds selection and capability requirements rather than a second live suite.
 
-## Running The Existing Suite
-
-The existing live workflows are provider-agnostic. Run one scenario with `test:live`, or run a matrix over the same workflows:
+- **Tier 0 — canary:** repository readout and one real tool loop.
+- **Tier 1 — core chat/UX:** outside reads, questions, mixed questions, editor review, image formats, instructions.
+- **Tier 2 — authority:** shell refusal, tasks, task graphs, web/browser/terminal, notebook, rename, symbols, code actions, delegation, composite readout/edit/refusal/stop.
+- **Tier 3 — resilience:** mixed-session and mixed-history replay/compaction paths.
 
 ```sh
-VS_OMP_LIVE_MODEL='openrouter/nvidia/nemotron-3.5-lightning:free' \
-VS_OMP_LIVE_CASE=readout \
-npm run test:live
-
-VS_OMP_LIVE_MODEL='openrouter/nvidia/nemotron-3.5-lightning:free' \
-VS_OMP_LIVE_CASES=readout,questions,editor,image-formats \
-npm run live:matrix
-
-VS_OMP_LIVE_MODEL='openrouter/nvidia/nemotron-3.5-lightning:free' \
+npm run live:smoke -- --model 'openrouter/nvidia/nemotron-3.5-lightning:free'
+npm run live:matrix -- --tier free --models 'openrouter/...:free,openrouter/...:free'
+npm run live:matrix -- --tier capability --model '<paid-selector>'
+npm run live:matrix -- --cases=readout,editor
 npm run live:matrix -- --all
 ```
 
-`live:matrix` runs each selected case in a fresh disposable workbench and writes a private aggregate report under `reports/live/`. It does not retry workflow or budget failures. It always sets `VS_OMP_LIVE_TESTS=1`; the model and budgets come from the environment. Each result is classified as `pass`, `budget` (request/tool/time budget exhausted), `provider` (provider quota/rate limit), or `workflow` (a non-provider, non-budget failure); the report summary counts these separately. Set `VS_OMP_LIVE_FALLBACK_MODEL` to a validated model selector to rerun provider-limited cases once on that fallback; fallback attempts are recorded in the result. Delegated task children are pinned to that same model so every provider request stays inside the tested identity and budget. The default matrix is the small `coreCases` set. `--all` includes the existing workflow suite plus the special `readout`, `shell`, `outside`, and `all` cases. Some workflows need tools, vision, a language provider, or a browser; unavailable capabilities must be classified, not treated as a product pass.
+`live:smoke` runs Tier 0 plus selected Tier 1 scenarios. `--tier free` selects supported Tier 0/1 scenarios; `--tier capability` selects Tier 2 and requires `VS_OMP_LIVE_USD_LIMIT`. Capability requirements that a catalog says a model lacks are reported as `model-capability`, not converted into a pass. The default matrix selection stays small; `--all` runs every workflow plus the composite case.
 
-## Budgets And Observation
+## Budgets
 
-Use the existing finite limits:
+Limits are finite and per case unless noted:
 
-- `VS_OMP_LIVE_REQUESTS` (default 16, maximum 20)
+- `VS_OMP_LIVE_REQUESTS` (default 16, maximum 20; `web-tasks` allows 32)
 - `VS_OMP_LIVE_TOOLS` (default 32, maximum 48)
 - `VS_OMP_LIVE_TOKENS` (default 2048, maximum 4096)
 - `VS_OMP_LIVE_SECONDS` (default 90, maximum 180)
 - `VS_OMP_LIVE_RUN_SECONDS` (default six times the prompt budget, maximum 1080)
+- `VS_OMP_LIVE_USD_LIMIT` (optional, strictly positive, at most 1000)
 
-One attempt is one budget. Do not retry an exhausted or failed attempt in place. Reports live under ignored, mode-0700 directories and must not contain credentials, auth headers, full prompts, full transcripts, or provider payloads. The aggregate matrix report contains only model/case/exit status and configured limits.
+USD accounting prefers provider-reported `usage.cost.total`; when that is absent it estimates from the cached catalog price and token counts and labels the source. A paid `--tier capability` run requires an explicit limit. The matrix stops scheduling after the aggregate limit is reached and passes the remaining amount into the next case. It does not retry, substitute a model, or silently escalate.
+
+One attempt is one budget. Do not rerun an exhausted or failed attempt in place. Reports live under ignored, mode-0700 directories with mode-0600 files.
+
+## Reports And Privacy
+
+Each model gets a private JSON and Markdown report under `reports/live/matrix-<timestamp>/`, plus `summary.json`/`summary.md`:
+
+```sh
+npm run live:report -- reports/live/matrix-<timestamp>
+```
+
+Machine reports contain model identity and catalog capability, request/tool/token/latency/cost fields, scenario tier/classification, and UX screenshot names. Human Markdown is rendered from an allowlist. No report contains prompts, transcripts, credentials, auth headers, full provider payloads, private user paths, or unrelated profile data. Screenshots are synthetic-workbench evidence and remain private; they are not pixel-golden release gates.
+
+## Failure Classes
+
+Each scenario records one primary class:
+
+- `product-regression` — a protocol, ownership, approval, Stop, cleanup, or UI invariant broke.
+- `model-capability` — the model did not emit a usable tool sequence/structured answer, or the catalog says a required capability is absent.
+- `provider-transient` — rate limit, timeout, unavailable model, or malformed provider response.
+- `budget` — a finite request/tool/token/time/USD budget was exhausted.
+- `infrastructure` — missing display, OMP auth/executable, browser, language provider, or disposable workspace.
+- `ux-review` — semantic checks passed but human screenshot review found a visual/flow issue; file a scoped issue.
+
+A `model-capability`, `provider-transient`, `budget`, or `infrastructure` result is never a green product pass.
+
+## Live UX Evidence
+
+For non-native-input live cases, `scripts/live-ux.mjs` connects to the disposable workbench after the scenario records a passing outcome. It asserts semantic invariants and captures one private screenshot per scenario:
+
+- one transcript, unique turns, one prompt row per turn and at least one answer;
+- no horizontal transcript/workbench overflow;
+- visible editable composer with bounded height, plus Send or Stop and the context control;
+- explicit approval/question controls when present;
+- unique terminal cards with one output pane each;
+- session-manager search when the manager is open.
+
+These checks complement the deterministic/native suite. A screenshot mismatch alone is not a product failure without a semantic assertion or human triage. The current slice does not include a hosted periodic lane or a paid-model certification claim; those remain separate approvals in issue #99.
 
 ## Scope
 
-This first slice proves that the existing real-model workflows can run on exact cheap/free OpenRouter models and that a free-model matrix can execute without provider secrets in the repository. It does not yet add the full semantic live UX/screenshot driver, USD accounting, or a hosted periodic lane described in issue #99. Those remain separate implementation slices.
+This lane proves that exact cheap/free models can exercise the real Linewise workbench with bounded evidence. It does not certify every provider/model, prove zero auxiliary requests, replace `npm run check` or native acceptance, or authorize paid spending or hosted automation. Recheck catalog prices/capabilities at run preparation time.

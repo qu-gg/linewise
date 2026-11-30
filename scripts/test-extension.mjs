@@ -21,6 +21,7 @@ import {
   driveTerminalControls,
 } from './native-dialogs.mjs';
 import { liveSettings } from './live-guard.mjs';
+import { driveLiveUX } from './live-ux.mjs';
 import { ensureTestDisplay } from './test-display.mjs';
 import { driveDocsCapture, driveNativeUX } from './native-ux.mjs';
 
@@ -32,6 +33,7 @@ const questions =
   live && ['questions', 'mixed-questions', 'mixed-session'].includes(process.env.VS_OMP_LIVE_CASE);
 const terminals = live && process.env.VS_OMP_LIVE_CASE === 'terminal-handoff';
 const nativeInput = questions || terminals;
+const liveUx = live && !nativeInput && Boolean(process.env.VS_OMP_LIVE_UX_READY);
 
 const installed = process.env.VS_OMP_INSTALLED_PROFILE
   ? await realpath(process.env.VS_OMP_INSTALLED_PROFILE)
@@ -42,32 +44,54 @@ if (installed) {
   assert.ok(['fresh-install', 'update-rollback'].includes(path.basename(installed)));
 }
 
-async function classifyLiveFailure(file, userData) {
+function failureText(error) {
+  return [String(error), ...(error?.errors ?? []).map(String)].join('\n');
+}
+
+function isInfrastructure(error) {
+  return /display|Xvfb|xvfb|OMP executable|authentication|credential/i.test(failureText(error));
+}
+
+async function observerClassification(file) {
   try {
     const report = JSON.parse(await readFile(file, 'utf8'));
     if ((report.refused || []).some((reason) => /budget|deadline/i.test(reason))) return 'budget';
+    if (process.env.VS_OMP_LIVE_REQUIRED_TOOLS === '1' && report.tools?.length === 0)
+      return 'model-capability';
   } catch {
     // The observer report may be absent for setup failures.
   }
+  return undefined;
+}
+
+async function stateClassification(userData) {
   try {
     const root = path.join(userData, 'User', 'workspaceStorage');
     const entries = await readdir(root, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+    for (const entry of entries.filter((candidate) => candidate.isDirectory())) {
       try {
         const state = await readFile(
           path.join(root, entry.name, 'vs-omp-local.vs-omp', 'state.json'),
           'utf8',
         );
-        if (/Rate limit exceeded|free-models-per-day/i.test(state)) return 'provider';
+        if (/Rate limit exceeded|free-models-per-day/i.test(state)) return 'provider-transient';
       } catch {
         // Only completed extension turns have a readable state file.
       }
     }
   } catch {
-    // A missing profile is a workflow failure, not a provider failure.
+    // A missing profile is a product failure, not a provider failure.
   }
-  return 'workflow';
+  return undefined;
+}
+
+async function classifyLiveFailure(file, userData, error) {
+  if (isInfrastructure(error)) return 'infrastructure';
+  return (
+    (await observerClassification(file)) ??
+    (await stateClassification(userData)) ??
+    'product-regression'
+  );
 }
 
 async function isolatedExtension(directory) {
@@ -153,6 +177,7 @@ await writeFile(
   { mode: 0o600 },
 );
 let passed = false;
+let liveError;
 try {
   const extensionDevelopmentPath = installed ? undefined : await isolatedExtension(directory);
   const resourcesFixture = path.join(directory, 'resource-fixture');
@@ -209,6 +234,8 @@ try {
             VS_OMP_LIVE_TOOLS: process.env.VS_OMP_LIVE_TOOLS,
             VS_OMP_LIVE_TOKENS: process.env.VS_OMP_LIVE_TOKENS,
             VS_OMP_LIVE_RUN_SECONDS: process.env.VS_OMP_LIVE_RUN_SECONDS,
+            VS_OMP_LIVE_UX_READY: process.env.VS_OMP_LIVE_UX_READY,
+            VS_OMP_LIVE_UX_DONE: process.env.VS_OMP_LIVE_UX_DONE,
             ...(process.env.VS_OMP_LIVE_TRANSPORT ? { VS_OMP_LIVE_TRANSPORT: '1' } : {}),
             VS_OMP_LIVE_REPORT: liveReport,
             VS_OMP_LIVE_USER_DATA: userData,
@@ -226,7 +253,7 @@ try {
       '--skip-welcome',
       '--skip-release-notes',
       '--disable-workspace-trust',
-      ...(nativeInput || !live
+      ...(nativeInput || liveUx || !live
         ? ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0']
         : []),
       '--user-data-dir',
@@ -246,6 +273,21 @@ try {
             ? driveDocsCapture(userData, workspace, docsReady, docsDone)
             : driveNativeUX(userData, workspace, !!installed),
           ...(!installed && !docsCapture ? [driveTerminalControls(userData, workspace)] : []),
+        ]
+      : []),
+    ...(liveUx
+      ? [
+          driveLiveUX({
+            userData,
+            report: liveReport,
+            ready: process.env.VS_OMP_LIVE_UX_READY,
+            done: process.env.VS_OMP_LIVE_UX_DONE,
+            output: process.env.VS_OMP_LIVE_UX_OUTPUT,
+            resultFile: process.env.VS_OMP_LIVE_RESULT_FILE,
+            scenario: process.env.VS_OMP_LIVE_CASE,
+            model: process.env.VS_OMP_LIVE_MODEL,
+            timeoutMs: liveSettings().seconds * 1000,
+          }),
         ]
       : []),
     ...(nativeInput
@@ -268,6 +310,7 @@ try {
     });
   passed = true;
 } catch (error) {
+  liveError = error;
   if (liveReport)
     await writeFile(
       `${liveReport}.failure.json`,
@@ -278,12 +321,22 @@ try {
 } finally {
   if (originalSettings) await writeFile(settingsFile, originalSettings, { mode: 0o600 });
   if (live && process.env.VS_OMP_LIVE_RESULT_FILE) {
-    const classification = passed ? 'pass' : await classifyLiveFailure(liveReport, userData);
-    await writeFile(
-      process.env.VS_OMP_LIVE_RESULT_FILE,
-      JSON.stringify({ scenario: process.env.VS_OMP_LIVE_CASE, passed, classification }),
-      { mode: 0o600 },
-    );
+    const classification = passed
+      ? 'pass'
+      : await classifyLiveFailure(liveReport, userData, liveError);
+    const result = { scenario: process.env.VS_OMP_LIVE_CASE, passed, classification };
+    try {
+      const report = JSON.parse(await readFile(liveReport, 'utf8'));
+      Object.assign(result, {
+        reportFile: liveReport,
+        requests: report.requests?.length ?? 0,
+        tools: report.tools?.length ?? 0,
+        usage: report.usage ?? [],
+      });
+    } catch {
+      // Setup failures may not leave an observer report.
+    }
+    await writeFile(process.env.VS_OMP_LIVE_RESULT_FILE, JSON.stringify(result), { mode: 0o600 });
   }
   if (passed) await rm(directory, { recursive: true, force: true });
   else console.error(`Retained failed extension-fixture evidence: ${directory}`);

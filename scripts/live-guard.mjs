@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { parseUsdLimit, usageCost } from './live-budget.mjs';
 import { installLiveTransport } from './live-transport.mjs';
 
 const COPILOT_MODEL = /^github-copilot\/[A-Za-z0-9._-]+$/;
@@ -58,6 +59,7 @@ export function liveSettings(environment = process.env) {
     environment.VS_OMP_LIVE_TRANSPORT === undefined || environment.VS_OMP_LIVE_TRANSPORT === '1',
     'Invalid live transport opt-in.',
   );
+  const usdLimit = parseUsdLimit(environment);
   return {
     model,
     scenario,
@@ -66,6 +68,7 @@ export function liveSettings(environment = process.env) {
     tokens: bounded('VS_OMP_LIVE_TOKENS', 2048, 4096),
     seconds,
     runSeconds: bounded('VS_OMP_LIVE_RUN_SECONDS', seconds * 6, 1080),
+    ...(usdLimit === undefined ? {} : { usdLimit }),
     ...(environment.VS_OMP_LIVE_TRANSPORT === '1' ? { transport: 'http' } : {}),
   };
 }
@@ -163,6 +166,12 @@ function existingReport(file, limits) {
   return report;
 }
 
+function usdAllowed(report) {
+  if (report.limits.usdLimit === undefined) return true;
+  const cost = usageCost(report.usage);
+  return cost.usd === null || cost.usd < report.limits.usdLimit;
+}
+
 function remainingBudget(report) {
   return Math.max(0, report.startedAt + report.limits.runSeconds * 1000 - Date.now());
 }
@@ -171,7 +180,8 @@ function requestAllowed(report, model) {
   return (
     model === report.limits.model &&
     report.requests.length < report.limits.requests &&
-    remainingBudget(report) > 0
+    remainingBudget(report) > 0 &&
+    usdAllowed(report)
   );
 }
 

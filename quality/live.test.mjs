@@ -347,3 +347,35 @@ test('live aggregate time budget is retained and enforced after restart without 
   assert.equal(saved.processStarts, 2);
   assert.equal(saved.requests.length, 1);
 });
+
+test('USD budgets are explicit and stop further provider requests after observed spend', async (context) => {
+  assert.equal(liveSettings({ ...enabled, VS_OMP_LIVE_USD_LIMIT: '0.5' }).usdLimit, 0.5);
+  assert.throws(() => liveSettings({ ...enabled, VS_OMP_LIVE_USD_LIMIT: '0' }), /Invalid/);
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-live-usd-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'report.json');
+  const handlers = new Map();
+  const api = { on: (name, handler) => handlers.set(name, handler) };
+  const native = {
+    model: { provider: 'github-copilot', id: 'gpt-6-luna', api: 'openai-responses' },
+    abort: () => {},
+  };
+  await installLiveGuard(api, {
+    ...enabled,
+    VS_OMP_LIVE_REPORT: file,
+    VS_OMP_LIVE_USD_LIMIT: '0.01',
+  });
+  await handlers.get('before_provider_request')({ payload: {} }, native);
+  await handlers.get('agent_end')({
+    messages: [
+      {
+        role: 'assistant',
+        model: 'gpt-6-luna',
+        usage: { cost: { total: 0.02 } },
+        stopReason: 'end',
+      },
+    ],
+  });
+  await assert.rejects(handlers.get('before_provider_request')({ payload: {} }, native), /budget/);
+  handlers.get('session_shutdown')();
+});
