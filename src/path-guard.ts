@@ -17,10 +17,33 @@ export function canonicalTempRoot(
   }
 }
 
+export type CanonicalPath = (target: string) => Promise<string>;
+
+/** Canonicalize against the process filesystem, including not-yet-created paths. */
+export async function canonicalFsPath(target: string): Promise<string> {
+  try {
+    return await realpath(target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    const metadata = await lstat(target).catch((failure) => {
+      if ((failure as NodeJS.ErrnoException).code !== 'ENOENT') throw failure;
+      return null;
+    });
+    if (metadata?.isSymbolicLink())
+      throw new Error('Cannot establish the scope of a dangling symbolic link.', {
+        cause: error,
+      });
+    const parent = path.dirname(target);
+    if (parent === target) throw error;
+    return path.join(await canonicalFsPath(parent), path.basename(target));
+  }
+}
+
 export class PathGuard {
   constructor(
     private readonly roots: readonly string[],
     private readonly controls: readonly string[] = controlRoots(),
+    private readonly canonicalize: CanonicalPath = canonicalFsPath,
   ) {}
 
   async authorizeRead(
@@ -43,38 +66,21 @@ export class PathGuard {
     if (!path.isAbsolute(target) || target.includes('\0') || target.split(/[\\/]/).includes('..')) {
       throw new Error('Only absolute filesystem paths without traversal are supported.');
     }
-    const resolved = await this.canonical(target);
+    const resolved = await this.canonicalize(target);
     const canonicalControls = await Promise.all(
-      this.controls.map((root) => realpath(root).catch(() => path.resolve(root))),
+      this.controls.map((root) => this.canonicalize(root).catch(() => path.resolve(root))),
     );
     assertNotControlPath(resolved, canonicalControls);
-    const roots = await Promise.all(this.roots.map((root) => realpath(root)));
-    const inside = roots.some((root) => {
-      const relative = path.relative(root, resolved);
-      return (
-        relative === '' ||
-        (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
-      );
-    });
+    const roots = await Promise.all(this.roots.map((root) => this.canonicalize(root)));
+    const inside = roots.some((root) => isInside(root, resolved));
     return { path: resolved, inside };
   }
+}
 
-  private async canonical(target: string): Promise<string> {
-    try {
-      return await realpath(target);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      const metadata = await lstat(target).catch((failure) => {
-        if ((failure as NodeJS.ErrnoException).code !== 'ENOENT') throw failure;
-        return null;
-      });
-      if (metadata?.isSymbolicLink())
-        throw new Error('Cannot establish the scope of a dangling symbolic link.', {
-          cause: error,
-        });
-      const parent = path.dirname(target);
-      if (parent === target) throw error;
-      return path.join(await this.canonical(parent), path.basename(target));
-    }
-  }
+function isInside(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return (
+    relative === '' ||
+    (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
+  );
 }

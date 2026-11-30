@@ -11,6 +11,7 @@ OMP owns the agent loop/provider/session implementation. Linewise owns public VS
 | Host tools            | [host-tools.ts](../src/host-tools.ts)                                                                          | Validated dispatch and consent, not webview authority                      |
 | Command policy        | [terminal-policy.ts](../src/terminal-policy.ts), [host-permissions.ts](../src/host-permissions.ts)             | User-only literal rules and revocable workbench-window elevation           |
 | Process ownership     | [terminal.ts](../src/terminal.ts)                                                                              | Owned command capture/limits/cleanup, unsandboxed host effects             |
+| Host identity         | [host-identity.ts](../src/host-identity.ts), [host-storage.ts](../src/host-storage.ts)                         | Local/remote authority, canonical paths, and host-scoped storage markers   |
 | Workspace review      | [workspace.ts](../src/workspace.ts), [review-hunks.ts](../src/review-hunks.ts)                                 | Journaled exact preimages and selective accepted baselines                 |
 | Review presentation   | [review-presentation.ts](../src/review-presentation.ts), [inline-review-view.ts](../src/inline-review-view.ts) | Editable proposal surface, overview navigation, and stale-owner validation |
 | Storage               | [storage-files.ts](../src/storage-files.ts), [state.ts](../src/state.ts)                                       | Bounded private state/artifacts and conservative recovery                  |
@@ -29,6 +30,8 @@ Keep advances only the selected accepted baseline; Undo restores only the pendin
 One active OMP process/session per window simplifies ownership. Prompts/history/configuration/review operations are serialized, with bounded explicit follow-up queues. Cancellation closes pending host work and owned processes; unrelated tasks/terminals/tabs remain untouched.
 
 State writes are bounded/atomic with Linux private modes. Active, pending-review and interrupted-history recovery owners prevent deletion. Export is inspectable data, not resumable backup. Conversation navigation does not roll back files, buffers, shared memory or external state.
+
+Storage is bound to one execution-host marker; a directory created by another host is refused rather than reinterpreted. Remote URI paths are canonicalized under their recorded authority and are never treated as local filesystem grants by the identity contract. The simulated remote profile is deterministic test evidence only, not Remote-SSH placement or transport support.
 
 ## Test And Distribution Boundary
 

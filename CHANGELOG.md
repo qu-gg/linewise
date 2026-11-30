@@ -15,6 +15,15 @@
 - Rename the VS Code task runner extension tool from `task` to `workspace_task`
   so the native OMP `task` tool can be enabled without a name collision.
   `workspace_task` keeps its exact-name/source schema and approval path.
+- Add a deterministic local host-identity and simulated remote profile. Local
+  and `vscode-remote` roots/storage are identified strictly; mixed or
+  ambiguous authorities refuse before OMP discovery, spawn, or terminal
+  creation. Remote storage is host-marked with owner-only modes, remote URI
+  paths are canonicalized under their authority, and remote review bytes stay
+  isolated from local files while dirty/CRLF/conflict refusals remain
+  explicit. The fixture records fake exec/spawn attempts and never starts a
+  process. This is local contract evidence only, not Remote-SSH support; a
+  named real host remains SSH-12.
 - Add a deterministic native child fixture that starts OMP's real child runtime
   with a fake provider and no network. It checks guard loading, exact child tool
   scope, outside-root/private/mutation refusal, and parent Stop abort.

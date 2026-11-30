@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { canonicalRemotePath } from '../host-identity.js';
 import { Task, CustomExecution, EventEmitter } from './task-fixture.js';
 import type { TaskPty } from './task-fixture.js';
 import { createDiagnosticCollection } from './task-fixture.js';
@@ -13,7 +14,12 @@ export class Uri {
     readonly query = '',
   ) {}
   get fsPath() {
-    return this.path;
+    if (this.scheme !== 'vscode-remote') return this.path;
+    try {
+      return decodeURIComponent(this.path);
+    } catch {
+      return this.path;
+    }
   }
   toString() {
     return `${this.scheme}://${this.authority}${this.path}${this.query ? `?${this.query}` : ''}`;
@@ -132,7 +138,7 @@ export class Document {
   }
   async save() {
     if (!fixture.saveAllowed) return false;
-    fixture.disk.set(this.uri.path, {
+    setFixtureFile(this.uri, {
       bytes: new TextEncoder().encode(this.text),
       type: FileType.File,
     });
@@ -141,8 +147,21 @@ export class Document {
   }
 }
 
+export interface FixtureFile {
+  bytes: Uint8Array;
+  type: number;
+  size?: number;
+  linkTarget?: string;
+}
+
+export interface RemoteProfile {
+  remoteName: string;
+  root: string;
+  storage: string;
+}
+
 export const fixture = {
-  disk: new Map<string, { bytes: Uint8Array; type: number; size?: number }>(),
+  disk: new Map<string, FixtureFile>(),
   documents: [] as Document[],
   notebook: undefined as unknown,
   tasks: [] as unknown[],
@@ -158,6 +177,9 @@ export const fixture = {
   applyAllowed: true,
   saveAllowed: true,
   fileError: undefined as Error | undefined,
+  remoteName: undefined as string | undefined,
+  remoteProfiles: new Map<string, RemoteProfile>(),
+  remoteDisk: new Map<string, FixtureFile>(),
   roots: [] as { uri: Uri; name: string; index: number }[],
   trusted: true,
   editor: undefined as
@@ -200,6 +222,9 @@ export function reset() {
   fixture.applyAllowed = true;
   fixture.saveAllowed = true;
   fixture.fileError = undefined;
+  fixture.remoteName = undefined;
+  fixture.remoteProfiles.clear();
+  fixture.remoteDisk.clear();
   fixture.roots = [];
   fixture.trusted = true;
   fixture.editor = undefined;
@@ -232,9 +257,112 @@ export function seedFile(target: string, text: string | Uint8Array, type = FileT
     type,
   });
 }
+
+function remoteKey(authority: string, target: string): string {
+  return `vscode-remote://${authority}\0${canonicalRemotePath(target)}`;
+}
+
+function fileAt(uri: Uri): FixtureFile | undefined {
+  if (uri.scheme === 'file' && !uri.authority) return fixture.disk.get(uri.path);
+  if (uri.scheme === 'vscode-remote') {
+    if (!uri.authority || !fixture.remoteProfiles.has(uri.authority))
+      throw new Error(`No simulated remote host '${uri.authority || 'unknown'}' is open.`);
+    return fixture.remoteDisk.get(remoteKey(uri.authority, uri.path));
+  }
+  return undefined;
+}
+
+function setFixtureFile(uri: Uri, file: FixtureFile): void {
+  if (uri.scheme === 'file' && !uri.authority) {
+    fixture.disk.set(uri.path, file);
+    return;
+  }
+  if (uri.scheme === 'vscode-remote') {
+    if (!uri.authority || !fixture.remoteProfiles.has(uri.authority))
+      throw new Error(`No simulated remote host '${uri.authority || 'unknown'}' is open.`);
+    fixture.remoteDisk.set(remoteKey(uri.authority, uri.path), file);
+    return;
+  }
+  throw new Error(`The fixture cannot store '${uri.scheme}' files.`);
+}
+
+function deleteFixtureFile(uri: Uri): void {
+  if (uri.scheme === 'file' && !uri.authority) {
+    fixture.disk.delete(uri.path);
+    return;
+  }
+  if (uri.scheme === 'vscode-remote') {
+    if (!uri.authority || !fixture.remoteProfiles.has(uri.authority))
+      throw new Error(`No simulated remote host '${uri.authority || 'unknown'}' is open.`);
+    fixture.remoteDisk.delete(remoteKey(uri.authority, uri.path));
+    return;
+  }
+}
+
+export function seedRemoteFile(
+  authority: string,
+  target: string,
+  text: string | Uint8Array,
+  type = FileType.File,
+  linkTarget?: string,
+) {
+  if (!fixture.remoteProfiles.has(authority))
+    throw new Error(`Open simulated remote host '${authority}' before seeding its disk.`);
+  fixture.remoteDisk.set(remoteKey(authority, target), {
+    bytes: typeof text === 'string' ? new TextEncoder().encode(text) : text,
+    type,
+    ...(linkTarget === undefined ? {} : { linkTarget }),
+  });
+}
+
+export function remoteFile(authority: string, target: string): FixtureFile | undefined {
+  return fixture.remoteDisk.get(remoteKey(authority, target));
+}
+
+export function remoteFileText(authority: string, target: string): string | undefined {
+  const file = remoteFile(authority, target);
+  return file ? new TextDecoder().decode(file.bytes) : undefined;
+}
+
+/**
+ * Canonicalize a simulated remote path, including symlink components. Missing
+ * ordinary paths are valid future targets; missing symlink targets are
+ * dangling and refused. This never consults the local filesystem.
+ */
+function followRemoteLink(authority: string, start: string, seen: Set<string>): string {
+  let current = start;
+  for (let depth = 0; depth < 32; depth++) {
+    const entry = fixture.remoteDisk.get(remoteKey(authority, current));
+    if (!entry || entry.type !== FileType.SymbolicLink) return current;
+    if (seen.has(current)) throw new Error('Remote symbolic link loop.');
+    seen.add(current);
+    if (!entry.linkTarget)
+      throw new Error('Cannot establish the scope of a dangling symbolic link.');
+    const resolved = canonicalRemotePath(entry.linkTarget);
+    if (!fixture.remoteDisk.has(remoteKey(authority, resolved)))
+      throw new Error('Cannot establish the scope of a dangling symbolic link.');
+    current = resolved;
+  }
+  throw new Error('Remote symbolic link chain is too deep.');
+}
+
+export function remoteCanonicalizer(authority: string): (target: string) => Promise<string> {
+  return async (target) => {
+    if (!fixture.remoteProfiles.has(authority))
+      throw new Error(`No simulated remote host '${authority}' is open.`);
+    const canonical = canonicalRemotePath(target);
+    if (canonical === '/') return '/';
+    let current = '';
+    const seen = new Set<string>();
+    for (const segment of canonical.split('/').filter(Boolean))
+      current = followRemoteLink(authority, `${current}/${segment}`, seen);
+    return canonicalRemotePath(current);
+  };
+}
+
 function existing(uri: Uri) {
   if (fixture.fileError) throw fixture.fileError;
-  const file = fixture.disk.get(uri.path);
+  const file = fileAt(uri);
   if (!file) throw new FileSystemError('FileNotFound');
   return file;
 }
@@ -330,10 +458,14 @@ export const workspace = {
         continue;
       }
       if (change.type === 'delete') {
-        fixture.disk.delete(change.uri.path);
+        deleteFixtureFile(change.uri);
         continue;
       }
-      if (change.type === 'create') seedFile(change.uri.path, '');
+      if (change.type === 'create')
+        setFixtureFile(change.uri, {
+          bytes: new TextEncoder().encode(''),
+          type: FileType.File,
+        });
       else (await workspace.openTextDocument(change.uri)).text = change.content!;
     }
     return true;
@@ -374,9 +506,10 @@ export const tasks = {
   },
 };
 function renameFixtureFile(source: Uri, destination: Uri): void {
-  if (fixture.disk.has(destination.path)) throw new Error('Destination exists.');
-  fixture.disk.set(destination.path, existing(source));
-  fixture.disk.delete(source.path);
+  if (fileAt(destination)) throw new Error('Destination exists.');
+  const file = existing(source);
+  setFixtureFile(destination, file);
+  deleteFixtureFile(source);
   for (const document of fixture.documents)
     if (document.uri.toString() === source.toString()) document.uri = destination;
 }
@@ -406,7 +539,9 @@ export class RelativePattern {
   ) {}
 }
 export const env = {
-  remoteName: undefined,
+  get remoteName() {
+    return fixture.remoteName;
+  },
   clipboard: {
     writeText: async (text: string) => {
       fixture.clipboard = text;
