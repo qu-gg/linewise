@@ -44,6 +44,7 @@ interface ViewActions {
   busy: () => boolean;
   available: () => boolean;
   windowAvailable: (request?: SessionRequest) => boolean;
+  newSessionAvailable: () => boolean;
   connected: () => boolean;
   reconnect: () => Promise<void>;
   drain: () => Promise<void>;
@@ -347,14 +348,12 @@ export class HostView {
       sessionIds: this.store.data.sessions.map((session) => session.id),
       sessions: sessionList(this.store.data, (id) => this.attachments.count(id)).map((session) => ({
         ...session,
-        ...(this.actions.status(session.id) ?? {
-          connected: false,
-          busy: false,
-          running: false,
-        }),
+        ...(this.actions.status(session.id) ?? { connected: false, busy: false, running: false }),
+        approvalCount: this.chat.approvals.count(session.id),
+        questionCount: this.chat.questions.count(session.id),
       })),
       promptHistory: promptRecents(this.store.data.sessions, this.active()),
-      canAddSession: this.actions.windowAvailable(),
+      canNewSession: this.actions.newSessionAvailable(),
       liveSessions: live,
     };
   }

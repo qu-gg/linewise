@@ -91,12 +91,14 @@ test('new sessions reuse the last active model', async (context) => {
   await host.request({ type: 'config', id: 'model', value: 'anthropic/claude' });
   assert.equal(host.storedState!().lastModel, 'anthropic/claude');
   transport.configOptions = modelCatalog(options);
+  transport.nextSessionId = 'model-second';
   await host.request({ type: 'new' });
   assert.equal(
     transport.client!.configOptions.find((option) => option.id === 'model')!.currentValue,
     'anthropic/claude',
   );
   transport.configOptions = modelCatalog([{ name: 'DeepSeek', value: 'openrouter/deepseek' }]);
+  transport.nextSessionId = 'model-third';
   await host.request({ type: 'new' });
   assert.equal(
     transport.client!.configOptions.find((option) => option.id === 'model')!.currentValue,

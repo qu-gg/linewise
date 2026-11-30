@@ -8,6 +8,7 @@ test('new chats inherit the workbench permission mode and the first prompt keeps
   const host = await setup(context);
   await host.request({ type: 'connect' });
   await host.request({ type: 'permissions', mode: 'yolo', confirmed: true });
+  transport.nextSessionId = 'inherited-permission';
   await host.request({ type: 'new' });
   assert.equal(host.status()!.permissions, 'yolo');
   const sessions = host.storedState!().sessions.length;

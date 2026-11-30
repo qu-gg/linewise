@@ -5,7 +5,6 @@ export interface RequestHandlers {
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   newSession(): Promise<void>;
-  addSession(): Promise<void>;
   switchSession(): Promise<void>;
   cancel(): Promise<void>;
   postModelCatalog(): void;
@@ -31,8 +30,6 @@ export function routeRequest(request: SidebarRequest, handlers: RequestHandlers)
       return handlers.disconnect();
     case 'new':
       return handlers.newSession();
-    case 'addSession':
-      return handlers.addSession();
     case 'sessions':
       return handlers.switchSession();
     case 'cancel':

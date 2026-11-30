@@ -107,6 +107,10 @@ export class Approvals {
     return { approval: structuredClone(first?.prompt), approvalCount: owned.length };
   }
 
+  count(owner = 'new'): number {
+    return [...this.pending.values()].filter((entry) => entry.owner === owner).length;
+  }
+
   decide(id: string, decision: ApprovalDecision | boolean, grant?: FileGrant, owner = 'new'): void {
     const first = [...this.pending.values()].find(
       (entry) => entry.owner === owner && entry.prompt.id === id,

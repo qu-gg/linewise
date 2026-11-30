@@ -117,6 +117,10 @@ export class SessionController extends HostOperations {
     return Boolean(this.client?.connected || this.connecting);
   }
 
+  get effectivePermissionMode(): PermissionMode {
+    return this.permissionMode ?? defaultPermissionMode();
+  }
+
   select(saved?: SavedSession): void {
     this.savedId = saved?.id;
     this.liveId = undefined;
