@@ -321,7 +321,6 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'connect',
       'disconnect',
       'new',
-      'addSession',
       'sessions',
       'cancel',
       'attach',

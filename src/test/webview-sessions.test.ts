@@ -109,14 +109,14 @@ test('session picker searches, filters archived sessions, and switches without g
   assert.equal(dom.window.document.activeElement, element('#prompt'));
 });
 
-test('Add Session is explicit and stays available beyond two live sessions', () => {
-  update({ sessions, canAddSession: true, liveSessions: 3 });
+test('New Session starts a parallel session and stays available beyond two live sessions', () => {
+  update({ sessions, canNewSession: true, liveSessions: 3 });
   message({ type: 'showSessions' });
-  action('add');
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'addSession' });
-  update({ sessions, canAddSession: false });
+  action('new');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'new' });
+  update({ sessions, canNewSession: false });
   message({ type: 'showSessions' });
-  assert.equal(element<HTMLButtonElement>('[data-session="add"]').disabled, true);
+  assert.equal(element<HTMLButtonElement>('[data-session="new"]').disabled, true);
   action('close');
 });
 
@@ -130,6 +130,23 @@ test('session rows show connected and running status', () => {
   message({ type: 'showSessions' });
   assert.equal(dom.window.document.querySelectorAll('.session-live.running').length, 1);
   assert.equal(dom.window.document.querySelectorAll('.session-live').length, 2);
+  action('close');
+});
+
+test('background session rows flag pending approvals and questions', () => {
+  update({
+    sessions: [
+      { ...sessions[0], active: false, approvalCount: 1, questionCount: 0 },
+      { ...sessions[1], archived: false, approvalCount: 0, questionCount: 2 },
+    ],
+  });
+  message({ type: 'showSessions' });
+  const approvals = element('.session-open[data-id="one"] .session-attention');
+  const questions = element('.session-open[data-id="two"] .session-attention');
+  assert.equal(approvals.title, '1 approval required');
+  assert.equal(approvals.textContent, '1');
+  assert.equal(questions.title, '2 questions waiting');
+  assert.equal(questions.textContent, '2');
   action('close');
 });
 

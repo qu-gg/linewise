@@ -95,6 +95,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
             request.id &&
             this.controllerFor(request.id)?.isLive,
           )),
+      newSessionAvailable: () => !this.operation,
       connected: () => this.current()?.status().connected ?? false,
       reconnect: () => this.connectFocused(),
       drain: () => this.current()?.drain() ?? Promise.resolve(),
@@ -160,7 +161,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       providerCatalog: this.providerCatalog,
       run: execute,
       slot: this.nextSlot(),
-      permissionMode: saved ? this.permissionModes.get(saved.id) : undefined,
+      permissionMode: saved
+        ? this.permissionModes.get(saved.id)
+        : this.current()?.effectivePermissionMode,
       focused: (focused) => this.setFocused(focused),
       closed: (closed) => this.removeController(closed),
     });
@@ -200,14 +203,6 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   }
 
   private async newSession(): Promise<void> {
-    if (this.operation) throw new Error('Wait for the current operation to finish.');
-    const controller = this.current() ?? this.createController(this.view.active());
-    if (!this.current()) this.setFocused(controller);
-    await controller.connect(true);
-    this.setFocused(controller);
-  }
-
-  async addSession(): Promise<void> {
     if (this.operation) throw new Error('Wait for the current operation to finish.');
     const previous = this.current();
     const controller = this.createController();
@@ -336,7 +331,6 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     connect: () => this.connect(),
     disconnect: () => this.disconnectFocused(),
     newSession: () => this.newSession(),
-    addSession: () => this.addSession(),
     switchSession: () => this.view.switchSession(),
     cancel: () => this.cancelFocused(),
     postModelCatalog: () => this.current()?.postModelCatalog(),

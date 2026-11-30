@@ -110,6 +110,10 @@ export class Questions {
     };
   }
 
+  count(owner = 'new'): number {
+    return [...this.pending.values()].filter((entry) => entry.owner === owner).length;
+  }
+
   answer(id: string, input: unknown, owner = 'new'): boolean {
     const first = [...this.pending.values()].find(
       (entry) => entry.owner === owner && entry.prompt.id === id,
