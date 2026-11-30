@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { childSummary } from './child-summary.js';
 import { shellRequest, shellPermission } from './shell-policy.js';
 import { exchangeMutations, stagePermit } from './mutations.js';
 import { PathGuard } from './path-guard.js';
@@ -46,8 +47,9 @@ const allowedTools = [
   'notebook_edit',
 ];
 const childCapabilities =
-  'Delegated child capabilities: read, grep, and glob only, bounded to the current workspace root. ' +
-  'File writes and edits, bash and terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are blocked. ' +
+  'Delegated child capabilities: read, grep, and glob inside the workspace root, plus parent-reviewed edit. ' +
+  'Child edits enter the parent review with an opaque child session id; no separate child review or Keep/Undo exists. ' +
+  'Writes, bash and terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are blocked. ' +
   'Return findings to the parent; the parent owns every mutation.';
 const hostCapabilities =
   'VS Code OMP host capabilities: read accepts local regular files and directories, including images and line selectors, not URLs, proc://, omp:// or xd://. ' +
@@ -79,6 +81,9 @@ type GuardContext = {
   agent?: { kind: 'main' | 'sub' };
 };
 
+type GuardContent =
+  { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
+
 type GuardApi = HistoryApi &
   NativeEditApi & {
     on(
@@ -102,6 +107,16 @@ type GuardApi = HistoryApi &
     setActiveTools(names: string[]): Promise<void>;
   };
 
+type ToolResultApi = {
+  on(
+    event: 'tool_result',
+    handler: (
+      event: { toolName: string; details?: unknown; content: GuardContent[] },
+      context?: GuardContext,
+    ) => { content: GuardContent[] } | undefined,
+  ): void;
+};
+
 export function guardReason(event: GuardEvent): string | undefined {
   if (!allowedTools.includes(event.toolName))
     return 'This tool is disabled until its mutation routes are verified.';
@@ -117,10 +132,14 @@ export function guardReason(event: GuardEvent): string | undefined {
     edit: editReason,
     rename: (input) =>
       renameRequest.safeParse(input).success ? undefined : 'Invalid bounded symbol rename request.',
-    task: (input) =>
-      delegationRequest.safeParse(input).success
+    task: (input) => {
+      const parsed = delegationRequest.safeParse(input);
+      return parsed.success
         ? undefined
-        : 'Invalid delegated read-only task request.',
+        : `Invalid delegated read-only task request: ${parsed.error.issues
+            .map((issue) => `${issue.path.join('.') || 'input'} ${issue.message}`)
+            .join('; ')}`;
+    },
     workspace_task: (input) =>
       taskRequest.safeParse(input).success ? undefined : 'Invalid named workspace task request.',
     fetch: (input) =>
@@ -233,7 +252,8 @@ export async function childToolReason(event: GuardEvent, cwd: string): Promise<s
       ? 'Child glob searches are limited to the current workspace root.'
       : childPathReason(base, cwd);
   }
-  return 'Delegated child tools are read-only (read, grep, glob).';
+  if (event.toolName === 'edit') return editReason(event.input);
+  return 'Delegated child tools allow read, grep, glob, and parent-reviewed edit only.';
 }
 
 async function initializeTools(api: GuardApi): Promise<void> {
@@ -288,4 +308,10 @@ export default async function installGuard(
       }
     },
   );
+  (api as unknown as ToolResultApi).on('tool_result', (event, context) => {
+    if (context?.agent?.kind === 'sub' || event.toolName !== 'task') return;
+    const summary = childSummary(event.details);
+    if (!summary) return;
+    return { content: [...event.content, { type: 'text', text: summary }] };
+  });
 }
