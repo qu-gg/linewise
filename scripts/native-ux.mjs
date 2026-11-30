@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { clearNotifications } from './native-dialogs.mjs';
 import { approvalFrame, driveChatQuestions, signalFile } from './native-dialogs.mjs';
 import { driveInlineQuestionFlow } from './native-question-flow.mjs';
 import { driveInstalledOnboarding, driveOnboarding } from './native-onboarding.mjs';
@@ -131,6 +132,7 @@ async function retireQuestion(page, frame, scenario) {
 }
 
 async function driveQuestionRetirement(page, workspace, output) {
+  await clearNotifications(page);
   for (const scenario of ['cancel', 'stop', 'reload', 'dismiss', 'stale']) {
     const name = `native-ux-question-${scenario}`;
     await signalFile(path.join(workspace, `${name}-ready`));

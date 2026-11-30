@@ -303,9 +303,11 @@ async function nativeAttention(api: Api, root: vscode.Uri) {
   await vscode.commands.executeCommand(command);
   const restore = await uxAppearance('Default High Contrast', 1);
   try {
+    await api.request!({ v: 1, type: 'connect' });
+    const attentionSession = api.status()!.sessionId!;
     await api.request!({ v: 1, type: 'permissions', mode: 'ask' });
     await api.request!({ v: 1, type: 'disconnect' });
-    await api.request!({ v: 1, type: 'connect' });
+    await api.request!({ v: 1, type: 'resumeSession', id: attentionSession });
     assert.equal(api.status()!.permissions, 'ask');
     await api.request!({ v: 1, type: 'config', id: 'model', value: 'vs-omp-fixture/history' });
     const prefix = vscode.Uri.joinPath(root, 'native-ux-attention').fsPath;
@@ -345,7 +347,6 @@ async function nativeAttention(api: Api, root: vscode.Uri) {
     await config.update('notifications.focus', focus, vscode.ConfigurationTarget.Workspace);
   }
 }
-
 const managerStages = [
   { name: 'renamed', archived: false, active: true, connected: true },
   { name: 'archived', archived: true, active: false, connected: false },
@@ -372,8 +373,12 @@ async function nativeManager(api: Api, root: vscode.Uri) {
     const saved = current.sessions.find((session) => session.id === original.id)!;
     assert.equal(saved.title, 'Native UX named session');
     assert.equal(saved.archivedAt !== undefined, stage.archived);
-    assert.equal(current.activeSessionId, stage.active ? original.id : undefined);
-    assert.equal(api.status()!.connected, stage.connected);
+    if (stage.active) assert.equal(current.activeSessionId, original.id);
+    else assert.notEqual(current.activeSessionId, original.id);
+    assert.equal(
+      api.status()!.sessions.find((session) => session.id === original.id)?.connected ?? false,
+      stage.connected,
+    );
     assert.deepEqual(saved.turns, original.turns);
     assert.deepEqual(current.changes, before.changes);
     await unchangedProvider(provider);

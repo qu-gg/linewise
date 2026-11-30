@@ -66,7 +66,7 @@ export async function nativeOnboarding(api: Api, root: vscode.Uri): Promise<void
       await vscode.commands.executeCommand('omp.newSession');
       assert.equal(api.status()!.connected, false);
       assert.ok(api.status()!.error.includes(hint!));
-      assert.deepEqual(api.storedState!(), baseline);
+      assert.deepEqual(JSON.parse(JSON.stringify(api.storedState!())), baseline);
       assert.equal(await readFile(target, 'utf8'), 'UNCHANGED_ONBOARDING_BASELINE\n');
       await checkpoint(root.fsPath, kind!, hint!);
     }

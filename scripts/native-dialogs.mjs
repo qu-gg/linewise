@@ -89,7 +89,7 @@ async function chooseCommand(page, workspace, scenario) {
   console.log(`PASS: native inline approval ${scenario} driven through the real workbench.`);
 }
 
-async function clearNotifications(page) {
+export async function clearNotifications(page) {
   if (!(await page.locator('.notifications-toasts.visible').count())) return;
   await page.keyboard.press('F1');
   const picker = page.locator('.quick-input-widget');

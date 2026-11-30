@@ -1,4 +1,4 @@
-import { readdir, stat, writeFile } from 'node:fs/promises';
+import { readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { selectOptions, OmpClient } from './acp.js';
 import { remoteFailure } from './remote-failure.js';
@@ -21,7 +21,7 @@ import type { PermissionMode } from './terminal-policy.js';
 import type { ContextLimitView } from './context-limit-view.js';
 import type { SessionGrants } from './session-grants.js';
 import { compactionThresholdConfig } from './compaction-settings.js';
-import type { SessionRoots } from './session-roots.js';
+import { existingSessionFile, type SessionRoots } from './session-roots.js';
 
 export function createConnection(
   files: ConstructorParameters<typeof HostTools>[0],
@@ -87,7 +87,10 @@ async function applyConnectionBinding(
 ): Promise<boolean> {
   const active = store.data.sessions.find((session) => session.id === store.data.activeSessionId);
   if (!active) throw new Error('The active session record is unavailable.');
-  if (client.historyAvailable) active.sessionFile = (await client.history()).fileName;
+  if (client.historyAvailable) {
+    const historyFile = (await client.history()).fileName;
+    if (historyFile) active.sessionFile = path.basename(historyFile);
+  }
   attachments?.bindSession(active.id, previousOwner, resumed);
   if (!existing.historyTransition) return false;
   reconcileHistory(existing, await client.history());
@@ -171,14 +174,9 @@ async function legacyFile(directory: string, saved: SavedSession) {
 export async function resumeArtifact(directory: string, saved?: SavedSession) {
   if (!saved) return undefined;
   const file = saved.sessionFile ?? (await legacyFile(directory, saved));
-  if (!file || saved.turns.length) return file;
-  try {
-    await stat(path.join(directory, file));
-    return file;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
-  }
+  if (!file) return file;
+  if (saved.turns.length) return path.basename(file);
+  return existingSessionFile(directory, file);
 }
 
 export async function startupConfig(
@@ -269,6 +267,7 @@ export async function startSessionClient(
     client.start({
       ...start,
       storage,
+      sessionDirectory,
       args: startupArguments(config, guard, sessionDirectory, fixture, snapshot, model),
     }),
   );
@@ -392,8 +391,8 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
       update: host.update,
       closed: host.closed,
       log: host.log,
-      questions: (request, signal, valid) =>
-        view.chat.requestQuestionsFor(host.owner())(request, signal, valid),
+      questions: (request, signal, valid, toolCallId) =>
+        view.chat.requestQuestionsFor(host.owner())(request, signal, valid, toolCallId),
     },
     host.grants,
   );
