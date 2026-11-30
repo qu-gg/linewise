@@ -604,7 +604,7 @@ export class SessionController extends HostOperations {
       compacting: this.compacting,
       commands: this.commands,
       browserUrl: this.tools?.browserUrl() ?? '',
-      host: vscode.env.remoteName ?? 'Local',
+      host: this.host.view.hostLabel(),
       workspace: vscode.workspace.workspaceFolders?.[0]?.name ?? '',
       error: this.error,
       activeRoute: this.activeRoute,
