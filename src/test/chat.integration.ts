@@ -367,6 +367,7 @@ async function nativeHandoffTransition(
     for (const message of [{ type: 'new' }, { type: 'permissions', mode: 'rules' }])
       await assert.rejects(request(message), /current operation/);
     await heldSessionControls(api);
+    const handoffId = api.status()!.sessionId!;
     await request({ type: 'queuePrompt', text: 'MUST_NOT_RUN_AFTER_ROOT_TRANSITION' });
     if (action === 'roots') await changeAdditionalRoot(fixture.extra);
     else await request({ type: action === 'stop' ? 'cancel' : 'disconnect' });
@@ -375,7 +376,8 @@ async function nativeHandoffTransition(
     assert.equal(observer.count(), 1);
     assert.equal(controlClosed, false);
     assert.equal(api.status()!.busy, false);
-    assert.equal(api.status()!.turns.at(-1)!.status, 'cancelled');
+    const handoff = api.storedState!().sessions.find((session) => session.id === handoffId)!;
+    assert.equal(handoff.turns.at(-1)!.status, 'cancelled');
     assert.equal(api.status()!.queued.length, 0);
     assert.ok(
       isDeepStrictEqual(await providerContext(), before),

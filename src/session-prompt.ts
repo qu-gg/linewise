@@ -92,7 +92,10 @@ export async function runPrompt(run: PromptRun): Promise<void> {
         return client.prompt(promptBlocks(current.prompt, run.attached));
       },
     );
-    current.status = result.stopReason === 'cancelled' ? 'cancelled' : 'completed';
+    current.status =
+      (abort.signal.aborted && !run.valid()) || result.stopReason === 'cancelled'
+        ? 'cancelled'
+        : 'completed';
   } catch (error) {
     current.status = tools.cleanupFailed || !abort.signal.aborted ? 'failed' : 'cancelled';
     if (tools.cleanupFailed) await run.finishTools().finally(() => client.stop());
