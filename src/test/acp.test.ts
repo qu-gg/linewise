@@ -189,6 +189,10 @@ test('pre-execution policy rejects unreviewable mutation routes and allows plain
     undefined,
   );
   assert.equal(
+    guardReason({ toolName: 'write', input: { path: 'src/hello.ts', content: 42 } }),
+    'Non-text writes are disabled in this feasibility build.',
+  );
+  assert.equal(
     guardReason({
       toolName: 'write',
       input: { path: 'src/hello.ts', content: 'export const hello = true;\n' },
