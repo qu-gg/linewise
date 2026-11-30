@@ -4,6 +4,7 @@ export async function nativeConcurrentSessions(
   api: Awaited<ReturnType<typeof import('../extension.js').activate>>,
 ): Promise<void> {
   const request = (message: object) => api.request!({ v: 1, ...message });
+  while (api.status()!.connected) await request({ type: 'disconnect' });
   await request({ type: 'new' });
   const first = api.status()!.sessionId;
   assert.ok(first);
