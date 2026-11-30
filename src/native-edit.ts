@@ -6,7 +6,7 @@ import type { EditStore, EditWriteRequest } from '@oh-my-pi/pi-natives';
 import * as nativeRuntime from '@oh-my-pi/pi-natives';
 import { checkedPath, lineNumbersForRead, pathReason, readTarget } from './file-policy.js';
 import { cleanupPermit, exchangeMutations, stagePermit } from './mutations.js';
-import type { Mutation } from './mutations.js';
+import type { Mutation, MutationOrigin } from './mutations.js';
 
 type Runtime = Pick<
   typeof import('@oh-my-pi/pi-natives'),
@@ -15,6 +15,7 @@ type Runtime = Pick<
 interface Context {
   cwd: string;
   sessionManager: { getSessionId(): string };
+  agent?: { kind: 'main' | 'sub' };
 }
 interface Result {
   toolCallId: string;
@@ -228,6 +229,10 @@ async function runSession(
   context: Context,
   capture: Awaited<ReturnType<typeof prepare>>,
 ) {
+  const origin: MutationOrigin | undefined =
+    context.agent?.kind === 'sub'
+      ? { sessionId: context.sessionManager.getSessionId(), agent: 'sub' }
+      : undefined;
   const session = new native.EditSession(store, {
     cwd: context.cwd,
     mode: 'hashline',
@@ -252,7 +257,7 @@ async function runSession(
       mutations.push(toMutation(request, capture));
       return { written: request.content ?? '' };
     });
-    return { outcome, mutations };
+    return { outcome, mutations, origin };
   } finally {
     session.close();
   }
@@ -287,12 +292,13 @@ async function commitOutcome(
   mutations: Mutation[],
   signal: AbortSignal | undefined,
   toolCallId: string,
+  origin: MutationOrigin | undefined,
 ): Promise<void> {
   if (outcome.isError && mutations.length)
     throw new Error('Native edit failed after staging; no host mutation was submitted.');
   if (outcome.isError || !mutations.length) return;
   signal?.throwIfAborted();
-  await exchangeMutations(directory(), mutations, signal, toolCallId);
+  await exchangeMutations(directory(), mutations, signal, toolCallId, origin);
   signal?.throwIfAborted();
 }
 
@@ -331,9 +337,9 @@ function registerEditTool(
         pendingReads.delete(id);
         throw error;
       }
-      const { outcome, mutations } = result;
+      const { outcome, mutations, origin } = result;
       try {
-        await commitOutcome(outcome, mutations, signal, toolCallId);
+        await commitOutcome(outcome, mutations, signal, toolCallId, origin);
       } catch (error) {
         for (const target of capture.before.keys()) store.invalidate(target);
         pendingReads.delete(id);

@@ -82,7 +82,7 @@ test('journal policies reject direct writes, namespace/default imports and sync 
 
 test('tool safety policy cannot silently enable an unmediated mutation tool', () => {
   const safe =
-    "const allowedTools = ['read', 'write', 'todo', 'retain', 'recall', 'memory_edit', 'edit', 'bash', 'editor', 'ask', 'browser', 'rename', 'task', 'fetch', 'code_action', 'notebook_edit'];";
+    "const allowedTools = ['read', 'write', 'todo', 'retain', 'recall', 'memory_edit', 'edit', 'bash', 'editor', 'ask', 'browser', 'rename', 'workspace_task', 'task', 'fetch', 'code_action', 'notebook_edit'];";
   assert.deepEqual(toolPolicyViolations(safe), []);
   assert.equal(toolPolicyViolations(safe.replace("'read'", "'bash'")).length, 1);
   assert.equal(toolPolicyViolations(safe.replace("'editor'", "'unmediated_browser'")).length, 1);

@@ -10,10 +10,12 @@ export function applyNotification(
   client: OmpClient,
   session: SavedSession | undefined,
   current: Turn | undefined,
-  update: SessionNotification['update'],
+  notification: SessionNotification,
   commands: string[],
   connecting: boolean,
 ) {
+  if (notification.sessionId !== client.sessionId) return commands;
+  const update = notification.update;
   if (update.sessionUpdate === 'config_option_update') client.configOptions = update.configOptions;
   if (update.sessionUpdate === 'available_commands_update')
     commands = update.availableCommands.map((command) => command.name);

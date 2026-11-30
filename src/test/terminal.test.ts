@@ -10,6 +10,7 @@ import path from 'node:path';
 import { TerminalManager } from '../terminal.js';
 import type { TerminalOptions } from '../terminal.js';
 import { createClientApp } from '../acp.js';
+import { eventuallyNotRunning, notRunning } from './process-liveness.js';
 
 async function fixture(
   context: TestContext,
@@ -62,17 +63,6 @@ function marker(cwd: string): Promise<{ parent: number; child: number }> {
       reject(error);
     });
   });
-}
-
-async function notRunning(
-  pid: number,
-  readStatus: (file: string, encoding: 'utf8') => Promise<string> = readFile,
-): Promise<void> {
-  try {
-    assert.match(await readStatus(`/proc/${pid}/stat`, 'utf8'), /\) [ZX] /);
-  } catch (error) {
-    if (!['ENOENT', 'ESRCH'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
-  }
 }
 
 test('process liveness accepts disappearing proc entries but rejects other errors and live processes', async () => {
@@ -369,8 +359,8 @@ test(
     await manager.kill(request);
     assert.equal((await manager.waitForExit(request)).signal, 'SIGKILL');
     assert.equal(manager.output(request).exitStatus?._meta?.['vs-omp/termination'], 'kill');
-    await notRunning(pids.parent);
-    await notRunning(pids.child);
+    await eventuallyNotRunning(pids.parent);
+    await eventuallyNotRunning(pids.child);
     await manager.release(request);
   },
 );
@@ -459,8 +449,8 @@ test(
     const handle = { sessionId: 'owner', ...(await manager.create(command(source))) };
     const pids = await ready;
     assert.equal((await manager.waitForExit(handle)).exitCode, 0);
-    await notRunning(pids.parent);
-    await notRunning(pids.child);
+    await eventuallyNotRunning(pids.parent);
+    await eventuallyNotRunning(pids.child);
   },
 );
 

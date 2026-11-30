@@ -1,11 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasShebang, lineNumbersForRead, readLineRanges } from '../file-policy.js';
+import {
+  hasShebang,
+  lineNumbersForRead,
+  pathReason,
+  readLineRanges,
+  readTarget,
+} from '../file-policy.js';
 
 test('only a leading interpreter shebang is executable text', () => {
   assert.equal(hasShebang('#!/bin/sh\n'), true);
   assert.equal(hasShebang('const marker = "#!";\n'), false);
   assert.equal(hasShebang('#![allow(dead_code)]\nfn main() {}\n'), false);
+});
+
+test('privileged URI schemes are refused before a filesystem target is resolved', () => {
+  for (const target of [
+    'agent://scout',
+    'history://scout',
+    'proc://job',
+    'omp://session',
+    'xd://bash',
+    'file:///etc/passwd',
+  ]) {
+    assert.throws(() => readTarget(target), /bounded local filesystem path/);
+    assert.ok(pathReason(target));
+  }
 });
 
 test('read selectors expand into the requested provenance lines', () => {
