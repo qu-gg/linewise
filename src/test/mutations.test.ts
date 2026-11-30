@@ -114,6 +114,34 @@ test('prompt broker applies exact batches once and retires its authority before 
   await assert.rejects(exchangeMutations(directory, operations), /ENOENT/);
 });
 
+test('broker carries an opaque child origin with the mutation batch', async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-broker-origin-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const origins: unknown[] = [];
+  const broker = new MutationBroker(
+    directory,
+    async (_mutation, _toolCallId, origin) => {
+      origins.push(origin);
+      return null;
+    },
+    new AbortController().signal,
+  );
+  await broker.start();
+  try {
+    const origin = { sessionId: 'child-session', agent: 'sub' as const };
+    await exchangeMutations(
+      directory,
+      [{ op: 'delete', path: '/workspace/file.txt', before: 'original' }],
+      undefined,
+      'child-call',
+      origin,
+    );
+    assert.deepEqual(origins, [origin]);
+  } finally {
+    await broker.close();
+  }
+});
+
 test('batch failure reports completed operations, retains their results, and stops before later files', async (context) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-batch-'));
   context.after(() => rm(directory, { recursive: true, force: true }));

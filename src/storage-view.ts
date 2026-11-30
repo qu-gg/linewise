@@ -5,8 +5,18 @@ import { reconcileActiveSession } from './sessions.js';
 import { planSessionRemoval } from './storage.js';
 import { StorageMaintenance, retentionCandidates } from './retention.js';
 import { retentionPolicy } from './storage-policy.js';
+import { hostLabel, identifyHost } from './host-identity.js';
+import { assertHostStorage, hostStorageDirectory } from './host-storage.js';
 
 type StorageRunner = (action: () => Promise<void>) => Promise<void>;
+
+export function workspaceHost(context: vscode.ExtensionContext) {
+  return identifyHost({
+    remoteName: vscode.env.remoteName,
+    roots: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri),
+    storage: [context.storageUri, context.globalStorageUri],
+  });
+}
 
 async function confirm(action: string, detail: string): Promise<boolean> {
   return (
@@ -103,13 +113,18 @@ export async function initializeStorage(
   context: vscode.ExtensionContext,
   runner?: StorageRunner,
 ): Promise<StateStore> {
-  const store = new StateStore((context.storageUri ?? context.globalStorageUri).fsPath);
+  const identity = workspaceHost(context);
+  const directory = hostStorageDirectory(identity, context.storageUri, context.globalStorageUri);
+  await assertHostStorage(directory, identity);
+  const store = new StateStore(directory);
   await store.load();
   reconcileActiveSession(store.data);
   const service = new StorageMaintenance(store);
   const run = (action: () => Promise<void>) => {
-    if (!runner || vscode.env.remoteName || process.platform !== 'linux')
-      throw new Error('Storage maintenance requires the supported local Linux host.');
+    if (!runner || identity.kind === 'remote' || process.platform !== 'linux')
+      throw new Error(
+        `Storage maintenance requires the supported local Linux host; ${hostLabel(identity)} is not supported.`,
+      );
     return runner(action);
   };
   context.subscriptions.push(

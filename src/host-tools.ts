@@ -11,10 +11,9 @@ import type {
 } from '@agentclientprotocol/sdk';
 import type { ReviewJournal } from './review.js';
 import type { WorkspaceFiles } from './workspace.js';
-import type { TerminalManager } from './terminal.js';
-import type { TerminalCommand, TerminalObservation } from './terminal.js';
+import type { TerminalManager, TerminalCommand, TerminalObservation } from './terminal.js';
 import { MutationBroker, permissionInput, isReviewedService } from './mutations.js';
-import type { Mutation } from './mutations.js';
+import type { Mutation, MutationOrigin } from './mutations.js';
 import { checkedPath, checkedReadPath, hasShebang } from './file-policy.js';
 import { commandDecision } from './terminal-policy.js';
 import { CommandPermissions, permissionSetting } from './host-permissions.js';
@@ -71,6 +70,7 @@ export class HostTools {
   private readonly browsers = new SessionBrowser();
   private closing: Promise<void> | undefined;
   private failed = false;
+  cleanupCause: unknown;
   private readonly commandPermissions = new CommandPermissions(() => this.assertPermissionIdle());
   constructor(
     private readonly files: Pick<WorkspaceFiles, 'normalize'> &
@@ -96,11 +96,9 @@ export class HostTools {
     if (!vscode.workspace.isTrusted) this.grants?.clear();
     this.grants?.bind(scope.sessionId, scope.owner);
   }
-
   get cleanupFailed(): boolean {
     return this.failed;
   }
-
   private get privateRoot(): string | undefined {
     return this.mutationDirectory && path.dirname(this.mutationDirectory);
   }
@@ -130,7 +128,7 @@ export class HostTools {
       if (this.mutationDirectory) {
         active.broker = new MutationBroker(
           this.mutationDirectory,
-          (mutation, toolCallId) => this.applyNative(active, mutation, toolCallId),
+          (mutation, toolCallId, origin) => this.applyNative(active, mutation, toolCallId, origin),
           active.signal,
         );
         await active.broker.start();
@@ -241,6 +239,7 @@ export class HostTools {
     scope: ActiveScope,
     mutation: Mutation,
     toolCallId?: string,
+    origin?: MutationOrigin,
   ): Promise<string | null> {
     this.assertCurrent(scope);
     if ('request' in mutation) {
@@ -249,7 +248,14 @@ export class HostTools {
       return result;
     }
     if (mutation.op === 'access') return this.authorizeRead(scope, mutation.path);
-    const provenance: Provenance = { turnId: scope.turnId, toolCallId, tool: 'edit' };
+    const provenance: Provenance = {
+      turnId: scope.turnId,
+      toolCallId,
+      tool: 'edit',
+      ...(origin && origin.sessionId !== scope.sessionId
+        ? { child: { sessionId: origin.sessionId } }
+        : {}),
+    };
     const target = await checkedPath(mutation.path, scope.cwd, this.privateRoot);
     if (target !== mutation.path) throw new Error('Native mutation path changed after capture.');
     this.assertCurrent(scope);
@@ -486,6 +492,7 @@ export class HostTools {
       .then(() => {})
       .catch((cause: unknown) => {
         this.failed = true;
+        this.cleanupCause = cause;
         throw new Error('Terminal cleanup failed; tool execution remains disabled.', { cause });
       })
       .finally(() => {

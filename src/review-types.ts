@@ -61,6 +61,7 @@ export interface Provenance {
   turnId?: string;
   toolCallId?: string;
   tool?: 'write' | 'edit' | 'rename' | 'code_action' | 'notebook_edit';
+  child?: { sessionId: string };
 }
 
 export interface ReviewOperation extends Provenance {

@@ -23,6 +23,7 @@ import { OpenRouterRoutes } from './model-routes.js';
 import { routeRequest, type RequestHandlers } from './request-router.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import { defaultPermissionMode } from './host-permissions.js';
+import { finishToolScope } from './cleanup-recovery.js';
 import { retryLastTurn } from './retry-turn.js';
 import type { PermissionMode } from './terminal-policy.js';
 
@@ -64,6 +65,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private compacting = false;
   private commands: string[] = [];
   private error = '';
+  private cleanupMessage = '';
   private permissionMode: PermissionMode | undefined;
   private activeRoute: AppliedRoute | undefined;
   private readonly providerCatalog = new OpenRouterRoutes();
@@ -213,6 +215,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         setClient: (client, tools) => {
           this.client = client;
           this.tools = tools;
+          this.cleanupMessage = '';
         },
         setError: (message) => {
           this.error = message;
@@ -297,7 +300,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     const attached = this.view.attachments.capture(attachmentOwner, originalAttachment, attach);
     const launch = this.modelRoutes.pendingLaunch();
     if (launch) await this.connect(true, undefined, launch);
-    if (!this.client?.connected) await this.connect();
+    if (!this.client?.connected || !this.tools) await this.connect();
     const client = this.client!;
     const tools = this.tools!;
     const session = this.view.active();
@@ -364,7 +367,10 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     this.turnAbort?.abort();
     this.view.clearGrants();
     void this.finishTools(tools).catch(() => {});
-    if (!['connect', 'disconnect', 'shutdown'].includes(this.operation?.kind ?? ''))
+    if (
+      !this.cleanupMessage &&
+      !['connect', 'disconnect', 'shutdown'].includes(this.operation?.kind ?? '')
+    )
       this.error = 'OMP stopped unexpectedly. Reconnect to continue.';
     this.publish();
   }
@@ -442,14 +448,17 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   }
 
   private async finishTools(tools = this.tools): Promise<void> {
-    try {
-      await tools?.finish();
-    } catch (error) {
-      this.error = 'Terminal cleanup failed; tool execution is disabled. See OMP output.';
-      this.output.appendLine(this.error);
-      this.publish();
-      throw error;
+    const result = await finishToolScope(tools);
+    if (result.status === 'clean') {
+      this.cleanupMessage = '';
+      return;
     }
+    this.cleanupMessage = result.message;
+    this.error = result.message;
+    if (this.tools === tools) this.tools = undefined;
+    this.output.appendLine(result.message);
+    this.publish();
+    if (result.cause !== undefined) throw result.cause;
   }
 
   private async configure(id: string, value: string): Promise<void> {
@@ -471,7 +480,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       compacting: this.compacting,
       commands: this.commands,
       browserUrl: this.tools?.browserUrl() ?? '',
-      host: vscode.env.remoteName ?? 'Local',
+      host: this.view.hostLabel(),
       workspace: vscode.workspace.workspaceFolders?.[0]?.name ?? '',
       error: this.error,
       activeRoute: this.activeRoute,

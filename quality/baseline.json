@@ -37,6 +37,10 @@
     "src/state.ts": {
       "reason": "UX-12 review images and UX-09 bounded agent transcript images extend the existing persisted state schema.",
       "max": { "fileLines": 512 }
+    },
+    "src/test/vscode-fixture.ts": {
+      "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; no production test branch is introduced.",
+      "max": { "fileLines": 635 }
     }
   },
   "coverageFloors": {
