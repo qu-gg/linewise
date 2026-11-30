@@ -39,7 +39,10 @@ test('auto uses the host Node shim when the workspace declares a modern major', 
   const pathValue = value(environment, 'PATH');
   assert.ok(pathValue);
   const shim = pathValue.split(path.delimiter)[0]!;
-  assert.equal(shim, path.join(process.env.VS_OMP_ARTIFACTS_ROOT!, 'runtime'));
+  assert.equal(
+    shim,
+    path.join(process.env.VS_OMP_ARTIFACTS_ROOT!, 'runtime', process.versions.node),
+  );
   assert.equal(value(environment, 'LINEWISE_NODE'), process.execPath);
   assert.equal(value(environment, 'LINEWISE_NODE_VERSION'), process.versions.node);
   assert.match(await readFile(path.join(shim, 'node'), 'utf8'), /ELECTRON_RUN_AS_NODE=1/);
