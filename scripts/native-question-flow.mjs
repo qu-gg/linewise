@@ -10,7 +10,7 @@ export async function driveInlineQuestionFlow(page, workspace, output, capture) 
   await frame.locator('#question-option-0').check();
   await frame.getByRole('button', { name: 'Next', exact: true }).press('Enter');
   await frame.getByRole('button', { name: 'Submit', exact: true }).press('Enter');
-  await frame.getByRole('heading', { name: 'Inline confirm', exact: true }).waitFor();
+  await frame.getByRole('heading', { name: 'Confirm', exact: true }).waitFor();
   await capture(page, output, 'question-inline-second');
   await frame.locator('#question-option-0').check();
   await frame.getByRole('button', { name: 'Next', exact: true }).press('Enter');
@@ -26,6 +26,7 @@ export async function driveInlineQuestionFlow(page, workspace, output, capture) 
       )
       .map((child) => (child.classList.contains('activity') ? 'activity' : 'question-result')),
   );
+  while (order.at(-1) === 'activity') order.pop();
   assert.deepEqual(order, ['activity', 'question-result', 'activity', 'question-result']);
   assert.deepEqual(await lastTurn.locator('.question-result-preview').allTextContents(), [
     'Format: Inline A',

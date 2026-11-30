@@ -1,4 +1,4 @@
-import { mkdir, realpath } from 'node:fs/promises';
+import { mkdir, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 export type SessionSlot = string;
@@ -24,4 +24,19 @@ export async function sessionRoots(directory: string, slot: SessionSlot): Promis
   const control = path.join(sessions, `controller-${slot}`);
   await mkdir(control, { recursive: true, mode: 0o700 });
   return { sessions, control: await realpath(control), config: control };
+}
+
+export async function existingSessionFile(
+  directory: string,
+  file: string,
+): Promise<string | undefined> {
+  for (const candidate of new Set([file, path.basename(file)])) {
+    try {
+      await stat(path.join(directory, candidate));
+      return candidate;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return undefined;
 }

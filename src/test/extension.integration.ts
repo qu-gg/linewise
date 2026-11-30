@@ -485,7 +485,7 @@ async function operationGates({
   await request({ v: 1, type: 'new' });
   const emptyId = extension.exports.status().sessionId;
   await request({ v: 1, type: 'disconnect' });
-  await request({ v: 1, type: 'connect' });
+  await request({ v: 1, type: 'resumeSession', id: emptyId });
   assert.equal(extension.exports.status().sessionId, emptyId);
   assert.equal(extension.exports.status().turns.length, 0);
   await request({ v: 1, type: 'config', id: 'model', value: 'vs-omp-fixture/history' });

@@ -98,16 +98,17 @@ export class ChatView {
 
   requestQuestionsFor(owner: string): Questions['request'] {
     const view = this.view;
-    return (request, signal, valid) =>
+    return (request, signal, valid, toolCallId) =>
       this.questions.requestFor(owner)(
         request,
         signal,
         () => Boolean(view) && this.view === view && vscode.workspace.isTrusted && valid(),
+        toolCallId,
       );
   }
 
-  requestQuestions: Questions['request'] = (request, signal, valid) =>
-    this.requestQuestionsFor(this.currentOwner())(request, signal, valid);
+  requestQuestions: Questions['request'] = (request, signal, valid, toolCallId) =>
+    this.requestQuestionsFor(this.currentOwner())(request, signal, valid, toolCallId);
 
   presentation() {
     const owner = this.currentOwner();

@@ -56,6 +56,7 @@ export async function deactivate(): Promise<void> {
 class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private readonly view: HostView;
   private readonly controllers: SessionController[] = [];
+  private readonly permissionModes = new Map<string, PermissionMode>();
   private focusedController: SessionController | undefined;
   private slotSequence = 0;
   private windowError = '';
@@ -152,6 +153,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       providerCatalog: this.providerCatalog,
       run: execute,
       slot: this.nextSlot(),
+      permissionMode: saved ? this.permissionModes.get(saved.id) : undefined,
       focused: (focused) => this.setFocused(focused),
       closed: (closed) => this.removeController(closed),
     });
@@ -195,6 +197,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     const controller = this.current() ?? this.createController(this.view.active());
     if (!this.current()) this.setFocused(controller);
     await controller.connect(true);
+    this.setFocused(controller);
   }
 
   async addSession(): Promise<void> {
@@ -341,8 +344,11 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     editPrompt: (id, text) => this.requireController().branchHistory(id, 'before', text),
     forkTurn: (id, boundary) => this.requireController().branchHistory(id, boundary),
     retryTurn: (id) => this.requireController().retry(id),
-    permissions: (mode: PermissionMode, confirmed: boolean) =>
-      this.requireController().permissions(mode, confirmed),
+    permissions: async (mode: PermissionMode, confirmed: boolean) => {
+      const controller = this.requireController();
+      await controller.permissions(mode, confirmed);
+      if (controller.sessionId) this.permissionModes.set(controller.sessionId, mode);
+    },
     permissionSettings: async () => {
       await vscode.commands.executeCommand(
         'workbench.action.openSettings',

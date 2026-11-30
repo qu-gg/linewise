@@ -37,6 +37,7 @@ export interface SessionControllerHost {
     options: { cwd: string; timeout: number; maxBuffer: number },
   ) => Promise<{ stdout: string }>;
   slot: SessionSlot;
+  permissionMode?: PermissionMode;
   focused(controller: SessionController): void;
   closed(controller: SessionController): void;
 }
@@ -59,9 +60,9 @@ export class SessionController extends HostOperations {
   private readonly grants = new SessionGrants();
   private readonly limits: ContextLimitView;
   private readonly modelRoutes: ModelRoutes;
-
   constructor(private readonly host: SessionControllerHost) {
     super();
+    this.permissionMode = host.permissionMode;
     this.limits = new ContextLimitView(
       {
         connected: () => Boolean(this.client?.connected),
