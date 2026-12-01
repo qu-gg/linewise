@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.16
+
+Feature release for inline file-reference chips, Seti file icons, TeX math, live-model validation, and image-activity collapse. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
 - Collapse completed turns that contain agent images. Image previews remain
   available when the completed activity is expanded, and running image turns
   stay open.
@@ -31,6 +35,7 @@
   approval, and hosted/periodic automation is out of scope.
 - Classify failed live tool calls and missing expected read authority as
   `model-capability`, and document the private failure-triage checklist.
+- Refresh `cross-spawn` and upgrade KaTeX to 0.19.1 to clear required audit advisories.
 
 ## 0.1.15
 
