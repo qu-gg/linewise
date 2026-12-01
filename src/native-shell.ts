@@ -2,7 +2,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { NativeEditApi } from './native-edit.js';
 import { exchangeResult } from './mutations.js';
-import { shellRequest } from './shell-policy.js';
+import { executableShellRequest, shellRequest } from './shell-policy.js';
 import { providerObjectSchema } from './tool-schema.js';
 
 export function installNativeShell(api: Pick<NativeEditApi, 'registerTool'>): void {
@@ -24,7 +24,7 @@ export function installNativeShell(api: Pick<NativeEditApi, 'registerTool'>): vo
     parameters: providerObjectSchema(z.toJSONSchema(shellRequest)),
     async execute(toolCallId, input: unknown, signal) {
       signal?.throwIfAborted();
-      const request = shellRequest.parse(input);
+      const request = executableShellRequest(input);
       const artifacts = process.env.VS_OMP_ARTIFACTS_ROOT;
       if (!artifacts) throw new Error('Private command storage is unavailable.');
       const text = await exchangeResult(

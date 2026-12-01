@@ -127,6 +127,17 @@ test('shell schema advertises only owned server operations and explicit host Nod
     { action: 'output', jobId: randomUUID() },
     { action: 'wait', jobId: randomUUID() },
     { action: 'stop', jobId: randomUUID() },
+    { action: 'stop', jobId: randomUUID(), command: 'ignored' },
+    {
+      action: 'stop',
+      jobId: randomUUID(),
+      command: 'ignored',
+      cwd: '.',
+      timeout: 1,
+      pty: false,
+      visibility: 'hidden',
+      runtime: 'shell',
+    },
   ])
     assert.equal(shellRequest.safeParse(input).success, true);
   assert.equal(shellRequest.safeParse({ command: 'pwd', pty: true }).success, true);
@@ -139,8 +150,6 @@ test('shell schema advertises only owned server operations and explicit host Nod
     { action: 'output', jobId: '../../foreign' },
     { action: 'wait', jobId: '../../foreign' },
     { action: 'wait', jobId: randomUUID(), waitMs: 1 },
-    { action: 'wait', jobId: randomUUID(), timeout: 1 },
-    { action: 'stop', jobId: randomUUID(), command: 'unexpected' },
   ])
     assert.equal(shellRequest.safeParse(input).success, false);
   assert.equal(shellPermission({ command: 'pwd', timeout: null }), '{"command":"pwd"}');
@@ -148,6 +157,11 @@ test('shell schema advertises only owned server operations and explicit host Nod
   assert.equal(
     shellPermission({ command: 'pwd', action: 'run', i: 'intent' }),
     '{"command":"pwd","action":"run"}',
+  );
+  const jobId = randomUUID();
+  assert.equal(
+    shellPermission({ action: 'stop', jobId, command: 'ignored' }),
+    JSON.stringify({ action: 'stop', jobId }),
   );
 });
 
@@ -217,9 +231,19 @@ test(
       const output = await current.execute({ action: 'output', jobId: server.jobId, waitMs: 3000 });
       const { port } = JSON.parse(output.output);
       assert.equal(await (await fetch(`http://127.0.0.1:${port}`)).text(), 'managed-ok');
-      const stopped = await current.execute({ action: 'stop', jobId: server.jobId });
+      const stopped = await current.execute({
+        action: 'stop',
+        jobId: server.jobId,
+        command: 'printf SHOULD_NOT_RUN > stop-extra.txt',
+        cwd: '.',
+        timeout: 1,
+        pty: false,
+        visibility: 'hidden',
+        runtime: 'shell',
+      });
       assert.equal(stopped.isError, false);
       assert.ok(stopped.exitStatus.signal);
+      await assert.rejects(readFile(path.join(current.cwd, 'stop-extra.txt')), /ENOENT/);
       const repeated = await current.execute({ action: 'stop', jobId: server.jobId });
       assert.equal(repeated.isError, false);
       assert.equal(repeated.jobId, server.jobId);

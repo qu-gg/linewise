@@ -36,6 +36,10 @@ Feature release for inline file-reference chips, Seti file icons, TeX math, live
 - Classify failed live tool calls and missing expected read authority as
   `model-capability`, and document the private failure-triage checklist.
 - Refresh `cross-spawn` and upgrade KaTeX to 0.19.1 to clear required audit advisories.
+- Keep managed shell `output`, `wait`, and `stop` calls usable when the
+  flattened provider schema also sends run-only fields such as `command`.
+  Those fields are ignored before dispatch, so an owned job can always be
+  stopped and its terminal slot released.
 
 ## 0.1.15
 
