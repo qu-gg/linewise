@@ -85,9 +85,20 @@ async function stateClassification(userData) {
   return undefined;
 }
 
+async function hintClassification(file) {
+  try {
+    const hint = JSON.parse(await readFile(`${file}.failure-hint.json`, 'utf8'));
+    if (hint.classification === 'model-capability') return hint.classification;
+  } catch {
+    // A passing scenario or a product failure leaves no model-capability hint.
+  }
+  return undefined;
+}
+
 async function classifyLiveFailure(file, userData, error) {
   if (isInfrastructure(error)) return 'infrastructure';
   return (
+    (await hintClassification(file)) ??
     (await observerClassification(file)) ??
     (await stateClassification(userData)) ??
     'product-regression'
@@ -238,6 +249,7 @@ try {
             VS_OMP_LIVE_UX_DONE: process.env.VS_OMP_LIVE_UX_DONE,
             ...(process.env.VS_OMP_LIVE_TRANSPORT ? { VS_OMP_LIVE_TRANSPORT: '1' } : {}),
             VS_OMP_LIVE_REPORT: liveReport,
+            VS_OMP_LIVE_FAILURE_HINT: `${liveReport}.failure-hint.json`,
             VS_OMP_LIVE_USER_DATA: userData,
             VS_OMP_LIVE_SOURCE_ROOT: process.cwd(),
             VS_OMP_LIVE_EXECUTABLE: path.resolve('scripts/live-omp.mjs'),
@@ -337,6 +349,7 @@ try {
       // Setup failures may not leave an observer report.
     }
     await writeFile(process.env.VS_OMP_LIVE_RESULT_FILE, JSON.stringify(result), { mode: 0o600 });
+    await rm(`${liveReport}.failure-hint.json`, { force: true });
   }
   if (passed) await rm(directory, { recursive: true, force: true });
   else console.error(`Retained failed extension-fixture evidence: ${directory}`);
