@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Turn inline code file paths in model Markdown into file-reference chips. A
+  reference such as `` `src/foo.ts:12:3` `` opens the workspace file at the
+  requested line and column; fenced code, link labels, URLs and non-file code
+  stay literal. The host rejects traversal, paths outside the workspace,
+  directories, missing files and invalid positions without prompting for
+  additional authority.
+
 - Render inline `$...$` and display `$$...$$` TeX in model answers and thought
   blocks with a bundled, network-free KaTeX MathML renderer. Code spans, fenced
   code, links, raw HTML, escaped dollars and currency-like text stay literal;

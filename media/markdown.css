@@ -76,3 +76,36 @@
 .markdown .katex {
   overflow-wrap: normal;
 }
+
+.markdown .file-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px 0 3px;
+  border: 1px solid var(--vscode-textSeparator-foreground, var(--vscode-widget-border));
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background);
+  text-decoration: none;
+  vertical-align: text-bottom;
+}
+
+.markdown .file-reference:hover {
+  background: var(--vscode-list-hoverBackground, var(--vscode-toolbar-hoverBackground));
+  text-decoration: none;
+}
+
+.markdown .file-reference > .codicon {
+  flex: none;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.markdown .file-reference code {
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
