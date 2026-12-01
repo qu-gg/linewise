@@ -442,10 +442,13 @@ test('default guard registers mediated edit and shell tools and validates owned 
   for (const input of [
     { action: 'wait', jobId: 'foreign' },
     { action: 'wait', jobId: randomUUID(), waitMs: 1 },
+  ])
+    assert.ok(guardReason({ toolName: 'bash', input }));
+  for (const input of [
     { action: 'wait', jobId: randomUUID(), timeout: 1 },
     { action: 'wait', jobId: randomUUID(), command: 'pwd' },
   ])
-    assert.ok(guardReason({ toolName: 'bash', input }));
+    assert.equal(guardReason({ toolName: 'bash', input }), undefined);
   assert.ok(guardReason({ toolName: 'bash', input: { action: 'stop', jobId: 'foreign' } }));
   assert.equal(guardReason({ toolName: 'editor', input: { action: 'diagnostics' } }), undefined);
   assert.ok(

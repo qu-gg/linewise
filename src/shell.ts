@@ -53,7 +53,7 @@ export async function executeShell(
   signal: AbortSignal,
   toolCallId?: string,
 ): Promise<string> {
-  if (!('command' in input)) return jobOutput(manager, sessionId, input);
+  if ('jobId' in input) return jobOutput(manager, sessionId, input);
   const handle = await manager.create(
     commandRequest(sessionId, cwd, input),
     input.action === 'start' || !input.timeout ? null : input.timeout * 1000,

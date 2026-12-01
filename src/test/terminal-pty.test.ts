@@ -231,7 +231,7 @@ test('shell PTY, visibility and scheduling stay independent under one owned mana
   await manager.takeover(request);
   assert.equal(
     shellRequest.safeParse({ action: 'takeover', jobId: result.jobId, command: 'extra' }).success,
-    false,
+    true,
   );
   assert.notEqual(
     shellPermission({ command: 'same', pty: true }),
@@ -263,15 +263,21 @@ test('a PTY request without a host backend cannot silently become a pipe command
   await assert.rejects(manager.takeover(request), /does not support/);
 });
 
-test('guard accepts only exact owned-operation request shapes for reveal and takeover', () => {
+test('guard accepts owned job controls and ignores flattened run fields', () => {
   for (const action of ['reveal', 'takeover']) {
     assert.equal(
       guardReason({ toolName: 'bash', input: { action, jobId: randomUUID() } }),
       undefined,
     );
+    assert.equal(
+      guardReason({
+        toolName: 'bash',
+        input: { action, jobId: randomUUID(), command: 'extra' },
+      }),
+      undefined,
+    );
     for (const input of [
       { action, jobId: 'foreign' },
-      { action, jobId: randomUUID(), command: 'extra' },
       { action, jobId: randomUUID(), waitMs: 1 },
     ])
       assert.match(guardReason({ toolName: 'bash', input })!, /valid owned jobId/);
