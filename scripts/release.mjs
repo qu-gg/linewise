@@ -37,6 +37,8 @@ const required = [
   ...['runtime.json', ...ptyRuntimeFiles].map((name) => `extension/dist/pty/${name}`),
 ];
 
+const SETI_ICON = /^extension\/dist\/webview\/seti-[\w-]+\.woff$/;
+
 export function versionTag(manifest, lock) {
   assert.match(manifest.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
   assert.equal(manifest.name, 'vs-omp');
@@ -55,10 +57,12 @@ export function validateEntries(entries) {
     names.filter((name) => /^extension\/dist\/webview\/codicon-[\w-]+\.ttf$/.test(name)).length,
     1,
   );
+  assert.equal(names.filter((name) => SETI_ICON.test(name)).length, 1);
   for (const entry of entries) {
     assert.ok(
       required.includes(entry.name) ||
-        /^extension\/dist\/webview\/codicon-[\w-]+\.ttf$/.test(entry.name),
+        /^extension\/dist\/webview\/codicon-[\w-]+\.ttf$/.test(entry.name) ||
+        SETI_ICON.test(entry.name),
       `Unexpected package entry: ${entry.name}`,
     );
     const mode = entry.externalFileAttributes >>> 16;
@@ -96,7 +100,7 @@ function archiveEntries(file) {
             externalFileAttributes: entry.externalFileAttributes,
           });
           assert.ok(
-            entries.length <= required.length + 1 && entry.uncompressedSize <= 16 * 1024 * 1024,
+            entries.length <= required.length + 2 && entry.uncompressedSize <= 16 * 1024 * 1024,
           );
           assert.ok(
             entries.reduce((total, current) => total + current.size, 0) <= 32 * 1024 * 1024,

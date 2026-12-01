@@ -77,6 +77,7 @@ const names = [
   'extension/dist/webview/monaco-ThirdPartyNotices.txt',
   'extension/dist/webview/monaco-marked-LICENSE.txt',
   'extension/dist/webview/codicon-TEST.ttf',
+  'extension/dist/webview/seti-TEST.woff',
   '[Content_Types].xml',
   'extension.vsixmanifest',
   ...Object.keys(JSON.parse(readFileSync('quality/playwright-runtime.json', 'utf8')).files).map(
