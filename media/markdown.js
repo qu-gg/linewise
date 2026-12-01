@@ -156,7 +156,7 @@ const SANITIZE = {
     'span',
     ...MATHML_TAGS,
   ],
-  ALLOWED_ATTR: ['href', 'title', 'class', ...MATHML_ATTRIBUTES],
+  ALLOWED_ATTR: ['href', 'title', 'class', 'data-icon', 'aria-hidden', ...MATHML_ATTRIBUTES],
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
 };

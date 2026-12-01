@@ -67,7 +67,7 @@ await build({
   bundle: true,
   platform: 'browser',
   target: 'es2022',
-  loader: { '.ttf': 'file' },
+  loader: { '.ttf': 'file', '.woff': 'file' },
   sourcemap: true,
 });
 for (const [source, destination] of [

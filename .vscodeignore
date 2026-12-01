@@ -15,3 +15,4 @@
 !dist/webview/monaco-LICENSE.txt
 !dist/webview/monaco-ThirdPartyNotices.txt
 !dist/webview/monaco-marked-LICENSE.txt
+!dist/webview/*.woff

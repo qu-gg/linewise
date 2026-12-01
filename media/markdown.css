@@ -1,3 +1,5 @@
+@import './seti-icons.css';
+
 .markdown {
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -96,13 +98,6 @@
 .markdown .file-reference:hover {
   background: var(--vscode-list-hoverBackground, var(--vscode-toolbar-hoverBackground));
   text-decoration: none;
-}
-
-.markdown .file-reference > .codicon {
-  flex: none;
-  align-self: center;
-  color: var(--vscode-icon-foreground, var(--vscode-descriptionForeground));
-  font-size: 1em;
 }
 
 .markdown .file-reference-label {

@@ -17,11 +17,14 @@ test('inline code file references render as links and open the workspace target'
   assert.equal(links[0]!.textContent, 'foo.ts:12:3');
   assert.equal(links[0]!.getAttribute('href'), '#file:src/foo.ts:12:3');
   assert.equal(links[0]!.getAttribute('title'), 'src/foo.ts');
-  assert.ok(links[0]!.querySelector('.codicon-file-code'));
+  assert.ok(links[0]!.querySelector('.seti-icon.seti-typescript'));
+  assert.equal(links[0]!.querySelector('.seti-icon')?.getAttribute('data-icon')?.length, 1);
+  assert.equal(links[0]!.querySelector('.seti-icon')?.getAttribute('aria-hidden'), 'true');
   assert.equal(links[0]!.querySelector('.file-reference-location')?.textContent, ':12:3');
   assert.equal(links[1]!.textContent, 'README.md');
-  assert.ok(links[1]!.querySelector('.codicon-markdown'));
+  assert.ok(links[1]!.querySelector('.seti-icon.seti-info'));
   assert.equal(links[2]!.textContent, 'My File.ts');
+  assert.ok(links[2]!.querySelector('.seti-icon.seti-typescript'));
   assert.equal(links[2]!.getAttribute('title'), 'media/My File.ts');
   assert.equal(links[2]!.getAttribute('href'), '#file:media/My File.ts');
   links[0]!.click();
@@ -30,6 +33,16 @@ test('inline code file references render as links and open the workspace target'
     type: 'link',
     href: '#file:src/foo.ts:12:3',
   });
+});
+
+test('file icons use the longest extension match and the Seti fallback', () => {
+  update({ turns: [answer('See `unknown.xyz` and `foo.test.ts`.')] });
+  const links = dom.window.document.querySelectorAll<HTMLAnchorElement>(
+    '.markdown a.file-reference',
+  );
+  assert.equal(links.length, 2);
+  assert.ok(links[0]!.querySelector('.seti-icon.seti-default'));
+  assert.ok(links[1]!.querySelector('.seti-icon.seti-typescript_1'));
 });
 
 test('non-file code, fenced code, link labels and remote URLs stay untouched', () => {

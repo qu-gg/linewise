@@ -1,43 +1,24 @@
 import { escapeHtml } from './escape-html.js';
+import { SETI_FILE_EXTENSIONS, SETI_FILE_NAMES } from './seti-icons.js';
+import { SETI_ICONS } from './seti-icon-visuals.js';
 
 const MAX_FILE_REFERENCE_LENGTH = 512;
 const FILE_LOCATION = /^(.*?)(?::(\d+)(?::(\d+))?)?$/;
 const FILE_SEGMENT = /^[A-Za-z0-9_.@+ -]+$/;
 const FILE_EXTENSION = /^[A-Za-z0-9]{1,10}$/;
-const SPECIAL_ICONS = {
-  md: 'markdown',
-  mdx: 'markdown',
-  json: 'json',
-  jsonc: 'json',
-  py: 'python',
-  rb: 'ruby',
-  pdf: 'file-pdf',
-};
-const EXTENSION_GROUPS = [
-  [
-    'file-code',
-    new Set(
-      'astro bash bat c cc cfg cjs cmd conf cpp cs css fish go h hpp htm html java js jsx kt kts less lua mjs php pl properties ps1 r rb rs scss sh sql svelte swift toml ts tsx vue xml yaml yml zsh'.split(
-        ' ',
-      ),
-    ),
-  ],
-  [
-    'file-media',
-    new Set('avif bmp gif ico jpeg jpg mov mp3 mp4 ogg png svg tiff wav webm webp'.split(' ')),
-  ],
-  ['file-zip', new Set('7z bz2 gz rar tar tgz xz zip'.split(' '))],
-  ['file-text', new Set('csv env gitignore ini lock log tsv txt'.split(' '))],
-  ['file-binary', new Set('a bin dll dylib exe o so wasm'.split(' '))],
-];
+
+function setiClass(icon) {
+  return `seti-${icon.replace(/^_/, '')}`;
+}
 
 function fileIcon(name) {
-  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
-  return (
-    SPECIAL_ICONS[extension] ??
-    EXTENSION_GROUPS.find(([, extensions]) => extensions.has(extension))?.[0] ??
-    'file'
-  );
+  const lookup = name.toLowerCase();
+  if (Object.hasOwn(SETI_FILE_NAMES, lookup)) return SETI_FILE_NAMES[lookup];
+  for (let dot = lookup.indexOf('.'); dot >= 0; dot = lookup.indexOf('.', dot + 1)) {
+    const extension = lookup.slice(dot + 1);
+    if (Object.hasOwn(SETI_FILE_EXTENSIONS, extension)) return SETI_FILE_EXTENSIONS[extension];
+  }
+  return '_default';
 }
 
 function referenceSegments(reference) {
@@ -80,5 +61,8 @@ export function fileReferenceValue(reference) {
   const path = FILE_LOCATION.exec(reference)?.[1] ?? reference;
   const name = path.slice(path.lastIndexOf('/') + 1);
   const suffix = reference.slice(path.length);
-  return `<a class="file-reference" href="#file:${escaped}" title="${escapeHtml(path)}"><span class="codicon codicon-${fileIcon(name)}"></span><span class="file-reference-label">${escapeHtml(name)}</span>${suffix ? `<span class="file-reference-location">${escapeHtml(suffix)}</span>` : ''}</a>`;
+  const icon = fileIcon(name);
+  const [character, color] = SETI_ICONS[icon];
+  const colorClass = color ? ` seti-color-${color.slice(1)}` : '';
+  return `<a class="file-reference" href="#file:${escaped}" title="${escapeHtml(path)}"><span class="seti-icon ${setiClass(icon)}${colorClass}" data-icon="${character}" aria-hidden="true"></span><span class="file-reference-label">${escapeHtml(name)}</span>${suffix ? `<span class="file-reference-location">${escapeHtml(suffix)}</span>` : ''}</a>`;
 }

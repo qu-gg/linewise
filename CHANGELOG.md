@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Turn inline code file paths in model Markdown into compact file-reference
-  chips with a file-type icon, basename and a dimmed line/column suffix. A
-  reference such as `` `src/foo.ts:12:3` `` opens the workspace file at the
+  chips with a bundled Seti file-type icon, basename and a dimmed line/column
+  suffix. A reference such as `` `src/foo.ts:12:3` `` opens the workspace file at the
   requested line and column, and its full path stays available on hover; fenced
   code, link labels, URLs and non-file code stay literal. The host rejects
   traversal, paths outside the workspace, directories, missing files and
