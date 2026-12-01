@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.17
+
+The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+- Preserve the persisted active session when a fresh New Session fails before
+  connecting. Previously, a failed startup from a fresh window cleared the
+  active-session marker even though the saved session was still available.
 
 ## 0.1.16
 

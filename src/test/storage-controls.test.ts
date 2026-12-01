@@ -17,6 +17,18 @@ async function sessions(context: import('node:test').TestContext) {
   return host;
 }
 
+test('failed fresh New Session preserves a persisted active session without a live controller', async (context) => {
+  const host = await setup(context, undefined, {
+    version: 1,
+    sessions: [{ id: 'saved', root: 'file:///workspace', label: 'workspace', turns: [] }],
+    changes: [],
+    activeSessionId: 'saved',
+  });
+  transport.configError = new Error('missing runtime');
+  await assert.rejects(host.request({ type: 'new' }), /missing runtime/);
+  assert.equal(host.storedState!().activeSessionId, 'saved');
+});
+
 test('storage export and deletion require confirmation and preserve the active session', async (context) => {
   const host = await sessions(context);
   fixture.saveFile = Uri.file(path.join(host.storage, 'private-export.json'));

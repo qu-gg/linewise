@@ -2,7 +2,7 @@ import type { TestContext } from 'node:test';
 import type { ExtensionContext } from 'vscode';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
@@ -22,7 +22,7 @@ export interface RemoteSetup {
   root?: string;
 }
 
-export async function setup(context: TestContext, remote?: RemoteSetup) {
+export async function setup(context: TestContext, remote?: RemoteSetup, seed?: unknown) {
   reset();
   transport.client = undefined;
   transport.clients.length = 0;
@@ -74,6 +74,11 @@ export async function setup(context: TestContext, remote?: RemoteSetup) {
     globalStorageUri = storageUri;
   }
   fixture.roots = roots;
+  if (seed !== undefined) {
+    await mkdir(storage, { recursive: true, mode: 0o700 });
+    await writeFile(path.join(storage, 'state.json'), JSON.stringify(seed), { mode: 0o600 });
+  }
+
   const extensionContext: Pick<
     ExtensionContext,
     'subscriptions' | 'extensionMode' | 'storageUri' | 'globalStorageUri' | 'extensionUri'
