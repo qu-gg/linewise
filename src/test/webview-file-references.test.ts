@@ -14,11 +14,15 @@ test('inline code file references render as links and open the workspace target'
     '.markdown a.file-reference',
   );
   assert.equal(links.length, 3);
-  assert.equal(links[0]!.textContent, 'src/foo.ts:12:3');
+  assert.equal(links[0]!.textContent, 'foo.ts:12:3');
   assert.equal(links[0]!.getAttribute('href'), '#file:src/foo.ts:12:3');
-  assert.ok(links[0]!.querySelector('.codicon-file'));
+  assert.equal(links[0]!.getAttribute('title'), 'src/foo.ts');
+  assert.ok(links[0]!.querySelector('.codicon-file-code'));
+  assert.equal(links[0]!.querySelector('.file-reference-location')?.textContent, ':12:3');
   assert.equal(links[1]!.textContent, 'README.md');
-  assert.equal(links[2]!.textContent, 'media/My File.ts');
+  assert.ok(links[1]!.querySelector('.codicon-markdown'));
+  assert.equal(links[2]!.textContent, 'My File.ts');
+  assert.equal(links[2]!.getAttribute('title'), 'media/My File.ts');
   assert.equal(links[2]!.getAttribute('href'), '#file:media/My File.ts');
   links[0]!.click();
   assert.deepEqual(messages.at(-1), {

@@ -80,13 +80,15 @@
 .markdown .file-reference {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   max-width: 100%;
-  overflow: hidden;
-  padding: 0 4px 0 3px;
-  border: 1px solid var(--vscode-textSeparator-foreground, var(--vscode-widget-border));
-  border-radius: 3px;
-  background: var(--vscode-textCodeBlock-background);
+  padding: 1px 3px;
+  border: 0.5px solid var(--vscode-chat-requestBorder, var(--vscode-input-background, transparent));
+  border-radius: 4px;
+  color: inherit;
+  font-size: var(--vscode-chat-font-size-body-s, 0.92em);
+  font-weight: normal;
+  line-height: 1.4;
   text-decoration: none;
   vertical-align: text-bottom;
 }
@@ -98,14 +100,24 @@
 
 .markdown .file-reference > .codicon {
   flex: none;
-  font-size: 12px;
-  color: var(--vscode-descriptionForeground);
+  align-self: center;
+  color: var(--vscode-icon-foreground, var(--vscode-descriptionForeground));
+  font-size: 1em;
 }
 
-.markdown .file-reference code {
+.markdown .file-reference-label {
+  min-width: 0;
   overflow: hidden;
-  padding: 0;
-  background: none;
+  padding: 0 2px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.markdown .file-reference-location {
+  flex: none;
+  color: var(--vscode-peekViewTitleDescription-foreground, var(--vscode-descriptionForeground));
+}
+
+.markdown .file-reference:hover .file-reference-location {
+  color: currentColor;
 }
