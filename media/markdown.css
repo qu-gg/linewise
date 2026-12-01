@@ -1,3 +1,5 @@
+@import './seti-icons.css';
+
 .markdown {
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -75,4 +77,42 @@
 
 .markdown .katex {
   overflow-wrap: normal;
+}
+
+.markdown .file-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px 3px;
+  border: 0.5px solid var(--vscode-chat-requestBorder, var(--vscode-input-background, transparent));
+  border-radius: 4px;
+  color: inherit;
+  font-size: var(--vscode-chat-font-size-body-s, 0.92em);
+  font-weight: normal;
+  line-height: 1.4;
+  text-decoration: none;
+  vertical-align: text-bottom;
+}
+
+.markdown .file-reference:hover {
+  background: var(--vscode-list-hoverBackground, var(--vscode-toolbar-hoverBackground));
+  text-decoration: none;
+}
+
+.markdown .file-reference-label {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markdown .file-reference-location {
+  flex: none;
+  color: var(--vscode-peekViewTitleDescription-foreground, var(--vscode-descriptionForeground));
+}
+
+.markdown .file-reference:hover .file-reference-location {
+  color: currentColor;
 }

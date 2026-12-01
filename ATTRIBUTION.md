@@ -7,6 +7,7 @@ Linewise is an independent project. Project-owned code is MIT licensed under the
 - [Oh My Pi](https://github.com/can1357/oh-my-pi) supplies the separately installed agent runtime, provider authentication, and agent orchestration. It is not redistributed in the VSIX.
 - [Agent Client Protocol](https://agentclientprotocol.com/) and its [TypeScript SDK](https://github.com/agentclientprotocol/typescript-sdk) provide the editor/agent protocol.
 - [VS Code](https://github.com/microsoft/vscode), [Monaco](https://github.com/microsoft/monaco-editor), and [Codicons](https://github.com/microsoft/vscode-codicons) supply public editor APIs, the readonly review editor, and native-style iconography. Bundled Codicons glyphs retain CC-BY-4.0 attribution.
+- [Seti UI](https://github.com/jesseweed/seti-ui) supplies the bundled file-type icon font and glyph mapping. The unmodified font and generated mapping retain MIT attribution in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 - [Playwright](https://github.com/microsoft/playwright) and [node-pty](https://github.com/microsoft/node-pty) support explicitly owned browser and terminal workflows.
 
 The complete bundled component inventory and license texts are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Preserve that file and the packaged upstream notices when distributing modified builds. Dependency versions and hashes are pinned or locked; upstream license ownership is not replaced by Linewise's MIT grant.

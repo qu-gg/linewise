@@ -1,6 +1,8 @@
 import DOMPurify from 'dompurify';
 import katex from 'katex';
 import { marked } from 'marked';
+import { escapeHtml } from './escape-html.js';
+import { fileReference, fileReferenceValue } from './file-references.js';
 
 const MAX_MATH_EXPRESSIONS = 200;
 const MAX_MATH_LENGTH = 2048;
@@ -154,27 +156,10 @@ const SANITIZE = {
     'span',
     ...MATHML_TAGS,
   ],
-  ALLOWED_ATTR: ['href', 'title', 'class', ...MATHML_ATTRIBUTES],
+  ALLOWED_ATTR: ['href', 'title', 'class', 'data-icon', 'aria-hidden', ...MATHML_ATTRIBUTES],
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
 };
-
-function escapeHtml(text) {
-  return text.replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case '&':
-        return '&amp;';
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '"':
-        return '&quot;';
-      default:
-        return '&#39;';
-    }
-  });
-}
 
 function escapedEnd(text, index) {
   return text[index] === '\\' && ESCAPABLE.test(text[index + 1] ?? '') ? index + 2 : 0;
@@ -438,9 +423,57 @@ function tokenizeMath(text) {
   return { text: output, values, prefix };
 }
 
+function fileReferenceAt(text, index) {
+  if (text[index] !== '`') return null;
+  const end = codeSpanEnd(text, index);
+  if (!end) return null;
+  let run = 0;
+  while (text[index + run] === '`') run++;
+  const reference = fileReference(text.slice(index + run, end - run).trim());
+  return reference ? { reference, end } : null;
+}
+
+function referenceSkipEnd(text, index) {
+  return (
+    escapedEnd(text, index) ||
+    fenceEnd(text, index) ||
+    definitionEnd(text, index) ||
+    linkEnd(text, index) ||
+    htmlEnd(text, index)
+  );
+}
+
+function tokenizeFileReferences(text) {
+  let prefix = '\uE002';
+  while (text.includes(prefix)) prefix += '\uE002';
+  const values = [];
+  let output = '';
+  let index = 0;
+  while (index < text.length) {
+    const skipTo = referenceSkipEnd(text, index);
+    if (skipTo) {
+      output += text.slice(index, skipTo);
+      index = skipTo;
+      continue;
+    }
+    const reference = fileReferenceAt(text, index);
+    if (reference) {
+      output += `${prefix}${values.length}\uE003`;
+      values.push(reference.reference);
+      index = reference.end;
+      continue;
+    }
+    output += text[index++];
+  }
+  return { text: output, values, prefix };
+}
+
 export function markdown(text) {
   const tokenized = tokenizeMath(text);
-  let html = marked.parse(tokenized.text, { gfm: true, breaks: false });
+  const references = tokenizeFileReferences(tokenized.text);
+  let html = marked.parse(references.text, { gfm: true, breaks: false });
+  for (const [serial, value] of references.values.entries())
+    html = html.replace(`${references.prefix}${serial}\uE003`, () => fileReferenceValue(value));
   for (const [serial, value] of tokenized.values.entries())
     html = html.replace(`${tokenized.prefix}${serial}\uE001`, () => value);
   return DOMPurify.sanitize(html, SANITIZE);

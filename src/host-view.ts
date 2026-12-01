@@ -471,6 +471,7 @@ export class HostView {
     if (request.type === 'openImage') return this.openImage(request.id);
     if (request.type === 'copyTool') return this.copyTool(request.id);
     if (request.type === 'link') {
+      if (request.href.startsWith('#file:')) return this.files.open(request.href.slice(6));
       const uri = vscode.Uri.parse(request.href);
       if (!['https', 'http', 'mailto'].includes(uri.scheme))
         throw new Error('Only explicit web or email links are supported here.');

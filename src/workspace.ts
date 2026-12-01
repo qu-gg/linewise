@@ -130,6 +130,33 @@ export class ReviewEditor implements vscode.CodeLensProvider, vscode.Disposable 
   }
 }
 
+interface LocatedFile {
+  uri: vscode.Uri;
+  line?: number;
+  column?: number;
+}
+
+const FILE_REFERENCE_LOCATION = /^(.*?)(?::(\d+)(?::(\d+))?)?$/;
+
+function referenceNumber(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const number = Number(value);
+  if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid file reference.');
+  return number;
+}
+
+function referenceTarget(target: string): { path: string; line?: number; column?: number } {
+  const match = FILE_REFERENCE_LOCATION.exec(target);
+  const reference = match?.[1] ?? '';
+  if (!reference || reference.length > 4096 || /[\0\r\n\\]/.test(reference))
+    throw new Error('Invalid file reference.');
+  return {
+    path: reference,
+    line: referenceNumber(match?.[2]),
+    column: referenceNumber(match?.[3]),
+  };
+}
+
 export class WorkspaceFiles implements TextFiles {
   readonly reviewSnapshots = new Map<string, string>();
   readonly reviewSelections = new Map<string, string | undefined>();
@@ -137,6 +164,40 @@ export class WorkspaceFiles implements TextFiles {
   readonly reviewChanges = new vscode.EventEmitter<vscode.Uri>();
   readonly imageSnapshots = new ImageSnapshots();
   constructor(private readonly host: vscode.Uri) {}
+
+  locate(target: string): LocatedFile {
+    const reference = referenceTarget(target);
+    const root = path.posix.normalize(this.host.path);
+    const candidate = reference.path.startsWith('/')
+      ? path.posix.normalize(reference.path)
+      : path.posix.resolve(root, reference.path);
+    const relative = path.posix.relative(root, candidate);
+    if (
+      relative === '..' ||
+      relative.startsWith(`..${path.posix.sep}`) ||
+      path.posix.isAbsolute(relative)
+    )
+      throw new Error('Only workspace files can be opened from chat.');
+    return { uri: this.uri(candidate), line: reference.line, column: reference.column };
+  }
+
+  async open(target: string): Promise<void> {
+    const located = this.locate(target);
+    let file: vscode.FileStat | undefined;
+    try {
+      file = await vscode.workspace.fs.stat(located.uri);
+    } catch {
+      file = undefined;
+    }
+    if (file?.type !== vscode.FileType.File)
+      throw new Error('The referenced workspace file is not available.');
+    const options: vscode.TextDocumentShowOptions = { preview: true };
+    if (located.line !== undefined) {
+      const position = new vscode.Position(located.line - 1, (located.column ?? 1) - 1);
+      options.selection = new vscode.Range(position, position);
+    }
+    await vscode.commands.executeCommand('vscode.open', located.uri, options);
+  }
 
   updateReview(change: Change): vscode.Uri[] {
     return reviewImages(change).map((image) => {
