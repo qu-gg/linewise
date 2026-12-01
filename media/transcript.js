@@ -65,7 +65,7 @@ function activityCountSuffix(counts) {
 function activityOpen(expanded, key, current) {
   if (Object.hasOwn(expanded, key)) return expanded[key];
   if (key !== current.id && Object.hasOwn(expanded, current.id)) return expanded[current.id];
-  return current.status === 'running' || current.blocks.some((block) => block.kind === 'image');
+  return current.status === 'running';
 }
 
 function operationMatches(operation, turnId) {

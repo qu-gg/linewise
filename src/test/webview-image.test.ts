@@ -11,9 +11,9 @@ const image = {
   image: { mimeType: 'image/png', data: png },
 };
 
-test('structured agent images render once with alt, caption, Open action and default visibility', () => {
+test('completed agent images collapse with the rest of the turn', () => {
   update({ turns: [turn([image])] });
-  assert.equal(element<HTMLDetailsElement>('.activity').open, true);
+  assert.equal(element<HTMLDetailsElement>('.activity').open, false);
   const figure = element('.agent-image');
   assert.equal(figure.getAttribute('data-image-block'), 'image:one');
   const rendered = element<HTMLImageElement>('.agent-image img');
@@ -31,14 +31,19 @@ test('structured agent images render once with alt, caption, Open action and def
   assert.equal(dom.window.document.querySelectorAll('.agent-image img').length, 1);
 });
 
-test('an explicitly collapsed activity stays collapsed when the image rerenders', async () => {
-  update({ turns: [turn([image])] });
+test('a running image activity stays open', () => {
+  update({ turns: [{ ...turn([image]), status: 'running' }] });
   assert.equal(element<HTMLDetailsElement>('.activity').open, true);
-  element('.activity > summary').click();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(remembered.expanded?.turn, false);
+});
+
+test('an explicitly expanded activity stays open when the image rerenders', async () => {
   update({ turns: [turn([image])] });
   assert.equal(element<HTMLDetailsElement>('.activity').open, false);
+  element('.activity > summary').click();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(remembered.expanded?.turn, true);
+  update({ turns: [turn([image])] });
+  assert.equal(element<HTMLDetailsElement>('.activity').open, true);
 });
 
 test('invalid image blocks render an escaped note instead of an image', () => {

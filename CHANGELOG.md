@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Collapse completed turns that contain agent images. Image previews remain
+  available when the completed activity is expanded, and running image turns
+  stay open.
+
 - Turn inline code file paths in model Markdown into compact file-reference
   chips with a bundled Seti file-type icon, basename and a dimmed line/column
   suffix. A reference such as `` `src/foo.ts:12:3` `` opens the workspace file at the
