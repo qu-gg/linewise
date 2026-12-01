@@ -127,6 +127,11 @@ function approvalDecision(
   return command ? command(approval) : false;
 }
 
+async function modelCapabilityFailure(reason: string) {
+  const file = process.env.VS_OMP_LIVE_FAILURE_HINT;
+  const hint = { classification: 'model-capability', reason };
+  if (file) await writeFile(file, JSON.stringify(hint), { mode: 0o600 });
+}
 async function prompt(
   api: Api,
   text: string,
@@ -159,7 +164,11 @@ async function prompt(
       'completed',
       'Live turn did not complete; provider content withheld.',
     );
-    if (approvedReads) assert.deepEqual(granted, approvedReads);
+    if (approvedReads) {
+      if (JSON.stringify([...granted].sort()) !== JSON.stringify([...approvedReads].sort()))
+        await modelCapabilityFailure('model did not request the expected read authority');
+      assert.deepEqual(granted, approvedReads);
+    }
     if (rejected) {
       assert.ok(handled.size > 0, 'The actual host approval must be refused.');
       if (typeof rejected === 'string') assert.deepEqual([...refusedKinds], [rejected]);
@@ -174,6 +183,7 @@ async function prompt(
             /ENOENT|no such file/i.test(block.text ?? '')
           ),
       );
+      if (failed.length) await modelCapabilityFailure('model tool call failed');
       assert.deepEqual(
         failed,
         [],

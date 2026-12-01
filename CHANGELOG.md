@@ -16,6 +16,8 @@
   composer draft/queue state, Session Info cost/context and compaction
   thresholds, and completed terminal labels. The lane stays opt-in, private,
   and outside fork CI; paid and hosted runs remain separately approved.
+- Classify failed live tool calls and missing expected read authority as
+  `model-capability`, and document the private failure-triage checklist.
 
 ## 0.1.15
 

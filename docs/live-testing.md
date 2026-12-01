@@ -79,6 +79,8 @@ Each scenario records one primary class:
 
 A `model-capability`, `provider-transient`, `budget`, or `infrastructure` result is never a green product pass.
 
+Live test failures record a `model-capability` hint when the model's own tool call fails or it does not request the read authority the scenario requires. That hint is private and deleted after classification. A failure without a hint still defaults to `product-regression` and must be triaged.
+
 ## Live UX Evidence
 
 For non-native-input live cases, `scripts/live-ux.mjs` connects to the disposable workbench after the scenario records a passing outcome. It asserts semantic invariants, opens the Session Info popover, and captures private transcript and context screenshots per scenario:
@@ -93,6 +95,15 @@ For non-native-input live cases, `scripts/live-ux.mjs` connects to the disposabl
 - session-manager search and session rows when the manager is open.
 
 These checks complement the deterministic/native suite. A screenshot mismatch alone is not a product failure without a semantic assertion or human triage. The current slice does not include a hosted periodic lane or a paid-model certification claim; those remain separate approvals in issue #99.
+
+## Failure Triage
+
+1. Read `summary.md` and the per-model report. Do not copy prompts, transcripts, raw tool output, credentials, or private paths into a public issue.
+2. `model-capability`: inspect the private tool input. Invalid arguments, an unapproved command strategy, or a missing required tool call is model behavior, not a product failure. Keep the scenario result and note the observed limitation.
+3. `product-regression`: review the exact assertion. A rerun is a new bounded run with a new report and budget, never an automatic retry. If the assertion reproduces, compare it with the deterministic test for that contract and file a scoped issue with the scenario, model, run id, and sanitized summary.
+4. `provider-transient`, `budget`, or `infrastructure`: recheck the doctor, catalog, display, auth, and budget. These are never relabeled as a product pass.
+5. `ux-review`: inspect the screenshot against the recorded semantic checks. File an issue only for a reproducible visual or flow defect; a screenshot alone is not a regression.
+6. Keep the original report immutable. Record triage decisions in the issue or PR, not by rewriting private evidence.
 
 ## Scope
 
