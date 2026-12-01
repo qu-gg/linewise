@@ -36,9 +36,9 @@ Scripted providers must refuse real-provider fallback. A disposable workspace/pr
 
 ## Live Model Acceptance
 
-Real-model checks are opt-in and separate from fork CI/native acceptance. Agree on exact model/provider, finite request/tool/token/time/run budgets, observation of auxiliary generation, and stop-on-failure policy before starting. Reports remain private; no absent observer or missing hook proves zero requests. Never convert an exhausted attempt into an implicit retry.
+Real-model checks are opt-in and separate from fork CI/native acceptance. Agree on exact model/provider, finite request/tool/token/time/run/USD budgets, observation of auxiliary generation, and stop-on-failure policy before starting. Reports remain private; no absent observer or missing hook proves zero requests. Never convert an exhausted attempt into an implicit retry.
 
-Provider models and compaction can consume account entitlements. A successful bounded scenario does not certify every model/provider, unobserved auxiliary work, full Local parity, or a new artifact. Keep current-source and historical/exact-VSIX results distinct. Exact free OpenRouter selectors may be validated with `npm run live:doctor` (public catalog only, no inference) and run through the existing workflows with `npm run live:matrix`; the matrix is local/manual, has no credentials in source, and is not fork CI. Model capability or catalog variability is not a product pass, and this lane does not replace the deterministic/native gates.
+Provider models and compaction can consume account entitlements. A successful bounded scenario does not certify every model/provider, unobserved auxiliary work, full Local parity, or a new artifact. Keep current-source and historical/exact-VSIX results distinct. `npm run live:doctor` checks an exact OMP selector, public catalog, display, and budgets without inference. `npm run live:smoke` runs a bounded canary; `npm run live:matrix` adds tier/model selection, per-model private reports, USD accounting, failure classification, and semantic live UX screenshots. The lane is local/manual, has no credentials in source, does not retry or substitute models, and is not fork CI. Capability, provider, budget, and infrastructure failures are never a product pass; paid/hosted runs need separate approval.
 
 ## Collaboration And Publication
 

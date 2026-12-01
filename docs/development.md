@@ -82,7 +82,7 @@ Do not substitute private historical screenshots for fresh evidence of changed p
 
 ## Model Calls And Releases
 
-Live tests and spikes are opt-in and can use account entitlements. They are never prerequisites for ordinary fork CI. Before a real-model run, agree on the exact provider/model, scenario, finite request/tool/token/time/run limits, observation, and failure policy. Do not infer zero generation from a missing observer or reopen exhausted budgets. `npm run live:doctor` validates an exact OpenRouter free model against the public catalog without inference; `npm run live:matrix` runs selected existing live workflows against the same model. See [live-testing.md](live-testing.md).
+Live tests and spikes are opt-in and can use account entitlements. They are never prerequisites for ordinary fork CI. Before a real-model run, agree on the exact provider/model, scenario, finite request/tool/token/time/run/USD limits, observation, and failure policy. Do not infer zero generation from a missing observer or reopen exhausted budgets. `npm run live:doctor` validates an exact OMP selector and public catalog without inference; `npm run live:smoke` runs a bounded canary; `npm run live:matrix` adds tier/model selection, private per-model reports, USD accounting, and semantic live UX screenshots. See [live-testing.md](live-testing.md).
 
 Never inspect credential stores, copy OMP authentication into profiles/runners, silently switch to a real provider, or run inference to make a screenshot. Compaction may itself generate provider requests.
 
