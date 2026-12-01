@@ -1,6 +1,6 @@
 # Live Model Testing
 
-Live tests exercise the actual OMP runtime and Linewise workbench against a provider. They are opt-in, never run in fork CI, and are not a release gate. See [QUALITY.md](../QUALITY.md) and [development.md](development.md) for the deterministic/native gates.
+Live tests exercise the actual OMP runtime and Linewise workbench against a provider. They are opt-in, run locally on demand, never run in fork CI, and are not a release gate. See [QUALITY.md](../QUALITY.md) and [development.md](development.md) for the deterministic/native gates.
 
 ## Model Tiers
 
@@ -94,7 +94,7 @@ For non-native-input live cases, `scripts/live-ux.mjs` connects to the disposabl
 - unique terminal cards with one pane and output each, a command heading, and no stale live/truncated badge after completion;
 - session-manager search and session rows when the manager is open.
 
-These checks complement the deterministic/native suite. A screenshot mismatch alone is not a product failure without a semantic assertion or human triage. The current slice does not include a hosted periodic lane or a paid-model certification claim; those remain separate approvals in issue #99.
+These checks complement the deterministic/native suite. A screenshot mismatch alone is not a product failure without a semantic assertion or human triage. The lane is local and on-demand; hosted/periodic automation is out of scope. A paid-model certification claim remains a separate, budgeted run.
 
 ## Failure Triage
 
@@ -107,4 +107,4 @@ These checks complement the deterministic/native suite. A screenshot mismatch al
 
 ## Scope
 
-This lane proves that exact cheap/free models can exercise the real Linewise workbench with bounded evidence. It does not certify every provider/model, prove zero auxiliary requests, replace `npm run check` or native acceptance, or authorize paid spending or hosted automation. Recheck catalog prices/capabilities at run preparation time.
+This lane proves that exact cheap/free models can exercise the real Linewise workbench with bounded evidence. It does not certify every provider/model, prove zero auxiliary requests, replace `npm run check` or native acceptance, or authorize paid spending. The supported path is local, on-demand execution in a disposable development environment; hosted/periodic automation is out of scope. Paid runs require a separate budget approval. Recheck catalog prices/capabilities at run preparation time.

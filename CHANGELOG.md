@@ -15,7 +15,8 @@
   live-workbench UX screenshots. UX assertions cover transcript hierarchy,
   composer draft/queue state, Session Info cost/context and compaction
   thresholds, and completed terminal labels. The lane stays opt-in, private,
-  and outside fork CI; paid and hosted runs remain separately approved.
+  local/on-demand, and outside fork CI; paid runs require separate budget
+  approval, and hosted/periodic automation is out of scope.
 - Classify failed live tool calls and missing expected read authority as
   `model-capability`, and document the private failure-triage checklist.
 
