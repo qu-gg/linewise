@@ -6,13 +6,17 @@ The shared synthetic task is: **Change Header: and Footer: to uppercase in revie
 
 ## Matched Transcript Views
 
-The Local reference uses VS Code 1.146.0 and OMP 18.21.0; the current Linewise capture uses VS Code 1.147.0 and OMP 19.2.1. Both use Linux x64, the Dark 2026 theme, zoom 0, and a maximized secondary sidebar at 600 x 900 pixels. The captures use independent synthetic fixtures for the same review task; the Linewise answer and changed-file summary are not byte-identical to the Local recorded table, and available controls intentionally differ.
+The Local reference uses VS Code 1.146.0 and OMP 18.21.0; the current Linewise capture uses VS Code 1.148.0 and OMP 19.2.1. Both use Linux x64, the Dark 2026 theme, zoom 0, and a maximized secondary sidebar at 600 x 900 pixels. The captures use independent synthetic fixtures for the same review task; the Linewise answer and changed-file summary are not byte-identical to the Local recorded table, and available controls intentionally differ.
 
 ### Linewise
 
 ![Current Linewise transcript with Start Over, completed status, changed-file summary, and answer actions](images/linewise-chat.png)
 
 A guarded scripted OMP provider runs the fixture. The fixture really changes the disposable file through Linewise's file-tool/review path. The displayed model name is fixture presentation, not a claim that that model generated this reply. The current transcript shows Start Over, completed status and diff stats, retry/copy/fork answer actions, and review controls for the actual pending changes. Retry rewinds the last completed response in place and keeps the active command-permission mode; it does not fork or reset permissions.
+
+### Animated Flow
+
+The README flow GIF is eight unaltered native frames captured by `npm run capture:readme-gif` through the same guarded fixture path, then encoded with local `ffmpeg`; the last frame is also the static poster. Frame hashes, the exact task, VS Code/ffmpeg versions, and zero real inference requests are recorded in [the flow manifest](images/linewise-flow.json).
 
 ### VS Code Local Reference
 
@@ -68,6 +72,6 @@ The feature capture verified submitted attachment snapshots, all three question 
 
 The original eight PNGs and the matched transcript pair are unaltered Playwright screenshots of disposable native extension-development workbenches. There is no cropping, compositing, pixel replacement, or metadata redaction. Routine notifications were dismissed or disabled in those documentation profiles; synthetic handshake files were hidden from Explorer. The normal profile and native notification/privacy tests were not changed.
 
-The images contain only PNG image chunks, with no text or EXIF metadata. Their dimensions, SHA-256 hashes, capture environment, and evidence level are recorded in [the image ledger](images/provenance.json) and checked by `npm run check:public`. Project-written fixture code/text is MIT licensed; visible upstream workbench/interface elements retain their respective rights and do not imply endorsement. See [attribution](../ATTRIBUTION.md).
+The images contain only PNG image chunks, with no text or EXIF metadata. Their dimensions, SHA-256 hashes, capture environment, and evidence level are recorded in [the image ledger](images/provenance.json) and checked by `npm run check:public`; the flow GIF and its poster frame are recorded in [the flow manifest](images/linewise-flow.json). Project-written fixture code/text is MIT licensed; visible upstream workbench/interface elements retain their respective rights and do not imply endorsement. See [attribution](../ATTRIBUTION.md).
 
 These captures demonstrate the current review flow, transcript layout, and the named feature controls. They do not certify other platforms, narrow/mobile extension layouts, accessibility, provider compatibility, Local editing equivalence, or release acceptance. The [capability matrix](../PARITY.md) and [release policy](../RELEASE.md) remain authoritative about supported scope.

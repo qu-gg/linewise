@@ -80,6 +80,8 @@ Required native gates retain installed OMP/parser checks, actual approvals/quest
 
 Do not substitute private historical screenshots for fresh evidence of changed production assets. [ATTRIBUTION.md](../ATTRIBUTION.md) and [SECURITY.md](../SECURITY.md) describe provenance/privacy requirements.
 
+`npm run capture:docs` refreshes the matched 600 x 900 transcript; `npm run capture:readme-gif` records eight native frames, writes `docs/images/linewise-flow.gif` and its poster through local `ffmpeg`, and refreshes `docs/images/linewise-flow.json`. Both use the guarded scripted provider and no real inference. Update `docs/images/provenance.json` for every regenerated PNG; keep the GIF and frame hashes in the flow manifest.
+
 ## Model Calls And Releases
 
 Live tests and spikes are local, on-demand, opt-in, and can use account entitlements. They are never prerequisites for ordinary fork CI, and there is no hosted or periodic lane. Before a real-model run, agree on the exact provider/model, scenario, finite request/tool/token/time/run/USD limits, observation, and failure policy. Do not infer zero generation from a missing observer or reopen exhausted budgets. `npm run live:doctor` validates an exact OMP selector and public catalog without inference; `npm run live:smoke` runs a bounded canary; `npm run live:matrix` adds tier/model selection, private per-model reports, USD accounting, and semantic live UX screenshots. See [live-testing.md](live-testing.md).

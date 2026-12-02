@@ -2,6 +2,7 @@ import { AssistantMessageEventStream } from '@oh-my-pi/pi-ai';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { nativeInput, nativePlans } from './native-plans.mjs';
 import { installFixtureGuard } from './fixture-guard.mjs';
 
@@ -326,8 +327,28 @@ function fixtureInterrupted(stream, message, signal) {
   else signal.addEventListener('abort', stop, { once: true });
 }
 
+function captureReply(latest) {
+  if (
+    process.env.VS_OMP_README_GIF_CAPTURE === '1' &&
+    JSON.stringify(latest?.content).includes('Change Header:')
+  )
+    return [
+      'Updated both helpers and opened a review for `review-sample.ts`.',
+      '',
+      '| Helper | Before | After |',
+      '| --- | --- | --- |',
+      '| `formatHeader` | `Header:` | `HEADER:` |',
+      '| `formatFooter` | `Footer:` | `FOOTER:` |',
+      '',
+      'Keep the header change, or undo the footer change if you only need one hunk.',
+    ].join('\n');
+  return undefined;
+}
+
 function fixtureText(context) {
   const latest = context.messages.findLast((message) => message.role === 'user');
+  const captured = captureReply(latest);
+  if (captured) return captured;
   if (
     context.tools?.length &&
     JSON.stringify(latest?.content).includes('NATIVE_CONTEXT_CAPTURE_VALIDATION')
@@ -367,6 +388,60 @@ function fixtureControl(stream, message, context, signal) {
   return false;
 }
 
+async function streamFixtureText(stream, content, message) {
+  stream.push({ type: 'text_start', contentIndex: 0, partial: message });
+  if (process.env.VS_OMP_README_GIF_CAPTURE === '1') {
+    for (let offset = 0; offset < content.text.length; offset += 18) {
+      stream.push({
+        type: 'text_delta',
+        contentIndex: 0,
+        delta: content.text.slice(offset, offset + 18),
+        partial: message,
+      });
+      await delay(90);
+    }
+  } else {
+    stream.push({
+      type: 'text_delta',
+      contentIndex: 0,
+      delta: content.text,
+      partial: message,
+    });
+  }
+  stream.push({
+    type: 'text_end',
+    contentIndex: 0,
+    content: content.text,
+    partial: message,
+  });
+}
+
+async function finishFixtureStream(stream, message, context, toolCall, signal) {
+  stream.push({ type: 'start', partial: message });
+  if (process.env.VS_OMP_README_GIF_CAPTURE === '1') await delay(toolCall ? 900 : 250);
+  if (fixtureControl(stream, message, context, signal)) return;
+  const content = message.content[0];
+  if (toolCall) {
+    stream.push({ type: 'toolcall_start', contentIndex: 0, partial: message });
+    stream.push({
+      type: 'toolcall_delta',
+      contentIndex: 0,
+      delta: JSON.stringify(content.arguments),
+      partial: message,
+    });
+    stream.push({
+      type: 'toolcall_end',
+      contentIndex: 0,
+      toolCall: content,
+      partial: message,
+    });
+  } else {
+    await streamFixtureText(stream, content, message);
+  }
+  stream.push({ type: 'done', reason: message.stopReason, message });
+  stream.end();
+}
+
 export default function installFixture(api) {
   installFixtureGuard(api);
   fixtureLifecycle(api);
@@ -396,41 +471,8 @@ export default function installFixture(api) {
         JSON.stringify({ ...context, fixtureReply: message.content }),
         { mode: 0o600 },
       ).then(
-        () => {
-          stream.push({ type: 'start', partial: message });
-          if (fixtureControl(stream, message, context, options.signal)) return;
-          const content = message.content[0];
-          if (toolCall) {
-            stream.push({ type: 'toolcall_start', contentIndex: 0, partial: message });
-            stream.push({
-              type: 'toolcall_delta',
-              contentIndex: 0,
-              delta: JSON.stringify(content.arguments),
-              partial: message,
-            });
-            stream.push({
-              type: 'toolcall_end',
-              contentIndex: 0,
-              toolCall: content,
-              partial: message,
-            });
-          } else {
-            stream.push({ type: 'text_start', contentIndex: 0, partial: message });
-            stream.push({
-              type: 'text_delta',
-              contentIndex: 0,
-              delta: content.text,
-              partial: message,
-            });
-            stream.push({
-              type: 'text_end',
-              contentIndex: 0,
-              content: content.text,
-              partial: message,
-            });
-          }
-          stream.push({ type: 'done', reason: message.stopReason, message });
-          stream.end();
+        async () => {
+          await finishFixtureStream(stream, message, context, toolCall, options.signal);
         },
         (error) => {
           stream.push({

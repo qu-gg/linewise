@@ -350,6 +350,7 @@
     "architecture": "node scripts/quality.mjs architecture",
     "test:extension": "npm run build && node scripts/test-extension.mjs",
     "capture:docs": "VS_OMP_CAPTURE_DOCS=1 npm run test:extension",
+    "capture:readme-gif": "VS_OMP_README_GIF_CAPTURE=1 npm run test:extension",
     "test:live": "node scripts/quality.mjs live",
     "live:doctor": "node scripts/live-doctor.mjs",
     "live:matrix": "npm run build && node scripts/live-matrix.mjs",
