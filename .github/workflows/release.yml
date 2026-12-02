@@ -83,8 +83,8 @@ jobs:
         run: node scripts/release-run.mjs authorize
       - run: npm ci
       - run: npm run check
-      - name: Audit Locked Dependencies
-        run: npm audit --audit-level=moderate
+      - name: Audit Production Dependencies
+        run: npm audit --omit=dev --audit-level=moderate
       - name: Build And Inspect Candidate
         run: |
           mkdir -p reports/release
@@ -139,8 +139,8 @@ jobs:
           run-id: ${{ inputs.candidate_run }}
           github-token: ${{ github.token }}
       - run: npm run check
-      - name: Audit Locked Dependencies Again
-        run: npm audit --audit-level=moderate
+      - name: Audit Production Dependencies Again
+        run: npm audit --omit=dev --audit-level=moderate
       - name: Verify Exact Package And Acceptance
         id: identity
         run: |

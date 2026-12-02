@@ -24,9 +24,12 @@ import { liveSettings } from './live-guard.mjs';
 import { driveLiveUX } from './live-ux.mjs';
 import { ensureTestDisplay } from './test-display.mjs';
 import { driveDocsCapture, driveNativeUX } from './native-ux.mjs';
+import { driveReadmeGif } from './readme-gif.mjs';
 
 const live = process.env.VS_OMP_LIVE_TESTS === '1';
 const docsCapture = process.env.VS_OMP_CAPTURE_DOCS === '1';
+const readmeGif = process.env.VS_OMP_README_GIF_CAPTURE === '1';
+assert.ok(!(docsCapture && readmeGif), 'Capture modes are mutually exclusive.');
 if (live) liveSettings();
 await ensureTestDisplay();
 const questions =
@@ -211,7 +214,7 @@ try {
       },
     }),
   );
-  if (!live && !installed && !docsCapture) await runNativeDialogs(directory);
+  if (!live && !installed && !docsCapture && !readmeGif) await runNativeDialogs(directory);
   const testOptions = {
     vscodeExecutablePath: process.env.VSCODE_EXECUTABLE || '/usr/share/code/code',
     extensionDevelopmentPath: extensionDevelopmentPath
@@ -232,6 +235,7 @@ try {
       VS_OMP_EXPECTED_EXTENSION_PATH: installedExtension,
       VS_OMP_UX_REOPEN: undefined,
       VS_OMP_DOCS_CAPTURE: docsCapture ? '1' : undefined,
+      VS_OMP_README_GIF_CAPTURE: readmeGif ? '1' : undefined,
       VS_OMP_DOCS_READY: docsReady,
       VS_OMP_DOCS_DONE: docsDone,
       VS_OMP_FIXTURE_CONTEXT: path.join(directory, 'provider-context.json'),
@@ -281,10 +285,14 @@ try {
     testing,
     ...(!live
       ? [
-          docsCapture
-            ? driveDocsCapture(userData, workspace, docsReady, docsDone)
-            : driveNativeUX(userData, workspace, !!installed),
-          ...(!installed && !docsCapture ? [driveTerminalControls(userData, workspace)] : []),
+          readmeGif
+            ? driveReadmeGif(userData, workspace, docsReady, docsDone)
+            : docsCapture
+              ? driveDocsCapture(userData, workspace, docsReady, docsDone)
+              : driveNativeUX(userData, workspace, !!installed),
+          ...(!installed && !docsCapture && !readmeGif
+            ? [driveTerminalControls(userData, workspace)]
+            : []),
         ]
       : []),
     ...(liveUx
@@ -315,7 +323,7 @@ try {
   ]);
   const failures = outcomes.filter((outcome) => outcome.status === 'rejected');
   if (failures.length) throw new AggregateError(failures.map((outcome) => outcome.reason));
-  if (!live && !installed && !docsCapture)
+  if (!live && !installed && !docsCapture && !readmeGif)
     await runTests({
       ...testOptions,
       extensionTestsEnv: { ...testOptions.extensionTestsEnv, VS_OMP_UX_REOPEN: '1' },

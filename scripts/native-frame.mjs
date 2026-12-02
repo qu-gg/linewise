@@ -3,7 +3,7 @@ export async function approvalFrame(page, selector = '.approval-card') {
   while (Date.now() < deadline) {
     for (const frame of page.frames()) {
       try {
-        if (await frame.locator(selector).isVisible()) return frame;
+        if (await frame.locator(selector).first().isVisible()) return frame;
       } catch {
         // Webview frames detach while the workbench replaces them; keep polling.
       }

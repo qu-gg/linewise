@@ -37,7 +37,8 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('omp.open');
   const root = vscode.workspace.workspaceFolders?.[0]?.uri;
   assert.ok(root);
-  if (process.env.VS_OMP_DOCS_CAPTURE === '1') return waitForDocsCapture({ extension, root });
+  if (process.env.VS_OMP_DOCS_CAPTURE === '1' || process.env.VS_OMP_README_GIF_CAPTURE === '1')
+    return waitForDocsCapture({ extension, root });
   if (process.env.VS_OMP_EXPECTED_EXTENSION_PATH) return nativeInstalledOnboarding(root);
   if (process.env.VS_OMP_UX_REOPEN === '1') return verifyUXReopen(extension.exports, root);
   await nativeOnboarding(extension.exports, root);

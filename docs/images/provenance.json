@@ -9,11 +9,11 @@
     "zoomLevel": 0,
     "editorFontSize": 14
   },
-  "environmentScope": "The top-level environment describes the Local reference and pre-existing feature images; matchedComparisonEnvironment describes linewise-chat.png; pairEnvironment describes transcript-before.png and transcript-after.png.",
+  "environmentScope": "The top-level environment describes the Local reference and pre-existing feature images; matchedComparisonEnvironment describes linewise-chat.png and its linewise-flow-poster.png fallback; pairEnvironment describes transcript-before.png and transcript-after.png.",
   "matchedComparisonEnvironment": {
-    "appliesTo": ["linewise-chat.png"],
+    "appliesTo": ["linewise-chat.png", "linewise-flow-poster.png"],
     "platform": "linux-x64",
-    "vscode": "1.147.0",
+    "vscode": "1.148.0",
     "omp": "19.2.1",
     "theme": "Dark 2026",
     "zoomLevel": 0,
@@ -40,8 +40,15 @@
       "file": "linewise-chat.png",
       "width": 600,
       "height": 900,
-      "sha256": "08f38a58ed8ba984f6cf12870fc80412224af72dccb413a26dc33f851521d795",
-      "evidence": "Native current Linewise transcript at 600x900; guarded scripted OMP provider, real fixture file changes, Start Over and retry/copy/fork actions"
+      "sha256": "41ef87831a0d31170e6038a1045d52f7d2165a9b169628938cf6b6833fe0044c",
+      "evidence": "Native current Linewise transcript at 600x900; reproducible capture:readme-gif flow, guarded scripted OMP provider, real fixture file changes, Start Over and retry/copy/fork actions"
+    },
+    {
+      "file": "linewise-flow-poster.png",
+      "width": 600,
+      "height": 900,
+      "sha256": "41ef87831a0d31170e6038a1045d52f7d2165a9b169628938cf6b6833fe0044c",
+      "evidence": "Static poster from the final frame of docs/images/linewise-flow.gif; eight native frames, 5.33s, recorded in linewise-flow.json"
     },
     {
       "file": "linewise-context.png",

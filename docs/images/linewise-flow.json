@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "task": "Change Header: and Footer: to uppercase in review-sample.ts.",
+  "capturedAt": "2026-12-02T05:02:50.704Z",
+  "vscode": "1.148.0",
+  "omp": "19.2.1",
+  "viewport": "600x900",
+  "theme": "Dark 2026",
+  "synthetic": "Scripted OMP fixture only; zero model requests, credentials, SSH, or network recording services.",
+  "determinism": "Gates and content are fixed; wall-clock transcript time and native rasterization can vary frame pixels. ffmpeg output is deterministic for identical frames.",
+  "realInferenceRequests": 0,
+  "transformations": [],
+  "fixture": "scripts/history-fixture.mjs",
+  "gif": {
+    "file": "linewise-flow.gif",
+    "width": 600,
+    "height": 900,
+    "sha256": "193be560b9590c6036e4c9490f4c373e4eeaa9aee5f18b43253b177276ea15c9"
+  },
+  "poster": {
+    "file": "linewise-flow-poster.png",
+    "width": 600,
+    "height": 900,
+    "sha256": "41ef87831a0d31170e6038a1045d52f7d2165a9b169628938cf6b6833fe0044c"
+  },
+  "frameCount": 8,
+  "durationSeconds": 5.33,
+  "gifBytes": 76079,
+  "encoding": {
+    "tool": "ffmpeg",
+    "version": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+    "framerate": 1.5,
+    "loop": 0,
+    "filter": "scale=600:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3"
+  },
+  "frames": [
+    {
+      "file": "frame-000.png",
+      "sha256": "5aaf995a9ad312411996ec23817ab5c3f81d0845b70ccdc3431644446cb95093"
+    },
+    {
+      "file": "frame-001.png",
+      "sha256": "2e51bbff05fdb1720ac89fd4986c32ab0949869001d049b4b72f93e856da9a30"
+    },
+    {
+      "file": "frame-002.png",
+      "sha256": "fdb6c801a2748cb8a8c8beb90fc1ffa93b9f6617477313437d469d4b9a6974ec"
+    },
+    {
+      "file": "frame-003.png",
+      "sha256": "102da5c7e9bf46c3e699e58e4e642b3073e64ca999cf102063c6113d23c682c6"
+    },
+    {
+      "file": "frame-004.png",
+      "sha256": "e5e40debf0fc36a82181d73f7dd5f65fbdb97d37102e1249ff9895c4525d0f8d"
+    },
+    {
+      "file": "frame-005.png",
+      "sha256": "79b974039d9523b402794aae2598015524effccbfafaedf0b1c7602cfe71c9db"
+    },
+    {
+      "file": "frame-006.png",
+      "sha256": "433d10a2919d12fc2e55f0ece4510d7757eccb05f1392d068a12aa7536d440b3"
+    },
+    {
+      "file": "frame-007.png",
+      "sha256": "41ef87831a0d31170e6038a1045d52f7d2165a9b169628938cf6b6833fe0044c"
+    }
+  ]
+}

@@ -48,7 +48,14 @@ Of all the harnesses/agent experiences I have tried, the Local Harness in VSCode
    <a href="docs/comparison.md">
       <img src="docs/images/linewise-review.png" alt="Linewise showing two pending inline hunks with floating Keep and Undo controls" width="100%">
    </a><br>
-   <sub>Full-file review beside chat, with room for both. All screenshots below use actual native controls, synthetic workspaces, and scripted agent replies, not live model results.</sub>
+   <sub>Full-file review beside chat, with room for both. The screenshots and flow GIF below use actual native controls, synthetic workspaces, and scripted agent replies, not live model results.</sub>
+</p>
+
+<p align="center">
+   <a href="docs/images/linewise-flow-poster.png">
+      <img src="docs/images/linewise-flow.gif" alt="Animated native Linewise flow: prompt, streamed answer, pending file review, and Keep and Undo controls" width="360">
+   </a><br>
+   <sub>One scripted native flow: send, stream, review, decide. <a href="docs/images/linewise-flow.json">Capture manifest</a>.</sub>
 </p>
 
 <p align="center">
