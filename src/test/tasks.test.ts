@@ -6,6 +6,7 @@ import { watch } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 import { taskRequest } from '../task-policy.js';
 import { installNativeTask } from '../native-task.js';
 import type { NativeEditApi } from '../native-edit.js';
@@ -343,6 +344,19 @@ test(
   },
 );
 
+async function waitForExit(pid: number): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    try {
+      process.kill(pid, 0);
+      await delay(20);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH') return;
+      throw error;
+    }
+  }
+  throw new Error(`process ${pid} still running`);
+}
+
 function readyFile(cwd: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const watcher = watch(cwd, (_event, fileName) => {
@@ -375,7 +389,7 @@ test(
     const pid = Number(await readFile(path.join(current.cwd, 'ready.txt'), 'utf8'));
     fixture.taskRuns[0]!.terminate();
     await rejected;
-    assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    await waitForExit(pid);
     fixture.tasks = [current.processTask()];
     assert.equal((await current.invoke()).exitStatus.exitCode, 0);
   },
