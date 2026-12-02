@@ -174,7 +174,11 @@ test('publication refuses missing, cross-commit, cross-artifact or incomplete lo
 });
 
 test('release notes must be curated for the exact version, not generated from arbitrary commit text', () => {
-  const notes = 'Local Linux private alpha. '.repeat(8);
+  const notes = `### Included PRs
+
+- [#1](https://github.com/qu-gg/linewise/pull/1) — Test PR.
+
+${'Local Linux private alpha. '.repeat(8)}`;
   assert.equal(
     releaseNotes(`# Changelog\n\n## 0.1.0\n\n${notes}\n\n## 0.0.1\n\nOlder.`, '0.1.0'),
     notes.trim(),

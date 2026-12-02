@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.18
+
+Patch release for the reproducible README flow capture, production-focused dependency audit, and CI task-cancellation reliability. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#120](https://github.com/qu-gg/linewise/pull/120) — docs: add reproducible native flow GIF (UX-11)
+
+### Changes
+
+- Add `npm run capture:readme-gif`, which drives the real extension host with
+  the guarded scripted OMP fixture and records eight native frames. It writes
+  the bounded `linewise-flow.gif`, a static poster, the refreshed matched
+  transcript, and a manifest with versions, frame hashes, encoding details, and
+  the zero-inference boundary.
+- Scope CI and local release acceptance audits to shipped production
+  dependencies; the remaining dev-only `node-gyp`/`tar` advisory cannot be
+  patched without breaking native `node-pty` builds.
+- Wait for the cancelled native task process to be reaped before asserting it is
+  gone, removing a CI race without weakening the hang check.
+
 ## 0.1.17
 
 The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

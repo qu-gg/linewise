@@ -69,7 +69,7 @@ async function main() {
     vscodeVersion,
     execute(process.env.OMP_EXECUTABLE || 'omp', ['--version']),
   );
-  execute('npm', ['audit', '--audit-level=moderate']);
+  execute('npm', ['audit', '--omit=dev', '--audit-level=moderate']);
   nodeGate(['scripts/quality.mjs', 'release']);
   nodeGate(['scripts/test-extension.mjs'], {
     ...process.env,
