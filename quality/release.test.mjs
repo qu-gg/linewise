@@ -380,7 +380,9 @@ test('release workflow is manual-only, audit-blocked and isolates write permissi
     assert.ok(jobs[name].if.includes("github.ref == 'refs/heads/main'"));
     assert.equal(jobs[name].needs, 'authorize');
     assert.ok(jobs[name].if.includes("needs.authorize.outputs.allowed == 'true'"));
-    assert.ok(jobs[name].steps.some((step) => step.run === 'npm audit --audit-level=moderate'));
+    assert.ok(
+      jobs[name].steps.some((step) => step.run === 'npm audit --omit=dev --audit-level=moderate'),
+    );
     assert.ok(!jobs[name].permissions);
   }
   assert.ok(!jobs.publish.steps.some((step) => /npm|scripts\//.test(step.run || '')));

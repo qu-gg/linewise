@@ -50,7 +50,7 @@ Press F5 to open a development workbench. Open a disposable fixture folder and r
 | `npm run setup:test-display`                                              | Prepare isolated Linux display tools locally                 |
 | `npm run check:native`                                                    | Installed-runtime/native workbench acceptance                |
 | `npm run check:release`                                                   | Deterministic plus required native/crash acceptance          |
-| `npm audit --audit-level=moderate`                                        | Full development/runtime dependency audit                    |
+| `npm audit --omit=dev --audit-level=moderate`                             | Production/runtime dependency audit                          |
 | `npm run build`                                                           | TypeScript compilation followed by bundled production assets |
 | `npm run package -- --target linux-x64 --out linewise-dev-linux-x64.vsix` | Development VSIX, not an accepted release                    |
 

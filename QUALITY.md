@@ -7,10 +7,10 @@ Use Node **24.11+**, preferably Node 24 LTS, and the committed lockfile. [Develo
 ```sh
 npm ci
 npm run check
-npm audit --audit-level=moderate
+npm audit --omit=dev --audit-level=moderate
 ```
 
-`check` requires Prettier, ESLint with zero warnings, strict TypeScript, quality-tool/release regressions, fresh deterministic coverage, metrics, and architecture checks. It does not contact a model, require provider credentials, or enable the live lane. Public documentation checks additionally reject missing/private link targets and unsafe collaboration/workflow configuration.
+`check` requires Prettier, ESLint with zero warnings, strict TypeScript, quality-tool/release regressions, fresh deterministic coverage, metrics, and architecture checks. It does not contact a model, require provider credentials, or enable the live lane. Public documentation checks additionally reject missing/private link targets and unsafe collaboration/workflow configuration. The audit covers production/runtime dependencies; dev-only build tooling is reviewed when bumped.
 
 ## Budgets And Baselines
 

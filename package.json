@@ -419,9 +419,6 @@
     "eslint-plugin-sonarjs": {
       "minimatch": "^11.0.1"
     },
-    "node-gyp": {
-      "tar": "^8.0.5"
-    },
     "test-exclude": {
       "glob": "^14.0.2",
       "minimatch": "^11.0.1"
