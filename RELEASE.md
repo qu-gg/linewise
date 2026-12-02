@@ -1,6 +1,6 @@
 # Linewise Release Policy
 
-Linewise v0.1.16 is an early local-Linux preview. The matching GitHub tag/release records publication; no Marketplace distribution is approved. Public source preparation does not authorize a release, repository visibility change, model requests, or acceptance of newly changed bytes. Explicit maintainer launch approval remains subject to every gate below.
+Linewise v0.1.18 is an early local-Linux preview. The matching GitHub tag/release records publication; no Marketplace distribution is approved. Public source preparation does not authorize a release, repository visibility change, model requests, or acceptance of newly changed bytes. Explicit maintainer launch approval remains subject to every gate below.
 
 ## Supported Profile
 
@@ -24,7 +24,7 @@ Local acceptance records the authenticated GitHub maintainer login in the legacy
 
 ## Gates
 
-1. Review and commit the exact source, version/lock roots, curated changelog, license inventory, native/browser pins, and sanitized public docs. Keep commits; do not bundle private evidence or rewrite history as a cosmetic rename.
+1. Review and commit the exact source, version/lock roots, curated changelog, license inventory, native/browser pins, and sanitized public docs. Keep commits; do not bundle private evidence or rewrite history as a cosmetic rename. Build each release-notes section from [the release-notes template](docs/release-notes-template.md), and list every merged PR in the release range under `### Included PRs` with its GitHub link and title.
 2. On that exact current-main commit, dispatch **Linewise Release**, phase `candidate`, with the intended visibility. Locked install, complete deterministic/public checks, moderate audit, package build, and strict archive verification must pass. The bounded artifact has VSIX, checksum, candidate metadata, and curated notes only; no tag/release is created.
 3. Download the exact hosted candidate. Inspect inventory/licenses/checksum, extract and run native tests, install into a fresh isolated workbench, and verify reopening/update behavior. Preserve the candidate bytes and failed evidence.
 4. A maintainer performs actual desktop/narrow review and permission/Stop smoke on that exact artifact. A fixture runner cannot invent human approval. Record explicit rollback/scope acknowledgements and run official local acceptance from a clean matching checkout.
@@ -57,7 +57,7 @@ npm run release:promote -- record reports/published reports/promotion.json \
 
 `release:promote record` revalidates the downloaded candidate/acceptance assets and VSIX checksum before writing a new-only mode-0600 attestation outside the published directory. The flag is an operator attestation, not cryptographic proof that installation occurred. Dispatch phase `promote` with `tag`, that bounded JSON, intended visibility, and `approve_promotion` only after the install/smoke. The workflow rejects draft, already-stable, mismatched, or unverified releases, and verifies that the selected tag is the latest release after promotion.
 
-For v0.1.16, use `--rollback=passed` only after testing an update from the published v0.1.15 package. Do not claim a rollback test that did not happen; restoring an extension never restores workspace files, provider state, memory or external effects.
+For v0.1.18, use `--rollback=passed` only after testing an update from the published v0.1.17 package. Do not claim a rollback test that did not happen; restoring an extension never restores workspace files, provider state, memory or external effects.
 
 ## Launch Checklist
 

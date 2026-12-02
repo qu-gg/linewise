@@ -257,6 +257,11 @@ export function releaseNotes(changelog, version) {
   assert.ok(changelog.includes(marker), 'Missing versioned changelog entry');
   const notes = changelog.split(marker)[1].split('\n## ')[0].trim();
   assert.ok(notes.length >= 100 && notes.length <= 16000, 'Invalid release notes length');
+  assert.match(
+    notes,
+    /### Included PRs\n\n- \[#\d+\]\(https:\/\/github\.com\/qu-gg\/linewise\/pull\/\d+\) — [^\n]+/,
+    'Release notes must list merged PRs',
+  );
   return notes;
 }
 
