@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+Feature release for bounded per-chunk session work, split transcript persistence, and proactive OMP compaction policy. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated. Human smoke is approved for this release.
+
+### Included PRs
+
+- [#124](https://github.com/qu-gg/linewise/pull/124) — feat(delegation): bridge child writes and show bounded child roster
+- [#125](https://github.com/qu-gg/linewise/pull/125) — feat(perf): bound per-chunk session work and transcript cost
 
 ### Changes
 
