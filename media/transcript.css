@@ -79,6 +79,24 @@
 .start-over[hidden] {
   display: none;
 }
+
+.load-older {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
+.load-older:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
 .activity-label {
   color: var(--vscode-descriptionForeground);
   font-weight: 600;

@@ -110,10 +110,19 @@ test('deterministic 500-turn replay records bounded per-chunk performance sample
     await chat.localAction({ v: 1, type: 'perfFrame', frameMs: 3 });
     assert.equal(performance.snapshot().samples.at(-1)!.frameMs, 3);
     assert.ok(summary.postBytes.p95 > 0);
-    assert.ok(
-      fixture.messages.filter((message) => (message as { type?: string }).type === 'state')
-        .length >= 200,
+    assert.ok(summary.postBytes.p95 <= 64 * 1024);
+    assert.ok(samples.every((sample) => sample.postBytes <= 64 * 1024));
+    const states = fixture.messages.filter(
+      (message) => (message as { type?: string }).type === 'state',
     );
+    assert.ok(states.length >= 200);
+    const last = states.at(-1) as { state: { hiddenTurns: number; turns: unknown[] } };
+    assert.equal(last.state.turns.length, 16);
+    assert.equal(last.state.hiddenTurns, 484);
+    await chat.localAction({ v: 1, type: 'loadOlder' });
+    const loaded = fixture.messages.at(-1) as { state: { hiddenTurns: number; turns: unknown[] } };
+    assert.equal(loaded.state.turns.length, 32);
+    assert.equal(loaded.state.hiddenTurns, 468);
   } finally {
     chat.dispose();
     performance.dispose();

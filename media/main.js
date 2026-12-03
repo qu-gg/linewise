@@ -339,6 +339,7 @@ function buttonAction(target) {
         ? picker.closeModelPicker(render)
         : picker.openModelPicker(send, render),
     permissions: () => togglePermissions(render, () => state),
+    loadOlder: () => send('loadOlder'),
     forkBefore: () => send('forkTurn', { id: target.dataset.id, boundary: 'before' }),
     forkAfter: () => send('forkTurn', { id: target.dataset.id, boundary: 'after' }),
     retryTurn: () => send('retryTurn', { id: target.dataset.id }),
@@ -452,7 +453,7 @@ function receiveState(incoming) {
   settleThoughts(incoming.turns);
   remember();
   diagnostics = incoming.diagnostics === true;
-  state = incoming;
+  state = incoming.changes === undefined ? { ...incoming, changes: state.changes } : incoming;
   if (pendingRender) return;
   pendingRender = true;
   requestAnimationFrame(() => {
@@ -461,6 +462,19 @@ function receiveState(incoming) {
     renderUpdate();
     if (diagnostics) send('perfFrame', { frameMs: performance.now() - started });
   });
+}
+
+function receivePatch(patch) {
+  if (patch.chrome) state = { ...state, ...patch.chrome };
+  if (patch.hiddenTurns !== undefined) state.hiddenTurns = patch.hiddenTurns;
+  if (patch.turns?.length) {
+    const changed = new Map(patch.turns.map((current) => [current.id, current]));
+    const present = new Set(state.turns.map((current) => current.id));
+    state.turns = state.turns.map((current) => changed.get(current.id) ?? current);
+    for (const current of patch.turns) if (!present.has(current.id)) state.turns.push(current);
+    settleThoughts(state.turns);
+  }
+  renderUpdate();
 }
 
 function focusTerminals(sessionId) {
@@ -503,6 +517,7 @@ const messageActions = {
     document.querySelector('#prompt')?.focus({ preventScroll: true });
   },
   state: (data) => receiveState(data.state),
+  statePatch: (data) => receivePatch(data.state),
   focusTerminals: (data) => focusTerminals(data.sessionId),
   focusAttention,
   showSessions: () => {

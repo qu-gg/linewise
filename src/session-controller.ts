@@ -24,6 +24,7 @@ import { ContextLimitView } from './context-limit-view.js';
 import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import type { PermissionMode } from './terminal-policy.js';
+import { PublishThrottle } from './publish-throttle.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
 
 export interface SessionControllerHost {
@@ -58,12 +59,14 @@ export class SessionController extends HostOperations {
   private liveId: string | undefined;
   private savedId: string | undefined;
   private ending = false;
+  private readonly publishThrottle: PublishThrottle;
   private readonly followUps = new FollowUps();
   private readonly grants = new SessionGrants();
   private readonly limits: ContextLimitView;
   private readonly modelRoutes: ModelRoutes;
   constructor(private readonly host: SessionControllerHost) {
     super();
+    this.publishThrottle = new PublishThrottle(() => this.host.view.chat.publish());
     this.permissionMode = host.permissionMode;
     this.limits = new ContextLimitView(
       {
@@ -100,7 +103,7 @@ export class SessionController extends HostOperations {
 
   protected operationSettled(status?: Turn['status']): void {
     if (status) this.followUps.settle(status);
-    this.publish();
+    this.publishNow();
   }
 
   get slot(): SessionSlot {
@@ -178,7 +181,9 @@ export class SessionController extends HostOperations {
     return vscode.workspace.getConfiguration('omp').get<string>('executablePath', 'omp');
   }
 
-  private publish = () => this.host.view.chat.publish();
+  private publish = () => this.publishThrottle.schedule();
+
+  private publishNow = () => this.publishThrottle.now();
 
   private clearGrants(): void {
     this.grants.clear();
@@ -517,6 +522,7 @@ export class SessionController extends HostOperations {
   }
 
   async dispose(): Promise<void> {
+    this.publishThrottle.dispose();
     this.ending = true;
     this.followUps.clear();
     this.operation = { kind: 'shutdown' };

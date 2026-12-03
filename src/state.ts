@@ -52,6 +52,7 @@ const turn = z.object({
   status: z.enum(['running', 'completed', 'cancelled', 'failed']),
   startedAt: z.number(),
   endedAt: z.number().optional(),
+  revision: z.number().int().nonnegative().optional(),
   blocks: z.array(block),
   attachment: attachment.optional(),
   attachments: z.array(attachment).max(8).optional(),
@@ -102,6 +103,7 @@ const change = z.object({
   suggestion: z.string().nullable().optional(),
   state: z.enum(['applying', 'pending', 'conflict']),
   updatedAt: z.number(),
+  revision: z.number().int().nonnegative().optional(),
   destination: z.object({ path: z.string(), before: z.null(), after: z.string() }).optional(),
   intermediate: z.string().nullable().optional(),
   resolving: z.boolean().optional(),
@@ -144,12 +146,14 @@ export function bindTurnHistory(
   if (before.sessionId !== after.sessionId) return;
   const known = new Set(before.entries.map((entry) => entry.id));
   const added = after.entries.filter((entry) => entry.role === 'user' && !known.has(entry.id));
-  if (added.length === 1)
+  if (added.length === 1) {
     current.history = {
       sessionId: after.sessionId,
       promptEntryId: added[0]!.id,
       afterEntryId: after.leafId,
     };
+    current.revision = (current.revision ?? 0) + 1;
+  }
 }
 export function cloneSession(
   source: SavedSession,
@@ -279,6 +283,7 @@ export function appendChunk(
     current.blocks.push(chunk);
   }
   chunk.text = (chunk.text + text).slice(0, 256_000);
+  current.revision = (current.revision ?? 0) + 1;
   recordChunkMetrics(current, kind, text, metadata.receivedAt);
 }
 export const webviewMessage = z.discriminatedUnion('type', [
@@ -335,6 +340,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'keepAll',
       'discardAll',
       'openInBrowser',
+      'loadOlder',
     ]),
   }),
   z

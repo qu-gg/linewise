@@ -13,6 +13,7 @@ import { canonicalTempRoot } from './path-guard.js';
 import { hostLabel, type HostIdentity } from './host-identity.js';
 import { assertWorkspaceRoot, savedWorkspaceRoot } from './host-root.js';
 import { workspaceHost } from './storage-view.js';
+import { ChangesCache } from './review-cache.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
 import {
   OMP_TESTED_VERSION,
@@ -68,6 +69,7 @@ export class HostView {
   readonly grants = new ActiveGrants(() => this.actions.grants());
   readonly journal: ReviewJournal;
   private readonly editor: ReviewEditor;
+  private readonly changesCache = new ChangesCache<ReturnType<typeof reviewSummary>[]>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -333,17 +335,23 @@ export class HostView {
 
   changes() {
     const started = performance.now();
-    this.editor.refresh();
-    const changes = this.journal
-      .list(this.store.data.activeSessionId)
-      .filter(actionableChange)
-      .map((change) =>
-        reviewSummary(
-          change,
-          (target) => vscode.workspace.asRelativePath(this.files.uri(target), false),
-          this.active()?.turns,
-        ),
-      );
+    const active = this.active();
+    const key = `${this.store.data.activeSessionId ?? 'new'}|${this.journal.revision(
+      this.store.data.activeSessionId,
+    )}|${active?.turns.length ?? 0}|${active?.turns.at(-1)?.id ?? ''}`;
+    const changes = this.changesCache.get(key, () => {
+      this.editor.refresh();
+      return this.journal
+        .list(this.store.data.activeSessionId)
+        .filter(actionableChange)
+        .map((change) =>
+          reviewSummary(
+            change,
+            (target) => vscode.workspace.asRelativePath(this.files.uri(target), false),
+            active?.turns,
+          ),
+        );
+    });
     this.actions.performance?.review(performance.now() - started);
     return changes;
   }

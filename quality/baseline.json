@@ -14,21 +14,25 @@
       "reason": "UX-12 render synchronizes text, editability, view zones, hunk controls, toolbar state, and overview without replacing the webview.",
       "max": { "cyclomatic": 19 }
     },
+    "media/transcript.js": {
+      "reason": "PERF-01-2 adds a bounded load-older transcript control while preserving streamed turn updates.",
+      "max": { "fileLines": 502 }
+    },
     "media/main.js": {
-      "reason": "UX-10 adds bounded composer undo/redo and composer-selection restoration to the existing single webview entrypoint.",
-      "max": { "fileLines": 522 }
+      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint.",
+      "max": { "fileLines": 537 }
     },
     "src/session-controller.ts": {
-      "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling. The parallel New Session inherits the focused permission mode so a new child starts with the workbench-window elevation.",
-      "max": { "fileLines": 631 }
+      "reason": "PERF-01-0/PERF-01-1 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling. The parallel New Session inherits the focused permission mode so a new child starts with the workbench-window elevation.",
+      "max": { "fileLines": 637 }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
       "reason": "UX-12 snapshots combine pending/editability flags with the existing bounded review presentation.",
       "max": { "cyclomatic": 12 }
     },
     "src/review.ts": {
-      "reason": "Review rebasing preserves pending images while folding external formatter/user changes into the same serialized owner.",
-      "max": { "fileLines": 600 }
+      "reason": "PERF-01-3 caches review hunks and line stats by change revision while preserving pending images and folding external formatter/user changes into the same serialized owner.",
+      "max": { "fileLines": 605 }
     },
     "src/review.ts::ReviewJournal.commit#1": {
       "reason": "UX-12 commit distinguishes move commits, normal image application, edited proposal baselines, and no-op records.",
@@ -39,16 +43,16 @@
       "max": { "cyclomatic": 14 }
     },
     "src/state.ts": {
-      "reason": "UX-12 review images and UX-09 bounded agent transcript images extend the existing persisted state schema.",
-      "max": { "fileLines": 525 }
+      "reason": "PERF-01 adds turn/change revision fields and bounded agent transcript images to the existing persisted state schema.",
+      "max": { "fileLines": 531 }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-0 adds measured pending-change review timing around the existing host snapshot surface.",
-      "max": { "fileLines": 506 }
+      "reason": "PERF-01-0/PERF-01-3 adds measured pending-change review timing and a revision-keyed changes summary cache around the existing host snapshot surface.",
+      "max": { "fileLines": 514 }
     },
     "src/chat-view.ts::ChatView.localAction#1": {
-      "reason": "PERF-01-0 accepts the explicit webview frame telemetry message beside the existing local actions.",
-      "max": { "cyclomatic": 12 }
+      "reason": "PERF-01-0/PERF-01-1 accepts explicit webview frame telemetry and loadOlder messages beside the existing local actions.",
+      "max": { "cyclomatic": 13 }
     },
     "src/test/vscode-fixture.ts": {
       "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; no production test branch is introduced.",
