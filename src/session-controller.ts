@@ -22,6 +22,7 @@ import { FollowUps, type QueueRequest } from './follow-ups.js';
 import { SessionGrants } from './session-grants.js';
 import { ContextLimitView } from './context-limit-view.js';
 import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
+import { NativeBudgetNotice } from './native-budget.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import type { PermissionMode } from './terminal-policy.js';
 import { PublishThrottle } from './publish-throttle.js';
@@ -60,6 +61,7 @@ export class SessionController extends HostOperations {
   private savedId: string | undefined;
   private ending = false;
   private readonly publishThrottle: PublishThrottle;
+  private readonly nativeBudget = new NativeBudgetNotice();
   private readonly followUps = new FollowUps();
   private readonly grants = new SessionGrants();
   private readonly limits: ContextLimitView;
@@ -296,6 +298,7 @@ export class SessionController extends HostOperations {
     } finally {
       this.client = undefined;
       this.limits.threshold.clear();
+      this.limits.policy.clear();
       if (!this.tools?.cleanupFailed) this.tools = undefined;
     }
     throw error;
@@ -355,26 +358,47 @@ export class SessionController extends HostOperations {
     if (attach) this.host.view.attachments.clear(attachmentOwner);
     this.publish();
     try {
-      await runPrompt({
-        client,
-        tools,
-        store: this.host.store,
-        session,
-        current,
-        attached,
-        abort,
-        cwd: vscode.Uri.parse(session.root).fsPath,
-        valid: () => this.client === client && this.currentTurn === current && this.busy,
-        release: () => {
-          if (this.currentTurn === current) {
-            this.currentTurn = undefined;
-            this.turnAbort = undefined;
-          }
+      await this.nativeBudget.run(
+        () =>
+          runPrompt({
+            client,
+            tools,
+            store: this.host.store,
+            session,
+            current,
+            attached,
+            abort,
+            cwd: vscode.Uri.parse(session.root).fsPath,
+            valid: () => this.client === client && this.currentTurn === current && this.busy,
+            release: () => {
+              if (this.currentTurn === current) {
+                this.currentTurn = undefined;
+                this.turnAbort = undefined;
+              }
+            },
+            finishTools: () => this.finishTools(tools),
+            log: (message) => this.host.output.appendLine(message),
+            sendLive: (message) => this.host.view.chat.post(message),
+          }),
+        {
+          choose: () =>
+            vscode.window.showWarningMessage(
+              'OMP native session reached its 32 MB storage budget.',
+              {
+                modal: true,
+                detail:
+                  'Existing history is retained. Compact the conversation, export and start a new session, or remove inactive sessions before continuing.',
+              },
+              'Compact Conversation',
+              'Export Session',
+              'New Session',
+            ),
+          compact: () => this.sessionCommand('compact'),
+          exportSession: () => vscode.commands.executeCommand('omp.exportSession'),
+          newSession: () => vscode.commands.executeCommand('omp.newSession'),
+          log: (line) => this.host.output.appendLine(line),
         },
-        finishTools: () => this.finishTools(tools),
-        log: (message) => this.host.output.appendLine(message),
-        sendLive: (message) => this.host.view.chat.post(message),
-      });
+      );
     } finally {
       this.endOperation(operation, current.status);
     }
@@ -387,10 +411,12 @@ export class SessionController extends HostOperations {
   ): Promise<void> {
     if (this.operation) throw new Error('Wait for the current operation before changing history.');
     this.clearGrants();
-    const target = historyBoundary(this.client, this.session(), id, boundary);
-    const { selected } = target;
     const operation = this.beginOperation('history');
+    let selected: Turn | undefined;
     try {
+      await this.host.store.hydrate(this.session());
+      const target = historyBoundary(this.client, this.session(), id, boundary);
+      selected = target.selected;
       await this.closeBrowser();
       const cloned = await branchConversation(
         this.host.store,
@@ -407,6 +433,7 @@ export class SessionController extends HostOperations {
     } finally {
       this.endOperation(operation);
     }
+    if (!selected) throw new Error('The history boundary is unavailable.');
     if (replacement !== undefined)
       await this.promptNow(replacement, false, turnAttachments(selected));
     else if (boundary === 'before')
@@ -503,6 +530,7 @@ export class SessionController extends HostOperations {
     if (this.busy) this.operation = undefined;
     this.activeRoute = undefined;
     this.limits.threshold.clear();
+    this.limits.policy.clear();
     this.modelRoutes.clear();
     await this.idleOperation('disconnect', async () => {
       const client = this.client;

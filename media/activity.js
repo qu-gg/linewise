@@ -149,7 +149,14 @@ function imageActivity(block, { escape, icon }) {
   return `<figure class="agent-image" data-image-block="${escape(block.id)}"><img src="${source}" alt="${escape(alt)}"><figcaption><span class="image-caption"><strong>${escape(alt)}</strong><span>${escape(format)}</span></span><button type="button" class="image-open" data-action="openImage" data-id="${escape(block.id)}">${icon('link-external')}<span>Open</span></button></figcaption></figure>`;
 }
 
+function compactionActivity(block, { escape, icon }) {
+  const status =
+    block.status === 'failed' ? 'failed' : block.status === 'cancelled' ? 'cancelled' : 'passed';
+  return `<div class="compaction-card status-${status}" role="status"><span class="compaction-icon">${icon(status === 'failed' ? 'error' : 'history')}</span><div class="compaction-body"><strong>${escape(block.title ?? 'Context compaction')}</strong><span>${escape(block.text)}</span></div></div>`;
+}
+
 export function activity(block, current, ui) {
+  if (block.kind === 'compaction') return compactionActivity(block, ui);
   if (block.kind === 'text') return modelOutput(block, 'progress', ui);
   if (block.kind === 'thought') return thoughtActivity(block, current, ui);
   if (block.kind === 'plan')

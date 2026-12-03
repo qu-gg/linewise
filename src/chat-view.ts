@@ -38,6 +38,7 @@ interface SnapshotTurn {
 }
 interface Snapshot {
   sessionId?: string;
+  turnCount?: number;
   turns?: SnapshotTurn[];
   changes?: unknown;
 }
@@ -233,7 +234,8 @@ export class ChatView {
     const switched = full.sessionId !== this.activeSession;
     if (switched) this.switchSession(full.sessionId);
     const turns = all.slice(-this.turnWindow);
-    const hiddenTurns = all.length - turns.length;
+    const total = Math.max(full.turnCount ?? 0, all.length);
+    const hiddenTurns = total - turns.length;
     const changesChanged = full.changes !== this.lastChanges;
     this.lastChanges = full.changes;
     const outcome = switched

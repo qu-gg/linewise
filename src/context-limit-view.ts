@@ -1,4 +1,9 @@
-import { CompactionThresholdState, type CompactionConfiguration } from './compaction-settings.js';
+import {
+  CompactionPolicyState,
+  CompactionThresholdState,
+  type CompactionConfiguration,
+  type CompactionPolicy,
+} from './compaction-settings.js';
 import { ContextLimitControl } from './context-limit-host.js';
 
 interface ContextLimitActions {
@@ -14,6 +19,7 @@ interface ContextLimitSettings extends CompactionConfiguration {
 
 export class ContextLimitView {
   readonly threshold = new CompactionThresholdState();
+  readonly policy = new CompactionPolicyState();
   private readonly control = new ContextLimitControl();
 
   constructor(
@@ -23,8 +29,9 @@ export class ContextLimitView {
     private readonly settings: ContextLimitSettings,
   ) {}
 
-  begin(): number | undefined {
-    return this.threshold.read(this.settings);
+  begin(): CompactionPolicy {
+    this.threshold.read(this.settings);
+    return this.policy.read(this.settings);
   }
 
   presentation() {

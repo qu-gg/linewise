@@ -69,6 +69,15 @@ export async function scanArtifacts(store: StateStore): Promise<StoredArtifact[]
   return result;
 }
 
+export class NativeBudgetError extends Error {
+  readonly code = 'native-budget';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'NativeBudgetError';
+  }
+}
+
 export async function assertNativeBudget(store: StateStore, id: string): Promise<void> {
   const files = await scanArtifacts(store);
   if (
@@ -76,8 +85,8 @@ export async function assertNativeBudget(store: StateStore, id: string): Promise
       (file) => file.owners.includes(id) && file.size >= retentionPolicy.maximumArtifactBytes,
     )
   )
-    throw new Error(
-      'Native session reached its storage budget. Start a new session; existing history is retained.',
+    throw new NativeBudgetError(
+      'Native session reached its 32 MB storage budget. Compact the conversation, start a new session, or export this session; existing history is retained.',
     );
 }
 

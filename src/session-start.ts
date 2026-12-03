@@ -20,7 +20,7 @@ import type { LaunchRoute } from './model-route.js';
 import type { PermissionMode } from './terminal-policy.js';
 import type { ContextLimitView } from './context-limit-view.js';
 import type { SessionGrants } from './session-grants.js';
-import { compactionThresholdConfig } from './compaction-settings.js';
+import { compactionPolicyConfig, type CompactionPolicy } from './compaction-settings.js';
 import { existingSessionFile, type SessionRoots } from './session-roots.js';
 
 export function createConnection(
@@ -183,18 +183,18 @@ export async function startupConfig(
   directory: string,
   backend: unknown,
   fixture?: string,
-  compactionThreshold?: unknown,
+  compaction?: CompactionPolicy,
 ) {
   if (!['off', 'local', 'mnemopi'].includes(String(backend)))
     throw new Error('This build supports local or Mnemopi memory, not remote memory services.');
   const offline = fixture || backend === 'off';
-  const compaction = compactionThresholdConfig(compactionThreshold);
+  const policy = compaction ? compactionPolicyConfig(compaction) : undefined;
   const config = path.join(directory, 'session-config.json');
   await writeFile(
     config,
     JSON.stringify({
       memory: { backend: offline ? 'mnemopi' : backend },
-      ...(compaction ?? {}),
+      ...(policy ?? {}),
       ...(offline
         ? {
             mnemopi: {

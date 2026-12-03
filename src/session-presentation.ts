@@ -2,7 +2,7 @@ import type { SessionNotification } from '@agentclientprotocol/sdk';
 import { selectOptions, type OmpClient } from './acp.js';
 import { providerOf } from './model-picker.js';
 import { updateTurn } from './session-updates.js';
-import { parseUsage, type SavedSession, type Turn } from './state.js';
+import { parseUsage, sessionTurnCount, type SavedSession, type Turn } from './state.js';
 import type { HistorySnapshot } from './history.js';
 import type { AppliedRoute } from './model-route.js';
 
@@ -46,14 +46,40 @@ export function applyCompactionUsage(
   if (current.status !== 'completed' || before.sessionId !== after.sessionId) return;
   if (!after.contextUsage) return;
   const previous = new Set(before.entries.map((entry) => entry.id));
-  if (!after.entries.some((entry) => entry.type === 'compaction' && !previous.has(entry.id)))
-    return;
+  const compacted = after.entries.findLast(
+    (entry) => entry.type === 'compaction' && !previous.has(entry.id),
+  );
+  if (!compacted) return;
   session.usage = {
     ...session.usage,
     used: after.contextUsage.tokens,
     size: after.contextUsage.contextWindow,
     stale: false,
   };
+  recordCompaction(current, compacted, after.contextUsage.tokens);
+}
+
+function recordCompaction(
+  current: Turn,
+  compacted: HistorySnapshot['entries'][number],
+  fallbackTokens: number,
+) {
+  const tokens = compacted.tokensAfter ?? fallbackTokens;
+  const before =
+    compacted.tokensBefore === undefined
+      ? ''
+      : ` (from ${new Intl.NumberFormat('en-US').format(compacted.tokensBefore)})`;
+  const method = compacted.method ? ` via ${compacted.method}` : '';
+  const block = current.blocks.findLast((candidate) => candidate.kind === 'compaction') ?? {
+    id: `compaction:${compacted.id}`,
+    kind: 'compaction' as const,
+    text: '',
+  };
+  block.text = `Context compacted at ${new Intl.NumberFormat('en-US').format(tokens)} tokens${before}${method}.`;
+  block.title = compacted.method ? `${compacted.method} compaction` : 'Context compaction';
+  block.status = 'completed';
+  if (!current.blocks.includes(block)) current.blocks.push(block);
+  current.revision = (current.revision ?? 0) + 1;
 }
 
 export function connectionPresentation(
@@ -117,6 +143,7 @@ export function sessionPresentation(session: SavedSession | undefined) {
     sessionId: session?.id,
     session: session?.title ?? (session?.turns.length ? session.label : 'New Session'),
     turns: session?.turns ?? [],
+    turnCount: sessionTurnCount(session),
     context: session?.usage,
   };
 }

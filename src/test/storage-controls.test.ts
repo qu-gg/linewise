@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, mkdir, writeFile, utimes, truncate, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { setImmediate as tick } from 'node:timers/promises';
 import { setup } from './extension-setup.js';
 import { fixture, Uri } from './vscode-fixture.js';
 import { transport } from './acp-fixture.js';
@@ -104,6 +105,13 @@ test('native budget failure never reaches the provider or loses operation owners
     sent++;
   };
   await assert.rejects(host.request({ type: 'prompt', text: 'must not send' }), /storage budget/);
+  await tick();
+  await tick();
+  assert.deepEqual(fixture.warnings.at(-1)!.choices, [
+    'Compact Conversation',
+    'Export Session',
+    'New Session',
+  ]);
   assert.equal(sent, 0);
   assert.equal(host.status()!.busy, false);
   assert.equal(host.status()!.turns.at(-1)!.status, 'failed');

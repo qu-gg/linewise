@@ -329,6 +329,24 @@
               }
             }
           }
+        },
+        "omp.context.compactionThresholdPercent": {
+          "type": "number",
+          "default": -1,
+          "scope": "machine",
+          "markdownDescription": "Requested OMP auto-compaction threshold as a percentage of the model context window (1-99). `-1` (default) uses OMP's reserve-based threshold. A positive fixed `omp.context.compactionThresholdTokens` wins over this percentage. Changes are saved to this machine setting and apply on the next connect or explicit reconnect."
+        },
+        "omp.context.compactionKeepRecentTokens": {
+          "type": "number",
+          "default": -1,
+          "scope": "machine",
+          "markdownDescription": "Recent-history token budget retained across an OMP summary compaction. `-1` (default) leaves OMP's own budget unchanged. Whole numbers from 1000 to 1000000."
+        },
+        "omp.context.compactionReserveTokens": {
+          "type": "number",
+          "default": -1,
+          "scope": "machine",
+          "markdownDescription": "Absolute token reserve OMP keeps below the compaction trigger. `-1` (default) leaves OMP's reserve policy unchanged. Whole numbers from 1000 to 1000000."
         }
       }
     }

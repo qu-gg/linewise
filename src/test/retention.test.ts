@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { register } from 'node:module';
@@ -8,7 +8,7 @@ import { StateStore } from '../state.js';
 import { fileFaults } from './fs-fault-fixture.js';
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const { StorageMaintenance, retentionCandidates } = await import('../retention.js');
-const { removeArtifacts } = await import('../storage-files.js');
+const { removeArtifacts, retentionPolicy } = await import('../storage-files.js');
 
 async function setup(context: import('node:test').TestContext) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-retention-service-'));
@@ -162,4 +162,37 @@ test('size pressure proposes known-age sessions but never evicts protected or un
   assert.deepEqual(plan.candidates, ['old']);
   assert.ok(plan.retainedBytes > plan.limits.maximumStateBytes);
   assert.equal(service.store.data.sessions.length, 3);
+});
+
+test('retention candidates include a known-age session over the turn budget without deleting it', async (context) => {
+  const service = await setup(context);
+  service.store.data.sessions[1]!.turnCount = 6001;
+  service.store.data.sessions[1]!.turns = service.store.data.sessions[1]!.turns.slice(0, 1);
+  const plan = retentionCandidates(service.store, Date.now());
+  assert.ok(plan.candidates.includes('old'));
+  assert.equal(service.store.data.sessions.length, 3);
+  assert.equal(
+    retentionCandidates(service.store, Date.now(), ['old']).candidates.includes('old'),
+    false,
+  );
+});
+
+test('retention candidates include an oversized split transcript and removal deletes its file', async (context) => {
+  const service = await setup(context);
+  const file = 'a'.repeat(32) + '.json';
+  await mkdir(path.join(service.store.directory, 'transcripts'), { recursive: true });
+  await writeFile(path.join(service.store.directory, 'transcripts', file), '[]');
+  service.store.data.sessions[1]!.lastActivityAt = Date.now();
+  service.store.data.sessions[1]!.transcript = {
+    file,
+    turns: 1,
+    bytes: retentionPolicy.maximumTranscriptBytes,
+  };
+  assert.equal(retentionCandidates(service.store, Date.now()).candidates.includes('old'), false);
+  service.store.data.sessions[1]!.transcript.bytes = retentionPolicy.maximumTranscriptBytes + 1;
+  assert.ok(retentionCandidates(service.store, Date.now()).candidates.includes('old'));
+  await service.remove(await service.planRemoval(['old']));
+  await assert.rejects(stat(path.join(service.store.directory, 'transcripts', file)), {
+    code: 'ENOENT',
+  });
 });
