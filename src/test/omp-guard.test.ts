@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { register } from 'node:module';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -54,6 +54,15 @@ type ToolResult = (
   },
   context?: { agent?: { kind: 'main' | 'sub' } },
 ) => { content: { type: string; text?: string }[] } | undefined;
+
+type Lifecycle = (
+  event: unknown,
+  context?: {
+    cwd: string;
+    agent?: { kind: 'main' | 'sub' };
+    sessionManager?: { getSessionId(): string };
+  },
+) => void;
 
 async function guardFilesystemChecks(
   directory: string,
@@ -115,12 +124,12 @@ async function delegatedGuardChecks(options: {
       { cwd: directory, agent: { kind: 'sub' } },
     );
   await start({}, { cwd: directory, agent: { kind: 'sub' } });
-  assert.deepEqual(activeTools(), ['read', 'grep', 'glob', 'edit']);
+  assert.deepEqual(activeTools(), ['read', 'write', 'grep', 'glob', 'edit']);
   const childPrompt = before(
     { systemPrompt: 'child' },
     { cwd: directory, agent: { kind: 'sub' } },
   ).systemPrompt;
-  assert.match(childPrompt, /read, grep, and glob.*parent-reviewed edit/);
+  assert.match(childPrompt, /read, write, grep, and glob.*parent-reviewed edit/);
   assert.doesNotMatch(childPrompt, /VS Code OMP host capabilities/);
   assert.equal(await child('read', 'normal.txt'), undefined);
   assert.equal((await child('read', '../outside'))?.block, true);
@@ -128,6 +137,8 @@ async function delegatedGuardChecks(options: {
   assert.equal((await child('grep', '../outside'))?.block, true);
   assert.equal(await child('glob', '*.txt'), undefined);
   assert.equal((await child('glob', '../*'))?.block, true);
+  assert.equal(await child('write', 'normal.txt'), undefined);
+  assert.equal((await child('write', '../outside'))?.block, true);
   assert.equal(
     await guard(
       { toolName: 'edit', input: { input: '[normal.txt#ABCD]\n1.=1:\n+text' } },
@@ -136,7 +147,6 @@ async function delegatedGuardChecks(options: {
     undefined,
   );
   for (const toolName of [
-    'write',
     'bash',
     'fetch',
     'browser',
@@ -149,6 +159,47 @@ async function delegatedGuardChecks(options: {
     'ask',
   ])
     assert.equal((await child(toolName, 'normal.txt'))?.block, true, toolName);
+}
+
+async function childLifecycleChecks(
+  directory: string,
+  artifacts: string,
+  messageEnd: Lifecycle,
+  agentEnd: Lifecycle,
+) {
+  const child = {
+    cwd: directory,
+    agent: { kind: 'sub' as const },
+    sessionManager: { getSessionId: () => 'child-1' },
+  };
+  messageEnd({ message: { content: [{ type: 'text', text: 'CHILD_COMPLETE' }] } }, child);
+  messageEnd({ message: { content: 'CHILD_STRING' } }, child);
+  messageEnd({ message: { content: 42 } }, child);
+  messageEnd({}, child);
+  messageEnd({ message: { content: 'not a child' } }, { cwd: directory });
+  agentEnd({}, child);
+  let recorded: { kind: string; text?: string }[] = [];
+  for (let attempt = 0; attempt < 50 && recorded.length < 3; attempt++) {
+    try {
+      recorded = (await readFile(path.join(artifacts, 'mutations', 'children.jsonl'), 'utf8'))
+        .trim()
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    if (recorded.length < 3) await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(recorded.some((record) => record.kind === 'text' && record.text === 'CHILD_COMPLETE'));
+  assert.ok(recorded.some((record) => record.kind === 'text' && record.text === 'CHILD_STRING'));
+  assert.ok(recorded.some((record) => record.kind === 'done'));
+  const blocked = path.join(directory, 'blocked');
+  await writeFile(blocked, 'x');
+  process.env.VS_OMP_ARTIFACTS_ROOT = blocked;
+  messageEnd({ message: { content: 'blocked' } }, child);
+  process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
+  await new Promise((resolve) => setTimeout(resolve, 10));
 }
 
 async function scopedShell(directory: string, guard: ToolGuard) {
@@ -214,6 +265,8 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
   let tools: string[] = [];
   let before!: ChildBefore;
   let result!: ToolResult;
+  let messageEnd!: Lifecycle;
+  let agentEnd!: Lifecycle;
   await installGuard(
     {
       registerTool: () => {},
@@ -224,6 +277,8 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
         else if (event === 'before_agent_start') before = handler as unknown as typeof before;
         else if (event === 'tool_call') guard = handler as typeof guard;
         else if (event === 'tool_result') result = handler as unknown as typeof result;
+        else if (String(event) === 'message_end') messageEnd = handler as unknown as Lifecycle;
+        else if (String(event) === 'agent_end') agentEnd = handler as unknown as Lifecycle;
       },
       setActiveTools: async (names) => {
         tools = names;
@@ -251,5 +306,6 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
     activeTools: () => tools,
     artifacts,
   });
+  await childLifecycleChecks(directory, artifacts, messageEnd, agentEnd);
   guardResultChecks(result);
 });

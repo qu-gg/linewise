@@ -63,4 +63,4 @@ export const delegationRequest = z.union([batch, taskItem]);
 
 export type DelegationRequest = z.infer<typeof delegationRequest>;
 
-export const childToolNames = ['read', 'grep', 'glob', 'edit'] as const;
+export const childToolNames = ['read', 'write', 'grep', 'glob', 'edit'] as const;

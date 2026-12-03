@@ -433,3 +433,44 @@ test('native writes refuse a dirty open buffer before staging review', async (co
   });
   await assert.rejects(exchangeMutations(directory, []), /ENOENT/);
 });
+
+test('a guard-recorded child write is bridged to the active parent journal', async (context) => {
+  const { scope, cwd } = await setup(context);
+  const directory = path.join(cwd, 'private', 'mutations');
+  const target = path.join(cwd, 'child-output.txt');
+  const writes: unknown[][] = [];
+  const bridged = new HostTools(
+    { normalize: async (_target, content) => content },
+    {
+      read: async () => '',
+      write: async (...args) => {
+        writes.push(args);
+      },
+    },
+    directory,
+  );
+  await bridged.run(scope, async () => {
+    await writeFile(
+      path.join(directory, 'children.jsonl'),
+      `${JSON.stringify({
+        version: 1,
+        at: Date.now(),
+        kind: 'start',
+        childId: 'child-1',
+        agent: 'sub',
+        name: 'scout',
+        status: 'running',
+      })}\n`,
+      { mode: 0o600 },
+    );
+    await bridged.write({ sessionId: 'child-1', path: target, content: 'child mutation' });
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0]![0], scope.owner);
+  assert.equal(writes[0]![1], target);
+  assert.deepEqual(writes[0]![5], {
+    turnId: undefined,
+    tool: 'write',
+    child: { sessionId: 'child-1' },
+  });
+});

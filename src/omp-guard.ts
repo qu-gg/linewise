@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { appendFile, mkdir } from 'node:fs/promises';
 import { childSummary } from './child-summary.js';
 import { shellRequest, shellPermission } from './shell-policy.js';
 import { exchangeMutations, stagePermit } from './mutations.js';
@@ -27,6 +28,8 @@ import { installNativeCodeActions } from './native-code-actions.js';
 import { notebookRequest } from './notebook-policy.js';
 import { installNativeNotebook } from './native-notebook.js';
 
+const MAX_TEXT = 4000;
+
 const allowedTools = [
   'read',
   'write',
@@ -47,10 +50,10 @@ const allowedTools = [
   'notebook_edit',
 ];
 const childCapabilities =
-  'Delegated child capabilities: read, grep, and glob inside the workspace root, plus parent-reviewed edit. ' +
+  'Delegated child capabilities: read, write, grep, and glob inside the workspace root, plus parent-reviewed edit. ' +
   'Read paths must be non-empty; use "." for the workspace root. ' +
-  'Child edits enter the parent review with an opaque child session id; no separate child review or Keep/Undo exists. ' +
-  'Writes, bash and terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are blocked. ' +
+  'Child writes and edits enter the parent review with an opaque child session id; no separate child review or Keep/Undo exists. ' +
+  'Bash and terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are blocked. ' +
   'Return findings to the parent; the parent owns every mutation.';
 const hostCapabilities =
   'VS Code OMP host capabilities: read accepts local regular files and directories, including images and line selectors, not URLs, proc://, omp:// or xd://. Read paths must be non-empty; use "." for the workspace root. ' +
@@ -79,7 +82,14 @@ export interface GuardEvent {
 
 type GuardContext = {
   cwd: string;
-  agent?: { kind: 'main' | 'sub' };
+  agent?: {
+    kind: 'main' | 'sub';
+    id?: string;
+    name?: string;
+    parentId?: string;
+    depth?: number;
+  };
+  sessionManager?: { getSessionId(): string };
 };
 
 type GuardContent =
@@ -254,7 +264,79 @@ export async function childToolReason(event: GuardEvent, cwd: string): Promise<s
       : childPathReason(base, cwd);
   }
   if (event.toolName === 'edit') return editReason(event.input);
-  return 'Delegated child tools allow read, grep, glob, and parent-reviewed edit only.';
+  if (event.toolName === 'write') return childWriteReason(event.input, cwd);
+  return 'Delegated child tools allow read, write, grep, glob, and parent-reviewed edit only.';
+}
+
+async function childWriteReason(
+  input: Record<string, unknown>,
+  cwd: string,
+): Promise<string | undefined> {
+  if (typeof input.path !== 'string' || !input.path)
+    return 'A workspace-local child path is required.';
+  try {
+    const resolved = await checkedPath(input.path, cwd);
+    if (!(await new PathGuard([cwd]).resolve(resolved)).inside)
+      return 'Child file access is limited to the current workspace root.';
+  } catch (error) {
+    return (error as Error).message;
+  }
+  if (typeof input.content !== 'string')
+    return 'Delegated child writes require bounded text content.';
+}
+
+function childText(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return;
+  return value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT - 1)}…` : value;
+}
+
+function childDetail(input: Record<string, unknown>): string | undefined {
+  for (const key of ['path', 'command', 'pattern', 'query', 'url']) {
+    const text = childText(input[key]);
+    if (text) return text;
+  }
+  return childText(JSON.stringify(input));
+}
+
+function messageText(message: unknown): string | undefined {
+  if (!message || typeof message !== 'object') return;
+  const content = (message as { content?: unknown }).content;
+  if (typeof content === 'string') return childText(content);
+  if (!Array.isArray(content)) return;
+  return childText(
+    content
+      .map((part) =>
+        part && typeof part === 'object' && (part as { type?: string }).type === 'text'
+          ? String((part as { text?: unknown }).text ?? '')
+          : '',
+      )
+      .filter(Boolean)
+      .join('\n'),
+  );
+}
+
+async function recordChild(event: Record<string, unknown>, context: GuardContext): Promise<void> {
+  if (context.agent?.kind !== 'sub') return;
+  const root = process.env.VS_OMP_ARTIFACTS_ROOT;
+  const childId = context.sessionManager?.getSessionId();
+  if (!root || !childId) return;
+  const directory = path.join(root, 'mutations');
+  const line = JSON.stringify({
+    version: 1,
+    at: Date.now(),
+    childId,
+    agent: 'sub',
+    name: context.agent.name,
+    parentId: context.agent.parentId,
+    depth: context.agent.depth,
+    ...event,
+  });
+  try {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await appendFile(path.join(directory, 'children.jsonl'), `${line}\n`, { mode: 0o600 });
+  } catch {
+    // Child transcript is diagnostic; tool execution must not fail because it is unavailable.
+  }
 }
 
 async function initializeTools(api: GuardApi): Promise<void> {
@@ -268,6 +350,27 @@ async function initializeTools(api: GuardApi): Promise<void> {
   installNativeFetch(api);
   installNativeCodeActions(api);
   installNativeNotebook(api);
+}
+
+function installChildEvents(api: GuardApi): void {
+  (
+    api as unknown as {
+      on(
+        event: 'message_end',
+        handler: (event: { message?: unknown }, context?: GuardContext) => void,
+      ): void;
+    }
+  ).on('message_end', (event, context) => {
+    const text = messageText(event.message);
+    if (text) void recordChild({ kind: 'text', text }, context ?? { cwd: '' });
+  });
+  (
+    api as unknown as {
+      on(event: 'agent_end', handler: (event: unknown, context?: GuardContext) => void): void;
+    }
+  ).on('agent_end', (_event, context) => {
+    void recordChild({ kind: 'done', status: 'completed' }, context ?? { cwd: '' });
+  });
 }
 
 export default async function installGuard(
@@ -285,6 +388,7 @@ export default async function installGuard(
     return { systemPrompt: `${event.systemPrompt}\n\n${hostCapabilities}` };
   });
   api.on('session_start', async (_event, context) => {
+    await recordChild({ kind: 'start', status: 'running' }, context ?? { cwd: '' });
     await api.setActiveTools(context?.agent?.kind === 'sub' ? [...childToolNames] : allowedTools);
   });
   api.on(
@@ -294,6 +398,15 @@ export default async function installGuard(
       context: GuardContext,
     ): Promise<{ block: true; reason: string } | undefined> => {
       if (context.agent?.kind === 'sub') {
+        await recordChild(
+          {
+            kind: 'tool',
+            toolName: event.toolName,
+            text: childDetail(event.input),
+            status: 'running',
+          },
+          context,
+        );
         const reason = await childToolReason(event, context.cwd);
         return reason ? { block: true, reason } : undefined;
       }
@@ -310,9 +423,17 @@ export default async function installGuard(
     },
   );
   (api as unknown as ToolResultApi).on('tool_result', (event, context) => {
-    if (context?.agent?.kind === 'sub' || event.toolName !== 'task') return;
+    if (context?.agent?.kind === 'sub') {
+      void recordChild(
+        { kind: 'tool-result', toolName: event.toolName, status: 'completed' },
+        context,
+      );
+      return;
+    }
+    if (event.toolName !== 'task') return;
     const summary = childSummary(event.details);
     if (!summary) return;
     return { content: [...event.content, { type: 'text', text: summary }] };
   });
+  installChildEvents(api);
 }

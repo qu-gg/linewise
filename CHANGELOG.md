@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Let delegated OMP children write text files through the parent review journal
+  with opaque child provenance, instead of refusing `write` before execution.
+- Show a bounded per-turn child roster/transcript (eight children, 32 events
+  each) from guard-recorded `read`/`write`/`grep`/`glob`/`edit` activity.
+- Keep a child's terminal, browser, fetch, task, rename, code-action, notebook,
+  memory, and per-child Stop authority disabled.
+
 ## 0.1.18
 
 Patch release for the reproducible README flow capture, production-focused dependency audit, and CI task-cancellation reliability. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

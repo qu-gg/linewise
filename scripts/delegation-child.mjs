@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { ClientApp, PROTOCOL_VERSION, ndJsonStream } from '@agentclientprotocol/sdk';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -211,11 +211,11 @@ try {
     );
     assert.ok(
       records.some((record) =>
-        record.contextResults?.some((result) => result.toolName === 'write' && result.isError),
+        record.contextResults?.some((result) => result.toolName === 'write' && !result.isError),
       ),
       summary,
     );
-    await assert.rejects(access(join(directory, 'child-output.txt')));
+    assert.equal(await readFile(join(directory, 'child-output.txt'), 'utf8'), 'mutation');
     const taskResult = records
       .flatMap((record) => record.toolResults ?? [])
       .find((result) => result.toolName === 'task' && !result.child);
@@ -236,7 +236,7 @@ try {
       summary,
     );
     console.log(
-      'PASS: native child fixture ran read/grep/glob and refused outside-root, private, and mutation calls.',
+      'PASS: native child fixture ran read/grep/glob and queued its parent-reviewed write.',
     );
   }
 } finally {

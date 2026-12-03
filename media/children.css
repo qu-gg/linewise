@@ -1,0 +1,74 @@
+.child-roster {
+  margin: 8px 0;
+  border: 1px solid var(--vscode-panel-border);
+  border-radius: 6px;
+}
+
+.child-roster > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--vscode-descriptionForeground);
+}
+
+.child-count,
+.child-status {
+  margin-left: auto;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.child-status.status-running {
+  color: var(--vscode-charts-blue);
+}
+
+.child-status.status-failed {
+  color: var(--vscode-errorForeground);
+}
+
+.child-roster-body {
+  padding: 0 8px 8px;
+}
+
+.child-entry {
+  margin: 6px 0;
+  border-left: 2px solid var(--vscode-panel-border);
+}
+
+.child-entry > summary {
+  display: flex;
+  gap: 8px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.child-transcript {
+  max-height: 320px;
+  overflow: auto;
+  padding: 4px 10px 8px;
+  font-size: 0.9em;
+}
+
+.child-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+
+.child-tool {
+  display: flex;
+  gap: 8px;
+  margin: 3px 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.child-tool-name {
+  overflow-wrap: anywhere;
+}
+
+.child-empty {
+  padding: 4px 0;
+  color: var(--vscode-descriptionForeground);
+}
