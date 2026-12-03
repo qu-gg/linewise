@@ -11,6 +11,12 @@
   lag, postMessage bytes and webview frame timings.
 - Add a deterministic 500-turn, 1000-tool-block, 200-change replay plus webview
   frame telemetry tests; no model inference or paid provider request is required.
+- Let delegated OMP children write text files through the parent review journal
+  with opaque child provenance, instead of refusing `write` before execution.
+- Show a bounded per-turn child roster/transcript (eight children, 32 events
+  each) from guard-recorded `read`/`write`/`grep`/`glob`/`edit` activity.
+- Keep a child's terminal, browser, fetch, task, rename, code-action, notebook,
+  memory, and per-child Stop authority disabled.
 
 ## 0.1.18
 

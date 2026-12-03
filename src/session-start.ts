@@ -17,12 +17,12 @@ import { dropEmptySession } from './sessions.js';
 import { EXTENSION_HANDLER_TIMEOUT_MS } from './extension-timeout.js';
 import { routeBaseModel } from './model-routes.js';
 import type { LaunchRoute } from './model-route.js';
+import type { ChildEntry } from './child-registry.js';
 import type { PermissionMode } from './terminal-policy.js';
 import type { ContextLimitView } from './context-limit-view.js';
 import type { SessionGrants } from './session-grants.js';
 import { compactionPolicyConfig, type CompactionPolicy } from './compaction-settings.js';
 import { existingSessionFile, type SessionRoots } from './session-roots.js';
-
 export function createConnection(
   files: ConstructorParameters<typeof HostTools>[0],
   journal: ConstructorParameters<typeof HostTools>[1],
@@ -34,6 +34,7 @@ export function createConnection(
     closed: (client: OmpClient, tools: HostTools) => void;
     log: (message: string) => void;
     questions?: ConstructorParameters<typeof HostTools>[4];
+    children?: ConstructorParameters<typeof HostTools>[6];
   },
   grants?: ConstructorParameters<typeof HostTools>[5],
 ) {
@@ -44,6 +45,7 @@ export function createConnection(
     approval,
     handlers.questions,
     grants,
+    handlers.children,
   );
   tools.setPermissions(permissions, true);
   const client = new OmpClient(
@@ -59,13 +61,11 @@ export function createConnection(
   );
   return { tools, client };
 }
-
 export interface BoundSession {
   recovered: boolean;
   createdId?: string;
   previousOwner?: string;
 }
-
 function restoreStagedAttachments(
   attachments: ContextAttachments | undefined,
   sessionId: string,
@@ -76,7 +76,6 @@ function restoreStagedAttachments(
   attachments?.clear(sessionId);
   if (staged.length) attachments?.add('new', staged);
 }
-
 async function applyConnectionBinding(
   store: StateStore,
   client: OmpClient,
@@ -301,6 +300,7 @@ export interface ConnectionHost {
   setClient(client: OmpClient, tools: HostTools): void;
   setError(message: string): void;
   log(message: string): void;
+  children(turnId: string, children: ChildEntry[]): void;
   clearPending(): void;
   refreshRoutes(): void;
 }
@@ -394,6 +394,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
       log: host.log,
       questions: (request, signal, valid, toolCallId) =>
         view.chat.requestQuestionsFor(host.owner())(request, signal, valid, toolCallId),
+      children: host.children,
     },
     host.grants,
   );

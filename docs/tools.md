@@ -1,6 +1,6 @@
 # Tool Contracts
 
-The explicit enabled set is `read`, `write`, `todo`, `retain`, `recall`, `memory_edit`, `edit`, `bash`, `editor`, `ask`, `browser`, `rename`, `workspace_task`, `task`, `fetch`, `code_action`, and `notebook_edit`. Unknown/MCP routes are disabled. `workspace_task` is the VS Code task runner; native `task` launches read-only OMP subagents under the [delegation contract](delegation.md). Actual strict schemas and host validation are authoritative; this guide summarizes limits, not permission to bypass them.
+The explicit enabled set is `read`, `write`, `todo`, `retain`, `recall`, `memory_edit`, `edit`, `bash`, `editor`, `ask`, `browser`, `rename`, `workspace_task`, `task`, `fetch`, `code_action`, and `notebook_edit`. Unknown/MCP routes are disabled. `workspace_task` is the VS Code task runner; native `task` launches OMP subagents with parent-reviewed writes under the [delegation contract](delegation.md). Actual strict schemas and host validation are authoritative; this guide summarizes limits, not permission to bypass them.
 
 ## Files And Review
 
@@ -28,7 +28,7 @@ Workspace symbols require a nonblank query up to 200 characters, inspect at most
 
 `workspace_task` selects an exact canonical-root name/source and captures concrete process/bash execution; an optional OMP-owned graph has one to four nodes. Whole-graph recapture and consent precede launch; declared prerequisite readiness is an exact complete line. Failure blocks dependents. This is not the provider's scheduler/problem matcher. Dirty text/notebook autosave preflight refuses known dirty execution unless the existing `task.saveBeforeRun` is `never`; production never changes that setting.
 
-`task` launches native OMP subagents with a bounded batch or flat request. Children may use only `read`, `grep`, and `glob` inside their own workspace; child writes, edits, shells, terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are refused before execution. The parent receives one normal tool block with the child result; child progress is not a parent transcript. Native task spawn is approved by the active parent prompt's permission mode without a second dialog because this slice is read-only; child output/cost is aggregate only.
+`task` launches native OMP subagents with a bounded batch or flat request. Children may use `read`, `write`, `grep`, and `glob` inside their own workspace, plus `edit`; writes and edits enter the parent review with opaque child provenance. Child shells, terminals, fetch, browser, ask, task, rename, code actions, notebook edits, todo, and memory tools are refused before execution. The parent receives one normal tool block with the child result plus a bounded guard-recorded roster/transcript; child progress is not a full ACP transcript. Native task spawn is approved by the active parent prompt's permission mode without a second dialog; child output/cost is aggregate only.
 
 Optional `json-lines-v1` diagnostics accept at most 32 bounded current-source canonical workspace failures with positive 1-based locations. Invalid/truncated/outside/stale rows are rejected. Opaque/custom executors/shells, quoting objects, unresolved variables, persistent watchers, Test Explorer and model stdin/secret input are unavailable.
 

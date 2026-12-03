@@ -51,7 +51,7 @@ Independent research/docs/fixture tasks can be claimed separately. Cross-cutting
 ## Explicit Gaps
 
 - Remote-SSH, multi-root lifecycle, non-Linux platforms, and other VS Code/OMP versions need separate acceptance.
-- Arbitrary OMP providers, alternate harnesses, delegated agents, imported MCP servers, and private Copilot services are not enabled.
+- Arbitrary OMP providers, alternate harnesses, per-child Stop/background delegated agents, imported MCP servers, and private Copilot services are not enabled.
 - Test Explorer has no verified cross-extension stable bridge; native OMP-owned tasks are not that bridge.
 - Existing browser-tab sharing, arbitrary provider commands/file operations, persistent cross-turn services, and notebook kernel execution are unavailable.
 - OS sandboxing, shell rollback, encrypted local session storage, and machine-state conversation rewind are not implemented.
