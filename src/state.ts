@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { childEntry } from './child-registry.js';
 import { questionAnswers } from './questions.js';
 import { historySnapshotSchema, type HistorySnapshot } from './history.js';
 import { retentionPolicy } from './storage-policy.js';
@@ -53,6 +54,7 @@ const turn = z.object({
   startedAt: z.number(),
   endedAt: z.number().optional(),
   blocks: z.array(block),
+  children: z.array(childEntry).max(8).optional(),
   attachment: attachment.optional(),
   attachments: z.array(attachment).max(8).optional(),
   history: z
@@ -244,7 +246,6 @@ export function reconcileHistory(
   delete session.historyTransition;
   return 'rewound';
 }
-
 export function parseUsage(update: {
   used: number;
   size: number;

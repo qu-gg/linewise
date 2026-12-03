@@ -11,7 +11,7 @@ import type {
 } from '@agentclientprotocol/sdk';
 import type { ReviewJournal } from './review.js';
 import type { WorkspaceFiles } from './workspace.js';
-import type { TerminalManager, TerminalCommand, TerminalObservation } from './terminal.js';
+import type { TerminalManager, TerminalCommand } from './terminal.js';
 import { MutationBroker, permissionInput, isReviewedService } from './mutations.js';
 import type { Mutation, MutationOrigin } from './mutations.js';
 import { checkedPath, checkedReadPath, introducesShebang, SHEBANG_ERROR } from './file-policy.js';
@@ -37,21 +37,15 @@ import type { Provenance } from './review-types.js';
 import { browserApproval, commandApproval } from './approval-prompts.js';
 import type { RequestApproval } from './approvals.js';
 import type { SessionGrants } from './session-grants.js';
-
-export interface ToolScope {
-  sessionId: string;
-  owner: string;
-  turnId?: string;
-  cwd: string;
-  signal: AbortSignal;
-  valid(): boolean;
-  observeTerminal?(terminal: TerminalObservation): void;
-}
+import type { ChildRegistry, ChildEntry } from './child-registry.js';
+import type { ToolScope } from './cleanup-recovery.js';
+import { readBridged, startChildRegistry, stopChildRegistry, writeBridged } from './host-child.js';
 
 type ActiveScope = ToolScope & {
   reads: Set<string>;
   manager?: TerminalManager;
   broker?: MutationBroker;
+  registry?: ChildRegistry;
   abort: AbortController;
 };
 
@@ -78,6 +72,7 @@ export class HostTools {
     private readonly requestApproval: RequestApproval = async () => false,
     private readonly requestQuestions: RequestQuestions = askQuestions,
     private readonly grants?: SessionGrants,
+    private readonly onChildren: (turnId: string, children: ChildEntry[]) => void = () => {},
   ) {}
   begin(scope: ToolScope): void {
     setNodeRuntimeMode(this.nodeRuntime());
@@ -130,6 +125,10 @@ export class HostTools {
         );
         await active.broker.start();
       }
+      if (this.mutationDirectory)
+        await startChildRegistry(active, this.mutationDirectory, (turnId, children) => {
+          if (this.scope === active) this.onChildren(turnId, children);
+        });
       const result = await action();
       active.signal.throwIfAborted();
       completed = true;
@@ -153,31 +152,11 @@ export class HostTools {
   }
 
   async read(request: ReadTextFileRequest): Promise<string> {
-    const scope = this.current(request.sessionId);
-    const approved = scope.reads.delete(request.path) ? request.path : undefined;
-    const text = await this.journal.read(request.path, scope.signal, approved);
-    if (this.current(request.sessionId) !== scope)
-      throw new Error('Tool request belongs to a retired prompt.');
-    return text
-      .split('\n')
-      .slice(
-        (request.line ?? 1) - 1,
-        (request.line ?? 1) - 1 + (request.limit ?? Number.MAX_SAFE_INTEGER),
-      )
-      .join('\n');
+    return readBridged(this.scope, request, this.journal, (id) => this.current(id));
   }
 
   async write(request: WriteTextFileRequest): Promise<void> {
-    const scope = this.current(request.sessionId);
-    const content = await this.files.normalize(request.path, request.content);
-    const previous = await this.files.read?.(request.path);
-    if (introducesShebang(previous, content)) throw new Error(SHEBANG_ERROR);
-    if (this.current(request.sessionId) !== scope)
-      throw new Error('Tool request belongs to a retired prompt.');
-    await this.journal.write(scope.owner, request.path, content, scope.signal, undefined, {
-      turnId: scope.turnId,
-      tool: 'write',
-    });
+    await writeBridged(this.scope, request, this.files, this.journal, (id) => this.current(id));
   }
   async create(request: CreateTerminalRequest) {
     const scope = this.current(request.sessionId);
@@ -485,6 +464,7 @@ export class HostTools {
     const scope = this.scope;
     this.scope = undefined;
     scope?.abort.abort();
+    stopChildRegistry(scope);
     this.closing = Promise.all([scope?.manager?.dispose(), browser, scope?.broker?.close()])
       .then(() => {})
       .catch((cause: unknown) => {

@@ -1,4 +1,15 @@
+import type { TerminalObservation } from './terminal.js';
 import { safeError } from './acp.js';
+
+export interface ToolScope {
+  sessionId: string;
+  owner: string;
+  turnId?: string;
+  cwd: string;
+  signal: AbortSignal;
+  valid(): boolean;
+  observeTerminal?(terminal: TerminalObservation): void;
+}
 
 export interface ToolCleanupTarget {
   readonly cleanupFailed: boolean;

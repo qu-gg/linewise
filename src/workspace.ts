@@ -378,7 +378,10 @@ export class WorkspaceFiles implements TextFiles {
       const text = await this.diskText(uri);
       return this.bufferedText(target, text, document);
     } catch (error) {
-      if (error instanceof vscode.FileSystemError && error.code === 'FileNotFound')
+      if (
+        (error instanceof vscode.FileSystemError && error.code === 'FileNotFound') ||
+        (error as NodeJS.ErrnoException).code === 'ENOENT'
+      )
         return document?.isDirty ? document.getText() : null;
       throw error;
     }

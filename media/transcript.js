@@ -3,6 +3,7 @@ import { approvalCard } from './approvals.js';
 import { promptRow } from './prompt-card.js';
 import { inlineTurnBody } from './inline-questions.js';
 import { questionAnchored, questionCard } from './questions.js';
+import { childrenPanel } from './children.js';
 
 const turnStatus = {
   running: { label: 'Running' },
@@ -388,7 +389,7 @@ export function turn(current, ui) {
   const body = inlineTurnBody(current, details, ui.state, ui, (blocks, options) =>
     turnActivity(current, blocks, ui, options),
   );
-  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${body}${answer ? answerBlock(current, answer, ui) : ''}</article>`;
+  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${body}${childrenPanel(current, ui)}${answer ? answerBlock(current, answer, ui) : ''}</article>`;
 }
 
 export function transcriptMarkup(state, ui) {

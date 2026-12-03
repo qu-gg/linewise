@@ -6,6 +6,7 @@ import { finishToolScope } from './cleanup-recovery.js';
 import { assertPromptAllowed } from './history.js';
 import type { Attachment, SavedSession, StateStore, Turn } from './state.js';
 import type { HostTools } from './host-tools.js';
+import { setTurnChildren } from './session-children.js';
 import { configureSession, establishConnection } from './session-start.js';
 import { sessionRoots, type SessionRoots, type SessionSlot } from './session-roots.js';
 import { branchConversation, historyBoundary } from './conversation.js';
@@ -208,7 +209,7 @@ export class SessionController extends HostOperations {
       this.permissionMode = permissions;
       this.liveId = this.host.store.data.activeSessionId;
       this.savedId = this.liveId ?? this.savedId;
-      this.applyLaunch(launch);
+      if (launch) this.activeRoute = { provider: launch.provider, label: launch.label };
       this.host.focused(this);
     } catch (error) {
       await this.failedConnection(error);
@@ -230,10 +231,6 @@ export class SessionController extends HostOperations {
   private announceFresh(fresh: boolean): void {
     if (fresh)
       this.host.output.appendLine(`New chat: replacing ${this.session()?.id ?? 'no active chat'}.`);
-  }
-
-  private applyLaunch(launch: LaunchRoute | undefined): void {
-    if (launch) this.activeRoute = { provider: launch.provider, label: launch.label };
   }
 
   private async establish(
@@ -262,6 +259,8 @@ export class SessionController extends HostOperations {
       roots,
       limits: this.limits,
       grants: this.grants,
+      children: (turnId, children) =>
+        setTurnChildren(turnId, children, this.currentTurn, this.session(), () => this.publish()),
       update: (notification) => this.update(notification),
       closed: (closed, owned) => this.clientClosed(closed, owned),
       setClient: (client, tools) => {
