@@ -4,47 +4,100 @@
   "exceptions": {
     "media/inline-review.js": {
       "reason": "UX-12 adds the bounded inline review overview, wrapping, and editable proposal controls; the editor entrypoint remains a single webview surface.",
-      "max": { "fileLines": 524 }
+      "max": {
+        "fileLines": 524
+      }
     },
     "media/inline-review.js::drawOverview#1": {
       "reason": "UX-12 overview rendering combines added, removed view-zone, and viewport geometry after review mutations.",
-      "max": { "cyclomatic": 12 }
+      "max": {
+        "cyclomatic": 12
+      }
     },
     "media/inline-review.js::render#1": {
       "reason": "UX-12 render synchronizes text, editability, view zones, hunk controls, toolbar state, and overview without replacing the webview.",
-      "max": { "cyclomatic": 19 }
+      "max": {
+        "cyclomatic": 19
+      }
+    },
+    "media/transcript.js": {
+      "reason": "PERF-01-2 load-older transcript control and revision keys keep streamed turn updates bounded; measured one line over the prior exception after merging HAR-11.",
+      "max": {
+        "fileLines": 503
+      }
     },
     "media/main.js": {
-      "reason": "UX-10 adds bounded composer undo/redo and composer-selection restoration to the existing single webview entrypoint.",
-      "max": { "fileLines": 518 }
+      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint.",
+      "max": {
+        "fileLines": 537
+      }
     },
     "src/session-controller.ts": {
-      "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling. The parallel New Session inherits the focused permission mode so a new child starts with the workbench-window elevation.",
-      "max": { "fileLines": 624 }
+      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling.",
+      "max": {
+        "fileLines": 665
+      }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
       "reason": "UX-12 snapshots combine pending/editability flags with the existing bounded review presentation.",
-      "max": { "cyclomatic": 12 }
+      "max": {
+        "cyclomatic": 12
+      }
     },
     "src/review.ts": {
-      "reason": "Review rebasing preserves pending images while folding external formatter/user changes into the same serialized owner.",
-      "max": { "fileLines": 600 }
+      "reason": "PERF-01-3 caches review hunks and line stats by change revision while preserving pending images and folding external formatter/user changes into the same serialized owner.",
+      "max": {
+        "fileLines": 605
+      }
     },
     "src/review.ts::ReviewJournal.commit#1": {
       "reason": "UX-12 commit distinguishes move commits, normal image application, edited proposal baselines, and no-op records.",
-      "max": { "cyclomatic": 11 }
+      "max": {
+        "cyclomatic": 11
+      }
     },
     "src/review.ts::ReviewJournal.recoveredState#1": {
       "reason": "Recovery distinguishes edited proposals, external rebases, hunk intent, moves, conflicts, and unreadable files.",
-      "max": { "cyclomatic": 14 }
+      "max": {
+        "cyclomatic": 14
+      }
     },
     "src/state.ts": {
-      "reason": "UX-12 review images and UX-09 bounded agent transcript images extend the existing persisted state schema.",
-      "max": { "fileLines": 512 }
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; measured one line and a small Halstead increase over the prior exception.",
+      "max": {
+        "fileLines": 648,
+        "halsteadVolume": 34642.464
+      }
+    },
+    "src/host-view.ts": {
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together.",
+      "max": {
+        "fileLines": 522
+      }
+    },
+    "src/chat-view.ts::ChatView.localAction#1": {
+      "reason": "PERF-01-0/PERF-01-1 accepts explicit webview frame telemetry and loadOlder messages beside the existing local actions.",
+      "max": {
+        "cyclomatic": 13
+      }
     },
     "src/test/vscode-fixture.ts": {
       "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; no production test branch is introduced.",
-      "max": { "fileLines": 635 }
+      "max": {
+        "fileLines": 635
+      }
+    },
+    "src/host-view.ts::HostView.dispatch#1": {
+      "reason": "PERF-01-4 routes load-older hydration beside the existing validated local and host actions so one dispatch surface preserves owner checks.",
+      "max": {
+        "cyclomatic": 11
+      }
+    },
+    "src/state.ts::StateStore.persistedSessions#1": {
+      "reason": "PERF-01-4 decides per session whether older turns page to a transcript file, stay as a bounded window, or are cleared after hydration without deleting unreadable data.",
+      "max": {
+        "cyclomatic": 15
+      }
     }
   },
   "coverageFloors": {

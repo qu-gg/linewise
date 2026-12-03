@@ -26,6 +26,7 @@ import {
   priorChange as reconcilePriorChange,
   rebaseChange,
   suggestionText,
+  touchChange,
 } from './review-types.js';
 export { PathGuard } from './path-guard.js';
 export type {
@@ -68,6 +69,12 @@ export class ReviewJournal {
     return this.tempRoot();
   }
 
+  revision(sessionId?: string): string {
+    return this.changes
+      .filter((change) => !sessionId || change.sessionId === sessionId)
+      .map((change) => `${change.id}:${change.revision ?? change.updatedAt}:${change.state}`)
+      .join('|');
+  }
   list(sessionId?: string): Change[] {
     return this.changes
       .filter((change) => !sessionId || change.sessionId === sessionId)
@@ -244,6 +251,7 @@ export class ReviewJournal {
       change.suggestion = change.after;
     }
     if (change.destination) change.incomplete = false;
+    touchChange(change);
     if (images(change).every((image) => image.before === image.after))
       this.changes = this.changes.filter((candidate) => candidate.id !== change.id);
     await this.persist(this.list());
@@ -316,7 +324,7 @@ export class ReviewJournal {
       change.applied = applied;
       change.suggestion = applied;
       change.after = applied;
-      change.updatedAt = Date.now();
+      touchChange(change);
       await this.persist(this.list());
     });
   }
@@ -335,7 +343,7 @@ export class ReviewJournal {
     change.applied = applied;
     change.suggestion = suggestionText(change);
     change.after = text;
-    change.updatedAt = Date.now();
+    touchChange(change);
   }
 
   resolveHunk(id: string, hunkId: string, action: 'keep' | 'discard'): Promise<void> {

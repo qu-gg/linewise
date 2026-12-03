@@ -146,3 +146,24 @@ test('invalid tool result images leave a note and ignore non-content updates', (
   assert.equal(image.image, undefined);
   assert.match(image.note ?? '', /Image omitted/);
 });
+
+test('compaction updates create one visible marker that is patched in place', () => {
+  const current = turn();
+  update(current, {
+    sessionUpdate: 'compaction_update',
+    compactionId: 'compact-1',
+    status: 'in_progress',
+  });
+  update(current, {
+    sessionUpdate: 'compaction_update',
+    compactionId: 'compact-1',
+    status: 'completed',
+    summary: [{ type: 'text', text: 'Condensed the conversation.' }],
+  });
+  const blocks = current.blocks.filter((block) => block.kind === 'compaction');
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0]!.id, 'compaction:compact-1');
+  assert.equal(blocks[0]!.text, 'Condensed the conversation.');
+  assert.equal(blocks[0]!.status, 'completed');
+  assert.equal(blocks[0]!.title, 'Context compaction');
+});

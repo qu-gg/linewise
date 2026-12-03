@@ -56,6 +56,15 @@ Press F5 to open a development workbench. Open a disposable fixture folder and r
 
 TypeScript 7 is the build compiler under the `typescript-compiler` alias. Analyzers use the supported TypeScript 6 JavaScript API under `typescript`. Use the same supported Node interpreter throughout a gate. Running the compiler directly can overwrite bundled guard output; run the full build before packaging or production-byte comparisons.
 
+## Performance Diagnostics
+
+Set `omp.diagnostics.performance` to append bounded per-chunk update, snapshot,
+review-diff, state-save, queue, event-loop and postMessage timings to the
+Linewise output channel, plus webview frame timings when the webview is active.
+The deterministic 500-turn replay is `src/test/perf-replay.test.ts`; it drives
+the real notification and host snapshot paths without a model or provider
+credential. Real-session A/B measurements remain a separate authorized run.
+
 ## Native Tests
 
 On Debian/Ubuntu Linux x64:

@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
 import { inspectStorage, planSessionRemoval } from './storage.js';
 import {
   assertKnownOwnership,
@@ -22,8 +24,14 @@ export function retentionCandidates(
     .filter((saved) => !saved.protectedBy.length && saved.lastActivityAt !== undefined)
     .sort((left, right) => left.lastActivityAt! - right.lastActivityAt!);
   for (const saved of eligible) {
+    const turns = saved.turns;
     const expired = now - saved.lastActivityAt! >= retentionPolicy.inactiveDays * 86400000;
-    if (expired || retainedBytes > retentionPolicy.maximumStateBytes) {
+    if (
+      expired ||
+      retainedBytes > retentionPolicy.maximumStateBytes ||
+      turns > retentionPolicy.maximumSessionTurns ||
+      saved.transcriptBytes > retentionPolicy.maximumTranscriptBytes
+    ) {
       candidates.push(saved.id);
       retainedBytes -= saved.serializedBytes;
     }
@@ -73,6 +81,7 @@ export class StorageMaintenance {
       revision: revision(this.store),
       labels: selected.map((saved) => saved.label),
       artifacts: removable,
+      transcripts: selected.flatMap((saved) => (saved.transcript ? [saved.transcript.file] : [])),
     };
   }
 
@@ -84,6 +93,8 @@ export class StorageMaintenance {
       const selected = new Set(plan.ids);
       return data.sessions.filter((saved) => !selected.has(saved.id));
     });
+    for (const file of plan.transcripts)
+      await rm(path.join(this.store.directory, 'transcripts', file), { force: true });
     try {
       return {
         removedSessions: plan.ids,
@@ -125,6 +136,7 @@ export class StorageMaintenance {
   async exportSession(id: string, destination: string): Promise<void> {
     const selected = this.store.data.sessions.find((saved) => saved.id === id);
     if (!selected) throw new Error('The selected session no longer exists.');
+    await this.store.hydrate(selected);
     const before = revision(this.store);
     const files = (await scanArtifacts(this.store)).filter((file) => file.owners.includes(id));
     const review = this.store.data.changes.filter((change) => change.sessionId === id);

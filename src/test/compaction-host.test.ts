@@ -37,3 +37,27 @@ test('compaction threshold is exact and confined to the generated session config
   assert.equal((await readConfig()).compaction, undefined);
   assert.equal(host.status()!.compactionThresholdTokens, undefined);
 });
+
+test('compaction policy surfaces percentage and recent/reserve budgets in the generated session config', async (context) => {
+  const host = await setup(context);
+  const configFile = (): string => {
+    const args = transport.started!.args;
+    const file = args[args.indexOf('--config') + 1];
+    if (!file) throw new Error('Session config path was not recorded.');
+    return file;
+  };
+  fixture.configuration.set('omp.context.compactionThresholdTokens', -1);
+  fixture.configuration.set('omp.context.compactionThresholdPercent', 80);
+  fixture.configuration.set('omp.context.compactionKeepRecentTokens', 32000);
+  fixture.configuration.set('omp.context.compactionReserveTokens', 16384);
+  await host.request({ type: 'connect' });
+  assert.deepEqual(JSON.parse(await readFile(configFile(), 'utf8')).compaction, {
+    thresholdPercent: 80,
+    keepRecentTokens: 32000,
+    reserveTokens: 16384,
+  });
+  const status = host.status()!;
+  assert.equal(status.compactionThresholdPercent, 80);
+  assert.equal(status.compactionKeepRecentTokens, 32000);
+  assert.equal(status.compactionReserveTokens, 16384);
+});

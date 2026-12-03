@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { applyPatch, reversePatch, structuredPatch } from 'diff';
-import type { Change } from './review-types.js';
+import { changeCacheKey, type Change } from './review-types.js';
 
 function patchFor(change: Change) {
   if (
@@ -13,7 +13,10 @@ function patchFor(change: Change) {
   return structuredPatch('before', 'after', change.before, change.after, '', '', { context: 3 });
 }
 
-export function reviewHunks(change: Change) {
+const MAX_CACHED_HUNKS = 512;
+const hunkCache = new Map<string, ReturnType<typeof computeReviewHunks>>();
+
+function computeReviewHunks(change: Change) {
   const occurrences = new Map<string, number>();
   return (patchFor(change)?.hunks ?? []).map((patch, index) => {
     const signature = createHash('sha256').update(JSON.stringify(patch.lines)).digest('hex');
@@ -32,6 +35,18 @@ export function reviewHunks(change: Change) {
       lines: patch.lines,
     };
   });
+}
+
+export function reviewHunks(change: Change) {
+  const key = `${changeCacheKey(change)}:${
+    change.hunkIds?.map((hunk) => `${hunk.signature}=${hunk.id}`).join('|') ?? ''
+  }`;
+  const cached = hunkCache.get(key);
+  if (cached) return cached;
+  const hunks = computeReviewHunks(change);
+  hunkCache.set(key, hunks);
+  if (hunkCache.size > MAX_CACHED_HUNKS) hunkCache.delete(hunkCache.keys().next().value as string);
+  return hunks;
 }
 
 function identityGroups(hunks: { id: string; signature: string }[]) {
@@ -73,6 +88,8 @@ export function resolveHunk(change: Change, id: string, action: 'keep' | 'discar
       : { before: change.before!, after: result };
   return {
     ...resolved,
+    revision: (change.revision ?? 0) + 1,
+    updatedAt: Date.now(),
     hunkIds: hunkIdentities(
       { ...change, ...resolved },
       reviewHunks(change).filter((hunk) => hunk.id !== id),

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { diffLines } from 'diff';
 
@@ -81,6 +82,7 @@ export interface Change {
   suggestion?: string | null;
   state: 'applying' | 'pending' | 'conflict';
   updatedAt: number;
+  revision?: number;
   destination?: { path: string; before: null; after: string };
   intermediate?: string | null;
   resolving?: boolean;
@@ -93,6 +95,24 @@ export interface Change {
 export function appliedText(change: Change): string | null {
   if (change.destination) return change.destination.after;
   return change.applied !== undefined ? change.applied : change.after;
+}
+function digest(value: string | null | undefined): string {
+  return createHash('sha256')
+    .update(value ?? '')
+    .digest('hex')
+    .slice(0, 16);
+}
+
+export function changeCacheKey(change: Change): string {
+  const version = change.revision === undefined ? `u${change.updatedAt}` : `r${change.revision}`;
+  return `${change.id}:${version}:${change.state}:${digest(change.before)}:${digest(
+    change.after,
+  )}:${digest(change.destination?.after)}`;
+}
+
+export function touchChange(change: Change): void {
+  change.revision = (change.revision ?? 0) + 1;
+  change.updatedAt = Date.now();
 }
 
 export function suggestionText(change: Change): string | null {
@@ -202,7 +222,7 @@ async function rebasePrior(
   prior.applied = previous;
   prior.suggestion = previous;
   prior.state = 'pending';
-  prior.updatedAt = Date.now();
+  touchChange(prior);
   await persist([prior]);
   return prior;
 }
@@ -260,6 +280,7 @@ export function createChange(
     suggestion: content,
     state: 'applying',
     updatedAt: Date.now(),
+    revision: prior ? (prior.revision ?? 0) + 1 : 0,
     operations: operationHistory(prior, previous, content, provenance, moving),
   };
 }
@@ -268,7 +289,7 @@ export function rebaseChange(change: Change, current: string | null): void {
   change.after = current;
   change.applied = current;
   change.suggestion = current;
-  change.updatedAt = Date.now();
+  touchChange(change);
   change.state = 'pending';
 }
 
@@ -279,6 +300,7 @@ export function applyRecoveredHunk(change: Change, current: string | null): Chan
     change.suggestion = change.hunkIntent!.after;
   } else if (current !== change.after) return 'conflict';
   delete change.hunkIntent;
+  touchChange(change);
   return change.before === change.after ? null : 'pending';
 }
 

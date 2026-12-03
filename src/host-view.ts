@@ -3,7 +3,13 @@ import { ChatView, isChatRequest, isHousekeepingMessage } from './chat-view.js';
 import { ContextAttachments, isContextRequest } from './context.js';
 import { isQueueRequest, type QueueRequest } from './follow-ups.js';
 import { PathGuard, ReviewJournal } from './review.js';
-import { webviewMessage, type Attachment, type SavedSession, type StateStore } from './state.js';
+import {
+  sessionTurnCount,
+  webviewMessage,
+  type Attachment,
+  type SavedSession,
+  type StateStore,
+} from './state.js';
 import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
@@ -13,6 +19,8 @@ import { canonicalTempRoot } from './path-guard.js';
 import { hostLabel, type HostIdentity } from './host-identity.js';
 import { assertWorkspaceRoot, savedWorkspaceRoot } from './host-root.js';
 import { workspaceHost } from './storage-view.js';
+import { ChangesCache } from './review-cache.js';
+import type { PerformanceDiagnostics } from './perf-diagnostics.js';
 import {
   OMP_TESTED_VERSION,
   ompVersionRequirement,
@@ -57,6 +65,7 @@ interface ViewActions {
   liveCount: () => number;
   grants: () => SessionGrants | undefined;
   clearGrants: (owner: string) => void;
+  performance?: PerformanceDiagnostics;
 }
 
 export class HostView {
@@ -66,6 +75,7 @@ export class HostView {
   readonly grants = new ActiveGrants(() => this.actions.grants());
   readonly journal: ReviewJournal;
   private readonly editor: ReviewEditor;
+  private readonly changesCache = new ChangesCache<ReturnType<typeof reviewSummary>[]>();
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -82,6 +92,7 @@ export class HostView {
       () => this.clearGrants(),
       () => this.journal.tempWriteRoot(),
       () => this.owner(),
+      actions.performance,
     );
     this.files = new WorkspaceFiles(
       vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/'),
@@ -329,17 +340,26 @@ export class HostView {
   }
 
   changes() {
-    this.editor.refresh();
-    return this.journal
-      .list(this.store.data.activeSessionId)
-      .filter(actionableChange)
-      .map((change) =>
-        reviewSummary(
-          change,
-          (target) => vscode.workspace.asRelativePath(this.files.uri(target), false),
-          this.active()?.turns,
-        ),
-      );
+    const started = performance.now();
+    const active = this.active();
+    const key = `${this.store.data.activeSessionId ?? 'new'}|${this.journal.revision(
+      this.store.data.activeSessionId,
+    )}|${active ? sessionTurnCount(active) : 0}|${active?.turns.at(-1)?.id ?? ''}`;
+    const changes = this.changesCache.get(key, () => {
+      this.editor.refresh();
+      return this.journal
+        .list(this.store.data.activeSessionId)
+        .filter(actionableChange)
+        .map((change) =>
+          reviewSummary(
+            change,
+            (target) => vscode.workspace.asRelativePath(this.files.uri(target), false),
+            active?.turns,
+          ),
+        );
+    });
+    this.actions.performance?.review(performance.now() - started);
+    return changes;
   }
 
   sessionPresentation() {
@@ -366,6 +386,7 @@ export class HostView {
     if (request.type === 'resumeSession') {
       if (saved.archivedAt !== undefined)
         throw new Error('Restore this archived session before resuming it.');
+      await this.store.hydrate(saved);
       if (this.actions.isLive(request.id)) return this.actions.focusSession(request.id);
       this.clearGrants();
       await this.actions.resume(saved);
@@ -404,6 +425,7 @@ export class HostView {
       return this.actions.idle('context', () =>
         this.attachments.handle(this.owner(), request, this.files),
       );
+    if (request.type === 'loadOlder') await this.store.hydrate(this.active());
     if (isChatRequest(request)) return void (await this.chat.localAction(request));
     if (['review', 'keep', 'discard', 'keepAll', 'discardAll'].includes(request.type))
       return this.review(request);

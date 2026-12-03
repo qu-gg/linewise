@@ -10,6 +10,7 @@ import { registerHostCommands, testSurface } from './host-activation.js';
 import { routeRequest, type RequestHandlers } from './request-router.js';
 import { OpenRouterRoutes } from './model-routes.js';
 import { SessionController } from './session-controller.js';
+import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import { assertPromptAllowed } from './history.js';
 import { inspectSession } from './sessions.js';
@@ -27,16 +28,21 @@ let application: OmpView | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
   const output = vscode.window.createOutputChannel('Linewise');
+  const performance = new PerformanceDiagnostics(
+    () => vscode.workspace.getConfiguration('omp').get<boolean>('diagnostics.performance', false),
+    (line) => output.appendLine(line),
+  );
   let owner: OmpView;
   const storage = await initializeStorage(
     context,
     (action) => owner.perform(() => owner.manageStorage(action)),
     () => owner.liveSessionIds(),
+    (ms) => performance.save(ms),
   );
   process.env.VS_OMP_STORAGE_ROOT = storage.directory;
   process.env.VS_OMP_EXTENSION_ROOT = path.join(context.extensionUri.fsPath, 'dist');
   process.env.VS_OMP_ARTIFACTS_ROOT = path.join(storage.directory, 'omp-sessions');
-  owner = application = new OmpView(context, storage, output);
+  owner = application = new OmpView(context, storage, output, performance);
   await application.initialize();
   context.subscriptions.push(
     output,
@@ -61,6 +67,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private slotSequence = 0;
   private windowError = '';
   private readonly providerCatalog = new OpenRouterRoutes();
+  private readonly performance: PerformanceDiagnostics;
 
   protected operationStarted(_kind: Operation): void {
     this.publish();
@@ -74,6 +81,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly store: StateStore,
     private readonly output: vscode.OutputChannel,
+    performance: PerformanceDiagnostics,
   ) {
     super();
     this.view = new HostView(context, store, output, {
@@ -108,7 +116,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       liveCount: () => this.liveSessionIds().length,
       grants: () => this.current()?.sessionGrants,
       clearGrants: (owner) => this.controllerFor(owner)?.clearOwnedGrants(),
+      performance,
     });
+    this.performance = performance;
   }
 
   initialize = () => this.view.initialize();
@@ -158,6 +168,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       store: this.store,
       context: this.context,
       output: this.output,
+      performance: this.performance,
       providerCatalog: this.providerCatalog,
       run: execute,
       slot: this.nextSlot(),
@@ -315,6 +326,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
 
   async dispose(): Promise<void> {
     this.view.chat.dispose();
+    this.performance.dispose();
     this.operation = { kind: 'shutdown' };
     const results = await Promise.allSettled(
       this.controllers.map((controller) => controller.dispose()),
@@ -378,6 +390,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       ...this.view.sessionPresentation(),
       contextLimit: { available: false, contextWindow: undefined, options: [] },
       compactionThresholdTokens: undefined,
+      compactionThresholdPercent: undefined,
+      compactionKeepRecentTokens: undefined,
+      compactionReserveTokens: undefined,
       canCompact: false,
       canInspectContext: false,
       browserUrl: '',
@@ -397,6 +412,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       configs: configPresentation(undefined),
       modelRoute: routePresentation(session, '', emptyRouteCatalog(), undefined, 0),
       changes: this.view.changes(),
+      diagnostics: this.performance.active(),
     };
   }
 

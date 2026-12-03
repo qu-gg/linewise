@@ -2,15 +2,20 @@ import { diffLines } from 'diff';
 import type { Change } from './review.js';
 import path from 'node:path';
 import { reviewHunks } from './review-hunks.js';
-import { changeKind, lineStats as calculateLineStats } from './review-types.js';
+import { changeCacheKey, changeKind, lineStats as calculateLineStats } from './review-types.js';
 
-const lineStatsCache = new WeakMap<Change, { added: number; removed: number }>();
+const MAX_CACHED_REVIEWS = 512;
+const lineStatsCache = new Map<string, { added: number; removed: number }>();
+const presentedCache = new Map<string, ReturnType<typeof calculatePresentedHunks>>();
 
 export function changeLineStats(change: Change) {
-  let stats = lineStatsCache.get(change);
+  const key = changeCacheKey(change);
+  let stats = lineStatsCache.get(key);
   if (!stats) {
     stats = calculateLineStats(change.before, change.destination?.after ?? change.after);
-    lineStatsCache.set(change, stats);
+    lineStatsCache.set(key, stats);
+    if (lineStatsCache.size > MAX_CACHED_REVIEWS)
+      lineStatsCache.delete(lineStatsCache.keys().next().value as string);
   }
   return stats;
 }
@@ -64,7 +69,7 @@ export function inlineReview(change: Change) {
   };
 }
 
-function presentedHunks(change: Change) {
+function calculatePresentedHunks(change: Change) {
   let remainingLines = 200;
   let remainingCharacters = 24_000;
   return reviewHunks(change).map(({ id, oldStart, newStart, oldLines, newLines, lines }) => {
@@ -85,6 +90,17 @@ function presentedHunks(change: Change) {
       truncated: preview.length < lines.length,
     };
   });
+}
+
+function presentedHunks(change: Change) {
+  const key = changeCacheKey(change);
+  const cached = presentedCache.get(key);
+  if (cached) return cached;
+  const hunks = calculatePresentedHunks(change);
+  presentedCache.set(key, hunks);
+  if (presentedCache.size > MAX_CACHED_REVIEWS)
+    presentedCache.delete(presentedCache.keys().next().value as string);
+  return hunks;
 }
 
 export function reviewSummary(

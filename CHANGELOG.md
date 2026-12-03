@@ -4,6 +4,13 @@
 
 ### Changes
 
+- Split persisted session transcripts into bounded state windows plus per-session transcript files, hydrate older turns on demand, start 100-session stores without loading every transcript, enforce turn/byte retention, and turn the 32 MB native-session refusal into Export/New Session/Compact actions.
+- Surface OMP compaction percentage, keep-recent and reserve budgets, and append one visible compaction marker with method and token counts while preserving provider-reported context usage.
+- Add opt-in `omp.diagnostics.performance` output-channel telemetry for the
+  per-update handler, snapshot, review diff, state save, queue depth, event-loop
+  lag, postMessage bytes and webview frame timings.
+- Add a deterministic 500-turn, 1000-tool-block, 200-change replay plus webview
+  frame telemetry tests; no model inference or paid provider request is required.
 - Let delegated OMP children write text files through the parent review journal
   with opaque child provenance, instead of refusing `write` before execution.
 - Show a bounded per-turn child roster/transcript (eight children, 32 events

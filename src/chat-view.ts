@@ -10,6 +10,7 @@ import type { webviewMessage } from './state.js';
 import { fileApproval } from './approval-prompts.js';
 import { canonicalTempRoot } from './path-guard.js';
 import type { Approval, ApprovalDecision } from './review.js';
+import type { PerformanceDiagnostics } from './perf-diagnostics.js';
 
 export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>): boolean {
   return [
@@ -21,6 +22,8 @@ export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>):
     'refreshSessions',
     'ready',
     'output',
+    'perfFrame',
+    'loadOlder',
   ].includes(request.type);
 }
 
@@ -29,9 +32,27 @@ export function isHousekeepingMessage(message: unknown): boolean {
   return type === 'focus' || type === 'ready';
 }
 
+interface SnapshotTurn {
+  id: string;
+  revision?: number;
+}
+interface Snapshot {
+  sessionId?: string;
+  turnCount?: number;
+  turns?: SnapshotTurn[];
+  changes?: unknown;
+}
+
 export class ChatView {
   private view: vscode.WebviewView | undefined;
   private focused = false;
+  private activeSession: string | undefined;
+  private turnWindow = 16;
+  private lastChanges: unknown;
+  private lastIds: string[] = [];
+  private lastTurns = new Map<string, number>();
+  private lastChrome = '';
+  private lastHidden = 0;
   private readonly attention = new Attention();
   readonly approvals = new Approvals(() => this.publish());
   readonly questions = new Questions(() => this.publish());
@@ -45,6 +66,7 @@ export class ChatView {
     private readonly reset: () => void = () => {},
     private readonly tempRoot: () => string | undefined = canonicalTempRoot,
     private readonly currentOwner: () => string = () => 'new',
+    private readonly performance?: PerformanceDiagnostics,
   ) {}
 
   requestFileFor(
@@ -154,6 +176,15 @@ export class ChatView {
   }
 
   async localAction(request: ReturnType<typeof webviewMessage.parse>): Promise<boolean> {
+    if (request.type === 'perfFrame') {
+      this.performance?.frame(request.frameMs);
+      return true;
+    }
+    if (request.type === 'loadOlder') {
+      this.turnWindow += 16;
+      this.publish();
+      return true;
+    }
     if (request.type === 'focus') {
       this.focused = request.focused;
       return true;
@@ -197,11 +228,102 @@ export class ChatView {
   }
 
   publish(): void {
-    const state = this.snapshot();
-    this.post({ v: 1, type: 'state', state });
+    const started = performance.now();
+    const full = this.snapshot() as Snapshot;
+    const all = Array.isArray(full.turns) ? full.turns : [];
+    const switched = full.sessionId !== this.activeSession;
+    if (switched) this.switchSession(full.sessionId);
+    const turns = all.slice(-this.turnWindow);
+    const total = Math.max(full.turnCount ?? 0, all.length);
+    const hiddenTurns = total - turns.length;
+    const changesChanged = full.changes !== this.lastChanges;
+    this.lastChanges = full.changes;
+    const outcome = switched
+      ? this.sendFull(full, turns, hiddenTurns, changesChanged)
+      : this.sendPatch(full, turns, hiddenTurns, changesChanged);
+    if (outcome === undefined) return;
+    const snapshotMs = performance.now() - started;
+    this.performance?.record(snapshotMs, outcome.bytes);
+    this.observeAttention(outcome.state);
+  }
+
+  private switchSession(sessionId: string | undefined): void {
+    this.activeSession = sessionId;
+    this.turnWindow = 16;
+    this.lastChanges = undefined;
+  }
+
+  private canPatch(turns: SnapshotTurn[]): boolean {
+    if (!turns.length || this.lastIds.length === 0) return false;
+    if (turns.length < this.lastIds.length) return false;
+    if (!this.lastIds.every((id, index) => turns[index]?.id === id)) return false;
+    return turns.every((current) => typeof current.revision === 'number');
+  }
+
+  private sendPatch(
+    full: Snapshot,
+    turns: SnapshotTurn[],
+    hiddenTurns: number,
+    changesChanged: boolean,
+  ): { bytes: number; state: Snapshot } | undefined {
+    if (!this.canPatch(turns)) return this.sendFull(full, turns, hiddenTurns, changesChanged);
+    const changed = turns.filter((current) => this.lastTurns.get(current.id) !== current.revision);
+    const chrome: Record<string, unknown> = { ...full };
+    delete chrome.turns;
+    if (!changesChanged) delete chrome.changes;
+    const hiddenChanged = hiddenTurns !== this.lastHidden;
+    const chromeKey = JSON.stringify(chrome);
+    const chromeChanged = chromeKey !== this.lastChrome;
+    if (!changed.length && !hiddenChanged && !chromeChanged) return;
+    this.track(turns, hiddenTurns);
+    this.lastChrome = chromeKey;
+    const bytes = this.post({
+      v: 1,
+      type: 'statePatch',
+      state: {
+        turns: changed,
+        ...(chromeChanged ? { chrome } : {}),
+        ...(hiddenChanged ? { hiddenTurns } : {}),
+      },
+    });
+    return { bytes, state: full };
+  }
+
+  private sendFull(
+    full: Snapshot,
+    turns: SnapshotTurn[],
+    hiddenTurns: number,
+    changesChanged: boolean,
+  ): { bytes: number; state: Snapshot } {
+    this.track(turns, hiddenTurns);
+    const state = {
+      ...full,
+      turns,
+      hiddenTurns,
+      ...(changesChanged ? {} : { changes: undefined }),
+    };
+    const chrome: Record<string, unknown> = { ...state };
+    delete chrome.turns;
+    delete chrome.hiddenTurns;
+    delete chrome.changes;
+    this.lastChrome = JSON.stringify(chrome);
+    return { bytes: this.post({ v: 1, type: 'state', state }), state };
+  }
+
+  private track(turns: SnapshotTurn[], hiddenTurns: number): void {
+    this.lastIds = turns.map((current) => current.id);
+    this.lastTurns = new Map(turns.map((current) => [current.id, current.revision!]));
+    this.lastHidden = hiddenTurns;
+  }
+
+  private observeAttention(state: unknown): void {
     const focused =
       this.focused && this.view?.visible !== false && vscode.window.state?.focused !== false;
-    for (const event of this.attention.observe(state, this.notificationPolicy(), focused))
+    for (const event of this.attention.observe(
+      state as Parameters<typeof this.attention.observe>[0],
+      this.notificationPolicy(),
+      focused,
+    ))
       void this.notify(event).catch(() =>
         this.output.appendLine('OMP notification could not be displayed.'),
       );
@@ -252,9 +374,14 @@ export class ChatView {
     this.post({ v: 1, type: 'focusTerminals', sessionId });
   };
 
-  post(message: unknown): void {
+  diagnosticsEnabled(): boolean {
+    return this.performance?.active() ?? false;
+  }
+
+  post(message: unknown): number {
     const view = this.view;
-    if (!view) return;
+    if (!view) return 0;
+    const bytes = this.performance?.active() ? Buffer.byteLength(JSON.stringify(message)) : 0;
     const failed = () => {
       if (this.view === view) {
         this.approvals.cancel();
@@ -265,6 +392,7 @@ export class ChatView {
     void view.webview.postMessage(message).then((delivered) => {
       if (!delivered) failed();
     }, failed);
+    return bytes;
   }
 
   dispose(): void {

@@ -37,6 +37,27 @@ function usageFixture() {
   return { session, current, before, after };
 }
 
+test('committed native compaction appends one visible marker with method and token counts', () => {
+  const { session, current, before, after } = usageFixture();
+  after.entries.push({
+    id: 'compaction-entry',
+    parentId: 'summary',
+    type: 'compaction',
+    method: 'snapcompact',
+    tokensBefore: 800,
+    tokensAfter: 200.5,
+  });
+  applyCompactionUsage(session, current, before, after);
+  const blocks = current.blocks.filter((block) => block.kind === 'compaction');
+  assert.equal(blocks.length, 1);
+  assert.match(blocks[0]!.text, /Context compacted at 200.5 tokens/);
+  assert.match(blocks[0]!.text, /from 800/);
+  assert.match(blocks[0]!.text, /via snapcompact/);
+  assert.equal(blocks[0]!.status, 'completed');
+  assert.equal(blocks[0]!.title, 'snapcompact compaction');
+  assert.equal(current.status, 'completed');
+});
+
 for (const prompt of ['/compact', 'Continue normally after automatic compaction']) {
   test(`newly committed native compaction refreshes usage for ${prompt} without changing prompt, cost or identity`, () => {
     const { session, current, before, after } = usageFixture();

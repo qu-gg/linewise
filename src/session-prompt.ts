@@ -32,6 +32,20 @@ interface PromptRun {
   sendLive: (message: TerminalStreamMessage) => void;
 }
 
+function bump(current: Turn): void {
+  current.revision = (current.revision ?? 0) + 1;
+}
+
+function settleCompletion(current: Turn, aborted: boolean, cancelled: boolean): void {
+  current.status = aborted || cancelled ? 'cancelled' : 'completed';
+  bump(current);
+}
+
+function settleFailure(current: Turn, cleanupFailed: boolean, aborted: boolean): void {
+  current.status = cleanupFailed || !aborted ? 'failed' : 'cancelled';
+  bump(current);
+}
+
 export function startTurn(session: SavedSession, text: string, attachments: Attachment[]): Turn {
   const current: Turn = {
     id: randomUUID(),
@@ -92,17 +106,19 @@ export async function runPrompt(run: PromptRun): Promise<void> {
         return client.prompt(promptBlocks(current.prompt, run.attached));
       },
     );
-    current.status =
-      (abort.signal.aborted && !run.valid()) || result.stopReason === 'cancelled'
-        ? 'cancelled'
-        : 'completed';
+    settleCompletion(
+      current,
+      abort.signal.aborted && !run.valid(),
+      result.stopReason === 'cancelled',
+    );
   } catch (error) {
-    current.status = tools.cleanupFailed || !abort.signal.aborted ? 'failed' : 'cancelled';
+    settleFailure(current, tools.cleanupFailed, abort.signal.aborted);
     if (tools.cleanupFailed) await run.finishTools().finally(() => client.stop());
     if (current.status === 'failed') throw error;
   } finally {
     await finishHistory(run, before);
     current.endedAt = Date.now();
+    bump(current);
     run.release();
     abort.abort();
     abort.signal.removeEventListener('abort', stopLive);

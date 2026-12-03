@@ -47,6 +47,9 @@ export function hostSnapshot(view: HostView, state: SnapshotState) {
     ...view.sessionPresentation(),
     contextLimit: state.limits.presentation(),
     compactionThresholdTokens: state.limits.threshold.value,
+    compactionThresholdPercent: state.limits.policy.value.thresholdPercent,
+    compactionKeepRecentTokens: state.limits.policy.value.keepRecentTokens,
+    compactionReserveTokens: state.limits.policy.value.reserveTokens,
     canCompact: state.commands.includes('compact'),
     canInspectContext: state.commands.includes('context'),
     browserUrl: state.browserUrl,
@@ -60,5 +63,6 @@ export function hostSnapshot(view: HostView, state: SnapshotState) {
     configs: configPresentation(state.client, state.activeRoute),
     modelRoute: state.modelRoute,
     changes: view.changes(),
+    diagnostics: view.chat.diagnosticsEnabled(),
   };
 }

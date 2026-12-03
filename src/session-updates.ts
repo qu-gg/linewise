@@ -61,6 +61,9 @@ export function updateTurn(
   } else if (update.sessionUpdate === 'plan') {
     pauseTextStream(current);
     updatePlan(current, update);
+  } else if (update.sessionUpdate === 'compaction_update') {
+    pauseTextStream(current);
+    updateCompaction(current, update);
   }
 }
 
@@ -113,6 +116,31 @@ function updatePlan(
   const previous = current.blocks.findIndex((candidate) => candidate.id === 'plan');
   if (previous < 0) current.blocks.push(block);
   else current.blocks[previous] = block;
+}
+
+function updateCompaction(
+  current: Turn,
+  update: Extract<SessionNotification['update'], { sessionUpdate: 'compaction_update' }>,
+) {
+  const summary = (update.summary ?? [])
+    .flatMap((item) => (item.type === 'text' ? [item.text] : []))
+    .join('\n')
+    .slice(0, 16_000);
+  const id = `compaction:${update.compactionId}`;
+  const block: ChatBlock = {
+    id,
+    kind: 'compaction',
+    text:
+      update.error ??
+      summary ??
+      (update.status === 'completed' ? 'Context compacted.' : 'Compacting context...'),
+    title: 'Context compaction',
+    status: update.status,
+  };
+  const previous = current.blocks.findIndex((candidate) => candidate.id === id);
+  if (previous < 0) current.blocks.push(block);
+  else current.blocks[previous] = block;
+  current.revision = (current.revision ?? 0) + 1;
 }
 
 function ensureToolBlock(current: Turn, id: string): ChatBlock {

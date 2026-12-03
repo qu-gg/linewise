@@ -26,3 +26,19 @@ test('Session Info shows the requested compaction threshold apart from the model
     click('context');
   }
 });
+
+test('Session Info shows percentage and compaction budgets without inventing a token threshold', () => {
+  update({
+    context: { used: 50, size: 100 },
+    compactionThresholdPercent: 80,
+    compactionKeepRecentTokens: 32000,
+    compactionReserveTokens: 16384,
+  });
+  click('context');
+  const details = element('.context-details').textContent!;
+  assert.match(details, /Auto-compacts at80%/);
+  assert.match(details, /Keeps recent32,000 tokens/);
+  assert.match(details, /Reserve floor16,384 tokens/);
+  assert.doesNotMatch(details, /Auto-compacts at256,000 tokens/);
+  click('context');
+});

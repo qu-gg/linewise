@@ -395,7 +395,10 @@ export function turn(current, ui) {
 export function transcriptMarkup(state, ui) {
   const turns = state.turns.map((current) => turn(current, { ...ui, turns: state.turns })).join('');
   const startOver = `<button type="button" class="start-over" data-action="new" ${state.turns.length ? '' : 'hidden'}>Start Over</button>`;
-  return `<section class="transcript" aria-label="Conversation">${startOver}${turns}${approvalCard(state, ui, 'command')}${questionAnchored(state) ? '' : questionCard(state, ui)}${!state.workspace ? `<button class="text-button" data-action="openFolder">Open Folder</button>` : ''}</section>`;
+  const older = state.hiddenTurns
+    ? `<button type="button" class="load-older" data-action="loadOlder">Load earlier turns (${state.hiddenTurns} hidden)</button>`
+    : '';
+  return `<section class="transcript" aria-label="Conversation">${startOver}${older}${turns}${approvalCard(state, ui, 'command')}${questionAnchored(state) ? '' : questionCard(state, ui)}${!state.workspace ? `<button class="text-button" data-action="openFolder">Open Folder</button>` : ''}</section>`;
 }
 
 export function transcriptSignature(state, wide) {
@@ -420,7 +423,8 @@ export function turnSignature(current, expanded, state) {
     .sort()
     .map((key) => `${key}:${expanded[key] ? '1' : '0'}`)
     .join(',');
-  return `${JSON.stringify(current)}|${opens}|${segmentOpens}|${activityDiff(current, state.changes).suffix}`;
+  const revision = current.revision ?? JSON.stringify(current);
+  return `${revision}|${opens}|${segmentOpens}|${activityDiff(current, state.changes).suffix}`;
 }
 
 export function primeTurnCache(transcript, state, ui, cache) {

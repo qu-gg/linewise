@@ -117,11 +117,12 @@ export async function initializeStorage(
   context: vscode.ExtensionContext,
   runner?: StorageRunner,
   liveSessions: () => readonly string[] = () => [],
+  onPersist?: (ms: number, bytes: number) => void,
 ): Promise<StateStore> {
   const identity = workspaceHost(context);
   const directory = hostStorageDirectory(identity, context.storageUri, context.globalStorageUri);
   await assertHostStorage(directory, identity);
-  const store = new StateStore(directory);
+  const store = new StateStore(directory, retentionPolicy.maximumStateBytes, onPersist);
   await store.load();
   reconcileActiveSession(store.data);
   const service = new StorageMaintenance(store, liveSessions);

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -10,9 +10,12 @@ import { imageSchema } from './image-policy.js';
 import { permissionMode } from './terminal-policy.js';
 import { usageSchema, type Usage } from './usage-schema.js';
 import { recordChunkMetrics, streamMetrics } from './stream-metrics.js';
+const recentTurns = 32;
+const transcriptDirectory = 'transcripts';
+const transcriptName = /^[a-f0-9]{32}\.json$/;
 const block = z.object({
   id: z.string(),
-  kind: z.enum(['text', 'thought', 'tool', 'plan', 'image']),
+  kind: z.enum(['text', 'thought', 'tool', 'plan', 'image', 'compaction']),
   text: z.string(),
   title: z.string().optional(),
   status: z.string().optional(),
@@ -53,6 +56,7 @@ const turn = z.object({
   status: z.enum(['running', 'completed', 'cancelled', 'failed']),
   startedAt: z.number(),
   endedAt: z.number().optional(),
+  revision: z.number().int().nonnegative().optional(),
   blocks: z.array(block),
   children: z.array(childEntry).max(8).optional(),
   attachment: attachment.optional(),
@@ -79,6 +83,16 @@ const session = z.object({
   title: sessionTitle.optional(),
   archivedAt: z.number().finite().nonnegative().optional(),
   turns: z.array(turn),
+  turnCount: z.number().int().nonnegative().optional(),
+  lastActivityAt: z.number().finite().nonnegative().optional(),
+  transcript: z
+    .object({
+      file: z.string().regex(transcriptName),
+      turns: z.number().int().nonnegative(),
+      bytes: z.number().int().nonnegative(),
+    })
+    .strict()
+    .optional(),
   usage: usageSchema.optional(),
   sessionFile: z
     .string()
@@ -104,6 +118,7 @@ const change = z.object({
   suggestion: z.string().nullable().optional(),
   state: z.enum(['applying', 'pending', 'conflict']),
   updatedAt: z.number(),
+  revision: z.number().int().nonnegative().optional(),
   destination: z.object({ path: z.string(), before: z.null(), after: z.string() }).optional(),
   intermediate: z.string().nullable().optional(),
   resolving: z.boolean().optional(),
@@ -138,6 +153,23 @@ export type ChatBlock = z.infer<typeof block>;
 export type Turn = z.infer<typeof turn>;
 export type SavedSession = z.infer<typeof session>;
 export type Attachment = z.infer<typeof attachment>;
+export function sessionTurnCount(saved: SavedSession | undefined): number {
+  return Math.max(saved?.turns.length ?? 0, saved?.turnCount ?? 0);
+}
+
+export function sessionActivityAt(saved: SavedSession): number | undefined {
+  let latest = saved.lastActivityAt;
+  for (const current of saved.turns) {
+    const at = current.endedAt ?? current.startedAt;
+    if (latest === undefined || at > latest) latest = at;
+  }
+  return latest;
+}
+
+function transcriptNameFor(id: string): string {
+  return `${createHash('sha256').update(id).digest('hex').slice(0, 32)}.json`;
+}
+
 export function bindTurnHistory(
   current: Turn,
   before: HistorySnapshot,
@@ -146,12 +178,14 @@ export function bindTurnHistory(
   if (before.sessionId !== after.sessionId) return;
   const known = new Set(before.entries.map((entry) => entry.id));
   const added = after.entries.filter((entry) => entry.role === 'user' && !known.has(entry.id));
-  if (added.length === 1)
+  if (added.length === 1) {
     current.history = {
       sessionId: after.sessionId,
       promptEntryId: added[0]!.id,
       afterEntryId: after.leafId,
     };
+    current.revision = (current.revision ?? 0) + 1;
+  }
 }
 export function cloneSession(
   source: SavedSession,
@@ -280,6 +314,7 @@ export function appendChunk(
     current.blocks.push(chunk);
   }
   chunk.text = (chunk.text + text).slice(0, 256_000);
+  current.revision = (current.revision ?? 0) + 1;
   recordChunkMetrics(current, kind, text, metadata.receivedAt);
 }
 export const webviewMessage = z.discriminatedUnion('type', [
@@ -336,6 +371,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'keepAll',
       'discardAll',
       'openInBrowser',
+      'loadOlder',
     ]),
   }),
   z
@@ -412,6 +448,13 @@ export const webviewMessage = z.discriminatedUnion('type', [
   z
     .object({
       v: z.literal(1),
+      type: z.literal('perfFrame'),
+      frameMs: z.number().finite().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      v: z.literal(1),
       type: z.literal('modelRoute'),
       value: z.union([z.literal('auto'), z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)]),
     })
@@ -444,11 +487,17 @@ export class StateStore {
   data: z.infer<typeof state> = { version: 1, sessions: [], changes: [] };
   private queue: Promise<void> = Promise.resolve();
   private persistedBytes = 0;
+  private readonly transcripts: string;
+  private readonly transcriptSignatures = new Map<string, string>();
+  private readonly hydratedSessions = new Set<string>();
 
   constructor(
     readonly directory: string,
     private readonly maximumBytes: number = retentionPolicy.maximumStateBytes,
-  ) {}
+    private readonly onPersist?: (ms: number, bytes: number) => void,
+  ) {
+    this.transcripts = path.join(directory, transcriptDirectory);
+  }
 
   async load(): Promise<void> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -456,6 +505,9 @@ export class StateStore {
       const source = await readFile(path.join(this.directory, 'state.json'), 'utf8');
       this.data = state.parse(JSON.parse(source));
       this.persistedBytes = Buffer.byteLength(source);
+      this.hydratedSessions.clear();
+      const active = this.data.sessions.find((saved) => saved.id === this.data.activeSessionId);
+      await this.hydrate(active);
       for (const saved of this.data.sessions) {
         for (const current of saved.turns)
           if (current.status === 'running') current.status = 'cancelled';
@@ -467,6 +519,41 @@ export class StateStore {
           { cause: error },
         );
     }
+  }
+  /** Load the full transcript for a session whose older turns are paged to disk. */
+  async hydrate(saved: SavedSession | undefined): Promise<void> {
+    if (!saved?.transcript) return;
+    const expected = Math.max(saved.transcript.turns, saved.turnCount ?? 0);
+    if (saved.turns.length >= expected) return;
+    const pointer = saved.transcript;
+    if (!transcriptName.test(pointer.file))
+      throw new Error('OMP state contains an invalid transcript reference.');
+    let source: string;
+    try {
+      source = await readFile(path.join(this.transcripts, pointer.file), 'utf8');
+    } catch (error) {
+      throw new Error(
+        'OMP session transcript is unavailable. Existing review snapshots have not been overwritten.',
+        { cause: error },
+      );
+    }
+    if (Buffer.byteLength(source) > Math.max(this.maximumBytes, pointer.bytes))
+      throw new Error('OMP session transcript exceeds its storage budget.');
+    let turns: SavedSession['turns'];
+    try {
+      turns = z.array(turn).parse(JSON.parse(source));
+    } catch (error) {
+      throw new Error(
+        'OMP session transcript is invalid. Existing review snapshots have not been overwritten.',
+        { cause: error },
+      );
+    }
+    if (turns.length !== expected)
+      throw new Error('OMP session transcript is incomplete; reconnect or export it first.');
+    saved.turns = turns;
+    saved.turnCount = turns.length;
+    saved.lastActivityAt = sessionActivityAt(saved);
+    this.hydratedSessions.add(saved.id);
   }
 
   save(): Promise<void> {
@@ -493,20 +580,69 @@ export class StateStore {
     this.queue = next.catch(() => {});
     return next;
   }
-  private async persist(): Promise<void> {
-    const snapshot = JSON.stringify(this.data);
-    const bytes = Buffer.byteLength(snapshot);
-    if (bytes > this.maximumBytes && bytes > this.persistedBytes)
-      throw new Error(
-        'OMP state exceeds its storage budget. Export or remove inactive sessions before continuing.',
-      );
-    const temporary = path.join(this.directory, `state-${randomUUID()}.tmp`);
+  private async writeTranscript(file: string, turns: SavedSession['turns']): Promise<number> {
+    await mkdir(this.transcripts, { recursive: true, mode: 0o700 });
+    const source = JSON.stringify(turns);
+    const temporary = path.join(this.transcripts, `${file}.${randomUUID()}.tmp`);
     try {
-      await writeFile(temporary, snapshot, { mode: 0o600, flag: 'wx' });
-      await rename(temporary, path.join(this.directory, 'state.json'));
-      this.persistedBytes = bytes;
+      await writeFile(temporary, source, { mode: 0o600, flag: 'wx' });
+      await rename(temporary, path.join(this.transcripts, file));
     } finally {
       await rm(temporary, { force: true });
+    }
+    return Buffer.byteLength(source);
+  }
+
+  private async persistedSessions(): Promise<SavedSession[]> {
+    const sessions: SavedSession[] = [];
+    for (const saved of this.data.sessions) {
+      const pointer = saved.transcript;
+      const hydrated = !pointer || this.hydratedSessions.has(saved.id);
+      if (saved.turns.length > recentTurns) {
+        const file = transcriptNameFor(saved.id);
+        const last = saved.turns.at(-1);
+        const signature = `${saved.turns.length}:${last?.id ?? ''}:${last?.revision ?? 0}`;
+        let bytes = pointer?.bytes ?? 0;
+        if (this.transcriptSignatures.get(saved.id) !== signature) {
+          bytes = await this.writeTranscript(file, saved.turns);
+          this.transcriptSignatures.set(saved.id, signature);
+        }
+        saved.transcript = { file, turns: saved.turns.length, bytes };
+        saved.turnCount = saved.turns.length;
+      } else if (pointer && hydrated) {
+        await rm(path.join(this.transcripts, pointer.file), { force: true });
+        this.transcriptSignatures.delete(saved.id);
+        delete saved.transcript;
+        saved.turnCount = saved.turns.length;
+      }
+      if (saved.transcript || saved.turnCount !== undefined)
+        saved.lastActivityAt = sessionActivityAt(saved);
+      sessions.push({ ...saved, turns: saved.turns.slice(-recentTurns) });
+    }
+    return sessions;
+  }
+
+  private async persist(): Promise<void> {
+    const started = performance.now();
+    let bytes = 0;
+    try {
+      const sessions = await this.persistedSessions();
+      const snapshot = JSON.stringify({ ...this.data, sessions });
+      bytes = Buffer.byteLength(snapshot);
+      if (bytes > this.maximumBytes && bytes > this.persistedBytes)
+        throw new Error(
+          'OMP state exceeds its storage budget. Export or remove inactive sessions before continuing.',
+        );
+      const temporary = path.join(this.directory, `state-${randomUUID()}.tmp`);
+      try {
+        await writeFile(temporary, snapshot, { mode: 0o600, flag: 'wx' });
+        await rename(temporary, path.join(this.directory, 'state.json'));
+        this.persistedBytes = bytes;
+      } finally {
+        await rm(temporary, { force: true });
+      }
+    } finally {
+      this.onPersist?.(performance.now() - started, bytes);
     }
   }
 }

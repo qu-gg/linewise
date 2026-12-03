@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dom, update, element, input, turn, remembered } from './webview-setup.js';
+import {
+  dom,
+  update,
+  element,
+  input,
+  message,
+  messages,
+  turn,
+  remembered,
+} from './webview-setup.js';
 
 test('500-turn Webview rerender preserves draft, caret and complete transcript within a coarse budget', (context) => {
   const turns = Array.from({ length: 500 }, (_, index) => ({
@@ -32,6 +41,40 @@ test('500-turn Webview rerender preserves draft, caret and complete transcript w
   assert.ok(rerendered - rendered < 10000);
   context.diagnostic(
     JSON.stringify({ turns: 500, renderMs: rendered - started, rerenderMs: rerendered - rendered }),
+  );
+});
+
+test('webview frame telemetry posts only when diagnostics are enabled', () => {
+  update({ turns: [turn()] });
+  assert.equal(
+    messages.some((message) => message.type === 'perfFrame'),
+    false,
+  );
+  update({ turns: [turn()], diagnostics: true });
+  const frame = messages.find((message) => message.type === 'perfFrame') as
+    { frameMs?: unknown } | undefined;
+  assert.ok(frame);
+  assert.equal(typeof frame.frameMs, 'number');
+  assert.ok(Number.isFinite(frame.frameMs));
+});
+
+test('state patches merge only changed turns and chrome', () => {
+  update({ turns: [turn()], sessionId: 'patch-session', busy: false });
+  const updated = turn([{ id: 'answer', kind: 'text', text: 'Patched answer' }]);
+  message({
+    type: 'statePatch',
+    state: {
+      turns: [{ ...updated, id: 'turn', revision: 2, prompt: 'Patched prompt' }],
+      chrome: { busy: true },
+      hiddenTurns: 3,
+    },
+  });
+  assert.equal(dom.window.document.querySelectorAll('.turn').length, 1);
+  assert.match(element('.transcript').textContent!, /Patched prompt/);
+  assert.match(element('.transcript').textContent!, /Patched answer/);
+  assert.equal(
+    dom.window.document.querySelector('[data-action="cancel"]')?.hasAttribute('disabled'),
+    false,
   );
 });
 

@@ -2,13 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
+  COMPACTION_KEEP_RECENT_KEY,
+  COMPACTION_PERCENT_KEY,
+  COMPACTION_RESERVE_KEY,
   COMPACTION_THRESHOLD_KEY,
   COMPACTION_THRESHOLD_SETTING,
+  CompactionPolicyState,
   CompactionThresholdState,
   DEFAULT_COMPACTION_THRESHOLD_TOKENS,
   MAX_COMPACTION_THRESHOLD_TOKENS,
   MIN_COMPACTION_THRESHOLD_TOKENS,
+  compactionPolicyConfig,
   compactionThresholdConfig,
+  parseCompactionLimit,
+  parseCompactionPercent,
   parseCompactionThreshold,
 } from '../compaction-settings.js';
 
@@ -88,4 +95,57 @@ test('manifest keeps the threshold machine-scoped with documented presets', asyn
   assert.equal(setting.scope, 'machine');
   assert.match(setting.markdownDescription, /256000/);
   assert.match(setting.markdownDescription, /512000/);
+  for (const [key, label] of [
+    [COMPACTION_PERCENT_KEY, 'percentage'],
+    [COMPACTION_KEEP_RECENT_KEY, 'recent-history'],
+    [COMPACTION_RESERVE_KEY, 'reserve'],
+  ] as const) {
+    const entry = manifest.contributes.configuration.properties[`omp.${key}`];
+    assert.equal(entry.type, 'number');
+    assert.equal(entry.default, -1);
+    assert.equal(entry.scope, 'machine');
+    assert.match(entry.markdownDescription, new RegExp(label, 'i'));
+  }
+});
+
+test('compaction policy accepts percentage and recent/reserve budgets without contradictory knobs', () => {
+  for (const value of [undefined, 0, 100, 1.5, Number.NaN, '80'])
+    assert.equal(parseCompactionPercent(value), undefined, `accepted ${String(value)}`);
+  assert.equal(parseCompactionPercent(80), 80);
+  for (const value of [undefined, 0, 999, 1000001, 1.5, Number.NaN])
+    assert.equal(parseCompactionLimit(value), undefined, `accepted ${String(value)}`);
+  assert.equal(parseCompactionLimit(1000), 1000);
+  assert.equal(parseCompactionLimit(1_000_000), 1_000_000);
+  assert.deepEqual(compactionPolicyConfig({ thresholdPercent: 80 }), {
+    compaction: { thresholdPercent: 80 },
+  });
+  assert.deepEqual(
+    compactionPolicyConfig({
+      thresholdTokens: 256_000,
+      thresholdPercent: 80,
+      keepRecentTokens: 32_000,
+      reserveTokens: 16_384,
+    }),
+    { compaction: { thresholdTokens: 256_000, keepRecentTokens: 32_000, reserveTokens: 16_384 } },
+  );
+  assert.deepEqual(compactionPolicyConfig({ thresholdPercent: 100 }), undefined);
+});
+
+test('policy state reads every compaction knob from configuration', () => {
+  const values = new Map<string, unknown>([
+    [COMPACTION_THRESHOLD_KEY, -1],
+    [COMPACTION_PERCENT_KEY, 80],
+    [COMPACTION_KEEP_RECENT_KEY, 32_000],
+    [COMPACTION_RESERVE_KEY, 16_384],
+  ]);
+  const state = new CompactionPolicyState();
+  state.read({ get: <T>(key: string, fallback: T) => (values.get(key) ?? fallback) as T });
+  assert.deepEqual(state.value, {
+    thresholdTokens: undefined,
+    thresholdPercent: 80,
+    keepRecentTokens: 32_000,
+    reserveTokens: 16_384,
+  });
+  state.clear();
+  assert.deepEqual(state.value, {});
 });

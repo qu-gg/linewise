@@ -79,6 +79,24 @@
 .start-over[hidden] {
   display: none;
 }
+
+.load-older {
+  display: block;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font: inherit;
+  font-size: 11px;
+  text-align: center;
+}
+
+.load-older:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
 .activity-label {
   color: var(--vscode-descriptionForeground);
   font-weight: 600;
@@ -301,4 +319,38 @@
   flex-shrink: 0;
   font-size: 12px;
   color: var(--vscode-editorWarning-foreground);
+}
+.compaction-card {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-widget-border);
+  border-left: 3px solid var(--vscode-focusBorder);
+  border-radius: 3px;
+  background: var(--vscode-editorWidget-background);
+}
+.compaction-card.status-failed {
+  border-left-color: var(--vscode-errorForeground);
+}
+.compaction-card.status-cancelled {
+  border-left-color: var(--vscode-descriptionForeground);
+}
+.compaction-icon {
+  flex-shrink: 0;
+  color: var(--vscode-descriptionForeground);
+}
+.compaction-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.compaction-body strong {
+  font-size: 12px;
+}
+.compaction-body span {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }

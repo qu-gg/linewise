@@ -85,12 +85,41 @@ function usageProgress(usage) {
   return `<progress class="context-progress" aria-label="Context window usage" max="${usage?.size ?? 1}" value="${Math.min(usage?.used ?? 0, usage?.size ?? 1)}"></progress>${usage?.stale ? '<p class="context-note" role="status">Last reported usage. Updates after the next model turn.</p>' : ''}`;
 }
 
+function positive(value) {
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
 function compactionInfo(state) {
-  const threshold = state.compactionThresholdTokens;
-  if (!Number.isInteger(threshold) || threshold <= 0) return { detail: '', notice: '' };
-  const tokens = new Intl.NumberFormat('en-US').format(threshold);
+  const tokens = positive(state.compactionThresholdTokens);
+  const percent = positive(state.compactionThresholdPercent);
+  const keepRecent = positive(state.compactionKeepRecentTokens);
+  const reserve = positive(state.compactionReserveTokens);
+  if (
+    tokens === undefined &&
+    percent === undefined &&
+    keepRecent === undefined &&
+    reserve === undefined
+  )
+    return { detail: '', notice: '' };
+  const detail = [];
+  if (tokens !== undefined)
+    detail.push(
+      `<div><dt>Auto-compacts at</dt><dd title="Requested for this connection. OMP still caps context at the model window.">${new Intl.NumberFormat('en-US').format(tokens)} tokens</dd></div>`,
+    );
+  else if (percent !== undefined)
+    detail.push(
+      `<div><dt>Auto-compacts at</dt><dd title="Requested percentage of the model context window.">${percent}%</dd></div>`,
+    );
+  if (keepRecent !== undefined)
+    detail.push(
+      `<div><dt>Keeps recent</dt><dd title="Recent-history token budget retained across summary compaction.">${new Intl.NumberFormat('en-US').format(keepRecent)} tokens</dd></div>`,
+    );
+  if (reserve !== undefined)
+    detail.push(
+      `<div><dt>Reserve floor</dt><dd title="Absolute token reserve kept below the compaction trigger.">${new Intl.NumberFormat('en-US').format(reserve)} tokens</dd></div>`,
+    );
   return {
-    detail: `<div><dt>Auto-compacts at</dt><dd title="Requested for this connection. OMP still caps context at the model window.">${tokens} tokens</dd></div>`,
+    detail: detail.join(''),
     notice:
       '<p class="context-note" role="note">Requested limit; OMP still caps at the model window.</p>',
   };

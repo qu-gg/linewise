@@ -33,6 +33,9 @@ export const historySnapshotSchema = z
           parentId: entryId.nullable(),
           type: z.string(),
           role: z.string().optional(),
+          method: z.string().max(64).optional(),
+          tokensBefore: z.number().finite().nonnegative().optional(),
+          tokensAfter: z.number().finite().nonnegative().optional(),
         })
         .strict(),
     ),
@@ -84,6 +87,9 @@ interface HistoryContext {
       parentId: string | null;
       type: string;
       message?: { role: string };
+      method?: string;
+      tokensBefore?: number;
+      tokensAfter?: number;
     }[];
   };
 }
@@ -146,6 +152,9 @@ function snapshot(context: HistoryContext): HistorySnapshot {
       parentId: entry.parentId,
       type: entry.type,
       role: entry.message?.role,
+      ...(entry.method === undefined ? {} : { method: entry.method }),
+      ...(entry.tokensBefore === undefined ? {} : { tokensBefore: entry.tokensBefore }),
+      ...(entry.tokensAfter === undefined ? {} : { tokensAfter: entry.tokensAfter }),
     })),
   });
 }

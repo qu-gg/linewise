@@ -1,6 +1,12 @@
 import { changeLineStats } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
-import { sessionTitle, type SavedSession, type StateStore } from './state.js';
+import {
+  sessionActivityAt,
+  sessionTitle,
+  sessionTurnCount,
+  type SavedSession,
+  type StateStore,
+} from './state.js';
 
 export function reconcileActiveSession(data: StateStore['data']): void {
   if (
@@ -62,8 +68,7 @@ function listedSession(
   totals: ChangeTotals,
   attachments: (sessionId: string) => number,
 ) {
-  const empty = saved.turns.length === 0;
-  const turn = saved.turns.at(-1);
+  const empty = sessionTurnCount(saved) === 0;
   const total = totals.get(saved.id) ?? { added: 0, removed: 0 };
   return {
     id: saved.id,
@@ -73,11 +78,11 @@ function listedSession(
     active: data.activeSessionId === saved.id,
     empty,
     titled: saved.title !== undefined,
-    turns: saved.turns.length,
+    turns: sessionTurnCount(saved),
     attachments: attachments(saved.id),
     pendingReview: reviewed.has(saved.id),
     recovering: saved.historyTransition !== undefined,
-    lastActivityAt: turn?.endedAt ?? turn?.startedAt ?? 0,
+    lastActivityAt: sessionActivityAt(saved) ?? 0,
     added: total.added,
     removed: total.removed,
   };
@@ -127,6 +132,9 @@ export async function editSession(
 }
 
 export async function inspectSession(store: StateStore, id: string) {
+  const selected = store.data.sessions.find((session) => session.id === id);
+  if (!selected) throw new Error('The selected session no longer exists.');
+  await store.hydrate(selected);
   await store.updateSessions((data) => {
     if (!data.sessions.some((session) => session.id === id))
       throw new Error('The selected session no longer exists.');

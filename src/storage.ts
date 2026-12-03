@@ -1,4 +1,9 @@
-import type { SavedSession, StateStore } from './state.js';
+import {
+  sessionActivityAt,
+  sessionTurnCount,
+  type SavedSession,
+  type StateStore,
+} from './state.js';
 
 type StoredState = StateStore['data'];
 type Protection =
@@ -22,8 +27,9 @@ function sessionContent(saved: SavedSession) {
   return {
     id: saved.id,
     label: saved.label,
-    turns: saved.turns.length,
+    turns: sessionTurnCount(saved),
     serializedBytes: bytes(JSON.stringify(saved)),
+    transcriptBytes: saved.transcript?.bytes ?? 0,
     attachmentCount: attachments.length,
     attachmentTextBytes: attachments.reduce((total, attached) => total + bytes(attached.text), 0),
     attachmentImageBytes: attachments.reduce(
@@ -31,10 +37,12 @@ function sessionContent(saved: SavedSession) {
         total + (attached.image ? Buffer.byteLength(attached.image.data, 'base64') : 0),
       0,
     ),
-    lastActivityAt: activity.reduce<number | undefined>(
-      (latest, at) => (latest === undefined ? at : Math.max(latest, at)),
-      undefined,
-    ),
+    lastActivityAt:
+      sessionActivityAt(saved) ??
+      activity.reduce<number | undefined>(
+        (latest, at) => (latest === undefined ? at : Math.max(latest, at)),
+        undefined,
+      ),
     nativeFiles: [...new Set([saved.sessionFile, saved.historyTransition?.before.fileName])].filter(
       (name): name is string => name !== undefined,
     ),
