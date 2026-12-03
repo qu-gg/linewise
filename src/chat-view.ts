@@ -10,6 +10,7 @@ import type { webviewMessage } from './state.js';
 import { fileApproval } from './approval-prompts.js';
 import { canonicalTempRoot } from './path-guard.js';
 import type { Approval, ApprovalDecision } from './review.js';
+import type { PerformanceDiagnostics } from './perf-diagnostics.js';
 
 export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>): boolean {
   return [
@@ -21,6 +22,7 @@ export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>):
     'refreshSessions',
     'ready',
     'output',
+    'perfFrame',
   ].includes(request.type);
 }
 
@@ -45,6 +47,7 @@ export class ChatView {
     private readonly reset: () => void = () => {},
     private readonly tempRoot: () => string | undefined = canonicalTempRoot,
     private readonly currentOwner: () => string = () => 'new',
+    private readonly performance?: PerformanceDiagnostics,
   ) {}
 
   requestFileFor(
@@ -154,6 +157,10 @@ export class ChatView {
   }
 
   async localAction(request: ReturnType<typeof webviewMessage.parse>): Promise<boolean> {
+    if (request.type === 'perfFrame') {
+      this.performance?.frame(request.frameMs);
+      return true;
+    }
     if (request.type === 'focus') {
       this.focused = request.focused;
       return true;
@@ -197,8 +204,11 @@ export class ChatView {
   }
 
   publish(): void {
+    const started = performance.now();
     const state = this.snapshot();
-    this.post({ v: 1, type: 'state', state });
+    const snapshotMs = performance.now() - started;
+    const postBytes = this.post({ v: 1, type: 'state', state });
+    this.performance?.record(snapshotMs, postBytes);
     const focused =
       this.focused && this.view?.visible !== false && vscode.window.state?.focused !== false;
     for (const event of this.attention.observe(state, this.notificationPolicy(), focused))
@@ -252,9 +262,14 @@ export class ChatView {
     this.post({ v: 1, type: 'focusTerminals', sessionId });
   };
 
-  post(message: unknown): void {
+  diagnosticsEnabled(): boolean {
+    return this.performance?.active() ?? false;
+  }
+
+  post(message: unknown): number {
     const view = this.view;
-    if (!view) return;
+    if (!view) return 0;
+    const bytes = this.performance?.active() ? Buffer.byteLength(JSON.stringify(message)) : 0;
     const failed = () => {
       if (this.view === view) {
         this.approvals.cancel();
@@ -265,6 +280,7 @@ export class ChatView {
     void view.webview.postMessage(message).then((delivered) => {
       if (!delivered) failed();
     }, failed);
+    return bytes;
   }
 
   dispose(): void {

@@ -13,6 +13,7 @@ import { canonicalTempRoot } from './path-guard.js';
 import { hostLabel, type HostIdentity } from './host-identity.js';
 import { assertWorkspaceRoot, savedWorkspaceRoot } from './host-root.js';
 import { workspaceHost } from './storage-view.js';
+import type { PerformanceDiagnostics } from './perf-diagnostics.js';
 import {
   OMP_TESTED_VERSION,
   ompVersionRequirement,
@@ -57,6 +58,7 @@ interface ViewActions {
   liveCount: () => number;
   grants: () => SessionGrants | undefined;
   clearGrants: (owner: string) => void;
+  performance?: PerformanceDiagnostics;
 }
 
 export class HostView {
@@ -82,6 +84,7 @@ export class HostView {
       () => this.clearGrants(),
       () => this.journal.tempWriteRoot(),
       () => this.owner(),
+      actions.performance,
     );
     this.files = new WorkspaceFiles(
       vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/'),
@@ -329,8 +332,9 @@ export class HostView {
   }
 
   changes() {
+    const started = performance.now();
     this.editor.refresh();
-    return this.journal
+    const changes = this.journal
       .list(this.store.data.activeSessionId)
       .filter(actionableChange)
       .map((change) =>
@@ -340,6 +344,8 @@ export class HostView {
           this.active()?.turns,
         ),
       );
+    this.actions.performance?.review(performance.now() - started);
+    return changes;
   }
 
   sessionPresentation() {

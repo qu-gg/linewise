@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dom, update, element, input, turn, remembered } from './webview-setup.js';
+import { dom, update, element, input, messages, turn, remembered } from './webview-setup.js';
 
 test('500-turn Webview rerender preserves draft, caret and complete transcript within a coarse budget', (context) => {
   const turns = Array.from({ length: 500 }, (_, index) => ({
@@ -33,6 +33,20 @@ test('500-turn Webview rerender preserves draft, caret and complete transcript w
   context.diagnostic(
     JSON.stringify({ turns: 500, renderMs: rendered - started, rerenderMs: rerendered - rendered }),
   );
+});
+
+test('webview frame telemetry posts only when diagnostics are enabled', () => {
+  update({ turns: [turn()] });
+  assert.equal(
+    messages.some((message) => message.type === 'perfFrame'),
+    false,
+  );
+  update({ turns: [turn()], diagnostics: true });
+  const frame = messages.find((message) => message.type === 'perfFrame') as
+    { frameMs?: unknown } | undefined;
+  assert.ok(frame);
+  assert.equal(typeof frame.frameMs, 'number');
+  assert.ok(Number.isFinite(frame.frameMs));
 });
 
 test('confirmed session removal clears its remembered draft without clearing the active composer', () => {

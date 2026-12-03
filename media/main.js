@@ -41,6 +41,7 @@ import { pasteImages } from './clipboard.js';
 import * as picker from './model-picker.js';
 import { bindPromptRecall, recallPrompts } from './prompt-history.js';
 const vscode = acquireVsCodeApi();
+let diagnostics = false;
 const remembered = vscode.getState() ?? {};
 const expanded = remembered.expanded ?? {};
 let state = { turns: [], changes: [], configs: [] };
@@ -450,12 +451,15 @@ function receiveState(incoming) {
   switchDraft(incoming);
   settleThoughts(incoming.turns);
   remember();
+  diagnostics = incoming.diagnostics === true;
   state = incoming;
   if (pendingRender) return;
   pendingRender = true;
   requestAnimationFrame(() => {
     pendingRender = false;
+    const started = performance.now();
     renderUpdate();
+    if (diagnostics) send('perfFrame', { frameMs: performance.now() - started });
   });
 }
 

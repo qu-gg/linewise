@@ -16,11 +16,11 @@
     },
     "media/main.js": {
       "reason": "UX-10 adds bounded composer undo/redo and composer-selection restoration to the existing single webview entrypoint.",
-      "max": { "fileLines": 518 }
+      "max": { "fileLines": 522 }
     },
     "src/session-controller.ts": {
       "reason": "SES-01 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant and follow-up state together so sessions cannot share lifecycle or browser ownership; splitting this state would recreate cross-session coupling. The parallel New Session inherits the focused permission mode so a new child starts with the workbench-window elevation.",
-      "max": { "fileLines": 624 }
+      "max": { "fileLines": 631 }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
       "reason": "UX-12 snapshots combine pending/editability flags with the existing bounded review presentation.",
@@ -40,7 +40,15 @@
     },
     "src/state.ts": {
       "reason": "UX-12 review images and UX-09 bounded agent transcript images extend the existing persisted state schema.",
-      "max": { "fileLines": 512 }
+      "max": { "fileLines": 525 }
+    },
+    "src/host-view.ts": {
+      "reason": "PERF-01-0 adds measured pending-change review timing around the existing host snapshot surface.",
+      "max": { "fileLines": 506 }
+    },
+    "src/chat-view.ts::ChatView.localAction#1": {
+      "reason": "PERF-01-0 accepts the explicit webview frame telemetry message beside the existing local actions.",
+      "max": { "cyclomatic": 12 }
     },
     "src/test/vscode-fixture.ts": {
       "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; no production test branch is introduced.",

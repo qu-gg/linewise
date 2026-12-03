@@ -60,5 +60,6 @@ export function hostSnapshot(view: HostView, state: SnapshotState) {
     configs: configPresentation(state.client, state.activeRoute),
     modelRoute: state.modelRoute,
     changes: view.changes(),
+    diagnostics: view.chat.diagnosticsEnabled(),
   };
 }

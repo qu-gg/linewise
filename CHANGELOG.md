@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Add opt-in `omp.diagnostics.performance` output-channel telemetry for the
+  per-update handler, snapshot, review diff, state save, queue depth, event-loop
+  lag, postMessage bytes and webview frame timings.
+- Add a deterministic 500-turn, 1000-tool-block, 200-change replay plus webview
+  frame telemetry tests; no model inference or paid provider request is required.
+
 ## 0.1.18
 
 Patch release for the reproducible README flow capture, production-focused dependency audit, and CI task-cancellation reliability. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

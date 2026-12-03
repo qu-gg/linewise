@@ -411,6 +411,13 @@ export const webviewMessage = z.discriminatedUnion('type', [
   z
     .object({
       v: z.literal(1),
+      type: z.literal('perfFrame'),
+      frameMs: z.number().finite().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      v: z.literal(1),
       type: z.literal('modelRoute'),
       value: z.union([z.literal('auto'), z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)]),
     })
@@ -447,6 +454,7 @@ export class StateStore {
   constructor(
     readonly directory: string,
     private readonly maximumBytes: number = retentionPolicy.maximumStateBytes,
+    private readonly onPersist?: (ms: number, bytes: number) => void,
   ) {}
 
   async load(): Promise<void> {
@@ -493,19 +501,25 @@ export class StateStore {
     return next;
   }
   private async persist(): Promise<void> {
-    const snapshot = JSON.stringify(this.data);
-    const bytes = Buffer.byteLength(snapshot);
-    if (bytes > this.maximumBytes && bytes > this.persistedBytes)
-      throw new Error(
-        'OMP state exceeds its storage budget. Export or remove inactive sessions before continuing.',
-      );
-    const temporary = path.join(this.directory, `state-${randomUUID()}.tmp`);
+    const started = performance.now();
+    let bytes = 0;
     try {
-      await writeFile(temporary, snapshot, { mode: 0o600, flag: 'wx' });
-      await rename(temporary, path.join(this.directory, 'state.json'));
-      this.persistedBytes = bytes;
+      const snapshot = JSON.stringify(this.data);
+      bytes = Buffer.byteLength(snapshot);
+      if (bytes > this.maximumBytes && bytes > this.persistedBytes)
+        throw new Error(
+          'OMP state exceeds its storage budget. Export or remove inactive sessions before continuing.',
+        );
+      const temporary = path.join(this.directory, `state-${randomUUID()}.tmp`);
+      try {
+        await writeFile(temporary, snapshot, { mode: 0o600, flag: 'wx' });
+        await rename(temporary, path.join(this.directory, 'state.json'));
+        this.persistedBytes = bytes;
+      } finally {
+        await rm(temporary, { force: true });
+      }
     } finally {
-      await rm(temporary, { force: true });
+      this.onPersist?.(performance.now() - started, bytes);
     }
   }
 }

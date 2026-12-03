@@ -24,12 +24,14 @@ import { ContextLimitView } from './context-limit-view.js';
 import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import type { PermissionMode } from './terminal-policy.js';
+import type { PerformanceDiagnostics } from './perf-diagnostics.js';
 
 export interface SessionControllerHost {
   view: HostView;
   store: StateStore;
   context: vscode.ExtensionContext;
   output: vscode.OutputChannel;
+  performance?: PerformanceDiagnostics;
   providerCatalog: OpenRouterRoutes;
   run: (
     command: string,
@@ -543,6 +545,7 @@ export class SessionController extends HostOperations {
   }
 
   private update(notification: SessionNotification): void {
+    const started = performance.now();
     this.commands = applyNotification(
       this.client!,
       this.session(),
@@ -550,6 +553,10 @@ export class SessionController extends HostOperations {
       notification,
       this.commands,
       this.connecting,
+    );
+    this.host.performance?.update(
+      performance.now() - started,
+      this.followUps.snapshot(this.owner()).queued.length,
     );
     this.publish();
   }
