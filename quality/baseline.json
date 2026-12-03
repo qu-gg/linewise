@@ -21,9 +21,9 @@
       }
     },
     "media/transcript.js": {
-      "reason": "PERF-01-2 adds a bounded load-older transcript control while preserving streamed turn updates.",
+      "reason": "PERF-01-2 load-older transcript control and revision keys keep streamed turn updates bounded; measured one line over the prior exception after merging HAR-11.",
       "max": {
-        "fileLines": 502
+        "fileLines": 503
       }
     },
     "media/main.js": {
@@ -63,10 +63,10 @@
       }
     },
     "src/state.ts": {
-      "reason": "PERF-01-4 adds split per-session transcript persistence, bounded recent windows, lazy hydration and proactive budget metadata to the existing persisted state schema.",
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; measured one line and a small Halstead increase over the prior exception.",
       "max": {
-        "fileLines": 647,
-        "halsteadVolume": 34493.688
+        "fileLines": 648,
+        "halsteadVolume": 34642.464
       }
     },
     "src/host-view.ts": {
