@@ -10,6 +10,20 @@ import {
   turn,
   remembered,
 } from './webview-setup.js';
+const chrome = (overrides: Record<string, unknown> = {}) => ({
+  configs: [],
+  sessionId: 'patch-session',
+  session: 'Test',
+  workspace: 'workspace',
+  host: 'Local',
+  connected: true,
+  busy: false,
+  connecting: false,
+  canHistory: true,
+  canCompact: true,
+  canInspectContext: true,
+  ...overrides,
+});
 
 test('500-turn Webview rerender preserves draft, caret and complete transcript within a coarse budget', (context) => {
   const turns = Array.from({ length: 500 }, (_, index) => ({
@@ -65,7 +79,7 @@ test('state patches merge only changed turns and chrome', () => {
     type: 'statePatch',
     state: {
       turns: [{ ...updated, id: 'turn', revision: 2, prompt: 'Patched prompt' }],
-      chrome: { busy: true },
+      chrome: chrome({ busy: true }),
       hiddenTurns: 3,
     },
   });
@@ -89,4 +103,11 @@ test('confirmed session removal clears its remembered draft without clearing the
   assert.equal(element<HTMLTextAreaElement>('#prompt').value, 'active draft');
   update({ sessionId: 'replacement', sessionIds: ['replacement'] });
   assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');
+});
+
+test('state patches clear chrome keys explicitly nulled by the host', () => {
+  update({ contextOffer: { id: 'offer', uri: 'file:///workspace/file.ts', label: 'file.ts' } });
+  assert.equal(element('.context-offer').isConnected, true);
+  message({ type: 'statePatch', state: { chrome: chrome({ contextOffer: null }) } });
+  assert.equal(dom.window.document.querySelector('.context-offer'), null);
 });
