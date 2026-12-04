@@ -172,7 +172,7 @@ export class ChatView {
         if (this.view === view) this.dispose();
       }),
     );
-    this.publish();
+    this.resync();
   }
 
   async localAction(request: ReturnType<typeof webviewMessage.parse>): Promise<boolean> {
@@ -216,15 +216,22 @@ export class ChatView {
         this.approvals.cancel();
         this.questions.cancel();
         this.reset();
-        this.publish();
+        this.resync();
       },
       output: () => this.output.show(),
-      refreshSessions: () => this.publish(),
+      refreshSessions: () => this.resync(),
     };
     const action = actions[request.type];
     if (!action) return false;
     action();
     return true;
+  }
+
+  private resync(): void {
+    this.lastIds = [];
+    this.lastTurns.clear();
+    this.lastChrome = '';
+    this.publish();
   }
 
   publish(): void {
@@ -271,6 +278,7 @@ export class ChatView {
     const chrome: Record<string, unknown> = { ...full };
     delete chrome.turns;
     if (!changesChanged) delete chrome.changes;
+    for (const key of ['approval', 'question', 'contextOffer']) chrome[key] ??= null;
     const hiddenChanged = hiddenTurns !== this.lastHidden;
     const chromeKey = JSON.stringify(chrome);
     const chromeChanged = chromeKey !== this.lastChrome;

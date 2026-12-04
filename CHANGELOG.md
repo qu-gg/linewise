@@ -8,11 +8,13 @@ Feature release for bounded per-chunk session work, split transcript persistence
 
 - [#124](https://github.com/qu-gg/linewise/pull/124) — feat(delegation): bridge child writes and show bounded child roster
 - [#125](https://github.com/qu-gg/linewise/pull/125) — feat(perf): bound per-chunk session work and transcript cost
+- [#127](https://github.com/qu-gg/linewise/pull/127) — fix(chat): resync webview after reload and clear nulled chrome
 
 ### Changes
 
 - Split persisted session transcripts into bounded state windows plus per-session transcript files, hydrate older turns on demand, start 100-session stores without loading every transcript, enforce turn/byte retention, and turn the 32 MB native-session refusal into Export/New Session/Compact actions.
 - Surface OMP compaction percentage, keep-recent and reserve budgets, and append one visible compaction marker with method and token counts while preserving provider-reported context usage.
+- Resync the full webview snapshot after reload or session refresh, and send explicit nulls for cleared approvals, questions and active-editor context offers so stale chrome cannot survive a state patch.
 - Add opt-in `omp.diagnostics.performance` output-channel telemetry for the
   per-update handler, snapshot, review diff, state save, queue depth, event-loop
   lag, postMessage bytes and webview frame timings.
