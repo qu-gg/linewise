@@ -6,6 +6,7 @@ export interface SessionGrantsPresentation {
   readSession: boolean;
   tempWriteSession: boolean;
   writeSession: boolean;
+  commandsSession: boolean;
   tempRoot: string | null;
 }
 
@@ -33,6 +34,13 @@ export class ActiveGrants implements SessionGrantsPolicy {
   writeAllowed(canonicalPath: string, tempRoot?: string): boolean {
     return this.current()?.writeAllowed(canonicalPath, tempRoot) ?? false;
   }
+  commandsAllowed(): boolean {
+    return this.current()?.commandsAllowed() ?? false;
+  }
+
+  grantCommands(): void {
+    this.current()?.grantCommands();
+  }
 
   presentation(): SessionGrantsPresentation {
     return (
@@ -40,6 +48,7 @@ export class ActiveGrants implements SessionGrantsPolicy {
         readSession: false,
         tempWriteSession: false,
         writeSession: false,
+        commandsSession: false,
         tempRoot: null,
       }
     );
@@ -56,6 +65,7 @@ export class SessionGrants implements SessionGrantsPolicy {
   private read = false;
   private write: WriteGrant | null = null;
   private root: string | null = null;
+  private commands = false;
 
   bind(sessionId: string, owner: string): void {
     if (!sessionId || !owner) {
@@ -107,12 +117,21 @@ export class SessionGrants implements SessionGrantsPolicy {
     return root !== null && insidePath(root, canonicalPath);
   }
 
+  commandsAllowed(): boolean {
+    return this.bound() && this.commands;
+  }
+
+  grantCommands(): void {
+    if (this.bound()) this.commands = true;
+  }
+
   presentation(): SessionGrantsPresentation {
     const active = this.bound();
     return {
       readSession: active && this.read,
       tempWriteSession: active && this.write === 'temp',
       writeSession: active && this.write === 'all',
+      commandsSession: active && this.commands,
       tempRoot: active && this.write === 'temp' ? this.root : null,
     };
   }
@@ -125,5 +144,6 @@ export class SessionGrants implements SessionGrantsPolicy {
     this.read = false;
     this.write = null;
     this.root = null;
+    this.commands = false;
   }
 }

@@ -110,6 +110,37 @@ test('cancelled last prompts stay editable and retryable without a native bounda
   assert.equal(dom.window.document.querySelector('[data-action="edit"]'), null);
 });
 
+test('trailing compaction renders under the answer instead of collapsing it', () => {
+  update({
+    turns: [
+      turn([
+        {
+          id: 'run',
+          kind: 'tool',
+          toolKind: 'execute',
+          status: 'completed',
+          command: 'npm run check',
+          text: 'ok',
+        },
+        { id: 'answer', kind: 'text', text: 'Final answer' },
+        {
+          id: 'compact',
+          kind: 'compaction',
+          title: 'snapcompact compaction',
+          text: 'Context compacted at 66,006 tokens (from 514,041) via snapcompact.',
+          status: 'completed',
+        },
+      ]),
+    ],
+  });
+  const answer = element('.assistant-answer');
+  assert.equal(answer.closest('details'), null);
+  const card = element('.compaction-card');
+  assert.equal(card.closest('details'), null);
+  assert.ok(answer.compareDocumentPosition(card) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.equal(element('.activity > summary .activity-count').textContent, '1 step');
+});
+
 test('activity and tool states are labelled and survive without color-only cues', () => {
   update({ turns: [turn(tools())] });
   assert.equal(element('.activity').dataset.activityStatus, 'completed');

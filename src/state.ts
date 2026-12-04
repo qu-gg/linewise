@@ -7,7 +7,7 @@ import { questionAnswers } from './questions.js';
 import { historySnapshotSchema, type HistorySnapshot } from './history.js';
 import { retentionPolicy } from './storage-policy.js';
 import { imageSchema } from './image-policy.js';
-import { permissionMode } from './terminal-policy.js';
+import { approvalGrants, permissionMode } from './terminal-policy.js';
 import { usageSchema, type Usage } from './usage-schema.js';
 import { recordChunkMetrics, streamMetrics } from './stream-metrics.js';
 const recentTurns = 32;
@@ -324,7 +324,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       type: z.literal('approval'),
       id: z.string().uuid(),
       decision: z.enum(['allow', 'skip']),
-      grant: z.enum(['read-session', 'temp-write-session', 'write-session']).optional(),
+      grant: z.enum(approvalGrants).optional(),
     })
     .strict(),
   z
@@ -370,7 +370,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'resumeQueue',
       'keepAll',
       'discardAll',
-      'openInBrowser',
+      'showBrowser',
       'loadOlder',
     ]),
   }),

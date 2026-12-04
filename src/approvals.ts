@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ApprovalDecision, FileGrant } from './review-types.js';
+import type { ApprovalDecision, ApprovalGrant } from './review-types.js';
 
 export interface ApprovalPrompt {
   kind: 'command' | 'file';
@@ -10,7 +10,7 @@ export interface ApprovalPrompt {
   cwd?: string;
   destination?: string;
   configurable?: boolean;
-  grants?: readonly FileGrant[];
+  grants?: readonly ApprovalGrant[];
   tempRoot?: string;
 }
 
@@ -22,7 +22,7 @@ export type RequestApproval = (
   prompt: ApprovalPrompt,
   signal: AbortSignal,
   valid: () => boolean,
-) => Promise<boolean>;
+) => Promise<boolean | ApprovalDecision>;
 
 export type RequestApprovalDecision = (
   prompt: ApprovalPrompt,
@@ -46,7 +46,7 @@ function requestedDecision(decision: ApprovalDecision | boolean): ApprovalDecisi
 
 type SelectedDecision = Exclude<ApprovalDecision, 'skip'>;
 
-function selectedDecision(requested: SelectedDecision, grant?: FileGrant): SelectedDecision {
+function selectedDecision(requested: SelectedDecision, grant?: ApprovalGrant): SelectedDecision {
   return requested === 'allow' ? (grant ?? 'allow') : requested;
 }
 
@@ -111,7 +111,12 @@ export class Approvals {
     return [...this.pending.values()].filter((entry) => entry.owner === owner).length;
   }
 
-  decide(id: string, decision: ApprovalDecision | boolean, grant?: FileGrant, owner = 'new'): void {
+  decide(
+    id: string,
+    decision: ApprovalDecision | boolean,
+    grant?: ApprovalGrant,
+    owner = 'new',
+  ): void {
     const first = [...this.pending.values()].find(
       (entry) => entry.owner === owner && entry.prompt.id === id,
     );

@@ -12,6 +12,7 @@ import { OpenRouterRoutes } from './model-routes.js';
 import { SessionController } from './session-controller.js';
 import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
+import { BrowserView } from './browser-view.js';
 import { assertPromptAllowed } from './history.js';
 import { inspectSession, type SessionRequest } from './sessions.js';
 import { emptyRouteCatalog, routePresentation } from './model-route.js';
@@ -68,6 +69,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private windowError = '';
   private readonly providerCatalog = new OpenRouterRoutes();
   private readonly performance: PerformanceDiagnostics;
+  private readonly browserView = new BrowserView();
 
   protected operationStarted(_kind: Operation): void {
     this.publish();
@@ -112,6 +114,11 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       performance,
     });
     this.performance = performance;
+    const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => {
+      void this.closeBrowser();
+      this.browserView.bind(undefined);
+    });
+    if (trust) this.context.subscriptions.push(trust);
   }
 
   initialize = () => this.view.initialize();
@@ -187,6 +194,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private setFocused(controller: SessionController): void {
     this.focusedController = controller;
     this.store.data.activeSessionId = controller.sessionId;
+    this.browserView.bind(controller);
     this.publish();
   }
 
@@ -198,6 +206,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       this.focusedController = next;
       if (next) this.store.data.activeSessionId = next.sessionId;
     }
+    this.browserView.bind(this.focusedController);
     this.publish();
   }
 
@@ -247,6 +256,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     const live = this.controllerFor(id);
     await inspectSession(this.store, id);
     if (live) this.focusedController = live;
+    this.browserView.bind(this.focusedController);
     this.publish();
   }
 
@@ -305,6 +315,12 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     await openIntegratedBrowser(target, this.output);
   }
 
+  showBrowser = (): Promise<void> => {
+    const controller = this.current();
+    if (!controller) throw new Error('Start a session before opening the owned browser.');
+    return this.browserView.show(controller);
+  };
+
   async preflight(): Promise<void> {
     return this.view.preflight(
       vscode.workspace.getConfiguration('omp').get<string>('executablePath', 'omp'),
@@ -328,6 +344,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   async dispose(): Promise<void> {
     this.view.chat.dispose();
     this.performance.dispose();
+    this.browserView.dispose();
     this.operation = { kind: 'shutdown' };
     const results = await Promise.allSettled(
       this.controllers.map((controller) => controller.dispose()),
@@ -346,6 +363,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     switchSession: () => this.view.switchSession(),
     cancel: () => this.cancelFocused(),
     postModelCatalog: () => this.current()?.postModelCatalog(),
+    showBrowser: () => this.showBrowser(),
     selectModelRoute: (value) => this.requireController().selectModelRoute(value),
     prompt: async (text) => {
       if (this.current()) return this.current()!.prompt(text);
@@ -371,7 +389,6 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     terminals: () => this.current()?.terminals(),
     config: (id, value) => this.requireController().configure(id, value),
     contextLimit: (tokens) => this.requireController().contextLimit(tokens),
-    openInBrowser: () => this.requireController().openInBrowser(),
     sessionCommand: (command) => this.requireController().sessionCommand(command),
   };
 
@@ -406,6 +423,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         readSession: false,
         tempWriteSession: false,
         writeSession: false,
+        commandsSession: false,
         tempRoot: null,
       },
       queued: [],
