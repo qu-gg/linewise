@@ -110,27 +110,30 @@ function sessionMeta(session, ui) {
   return parts ? `<small>${parts}</small>` : '';
 }
 
-function sessionActions(session, ui, disabled) {
+function sessionActions(session, ui) {
+  const unavailable = session.available === false;
+  const mutating = unavailable || session.running === true;
   const resume = session.archived
     ? ''
-    : control('resumeSession', 'play', 'Resume Session', session.id, ui, disabled);
+    : session.connected || session.running
+      ? control('openSession', 'comment', 'Focus Session', session.id, ui)
+      : control('resumeSession', 'play', 'Resume Session', session.id, ui, unavailable);
   const archive = session.archived
-    ? control('restoreSession', 'discard', 'Restore Session', session.id, ui, disabled)
-    : control('archiveSession', 'archive', 'Archive Session', session.id, ui, disabled);
-  return `${control('rename', 'edit', 'Rename Session', session.id, ui, disabled)}${resume}${archive}`;
+    ? control('restoreSession', 'discard', 'Restore Session', session.id, ui, unavailable)
+    : control('archiveSession', 'archive', 'Archive Session', session.id, ui, mutating);
+  return `${control('rename', 'edit', 'Rename Session', session.id, ui, mutating)}${resume}${archive}`;
 }
 
-function sessionRow(session, state, ui) {
-  const disabled = state.busy || state.connecting;
+function sessionRow(session, ui) {
   const body =
     display.editing?.id === session.id
       ? rename(session, ui)
-      : `<button type="button" class="session-open" data-session="openSession" data-id="${ui.escape(session.id)}" aria-current="${session.active === true}" title="${ui.escape(session.root)}" ${disabled ? 'disabled' : ''}>${ui.icon(session.archived ? 'archive' : 'comment')}<span class="session-row-text"><strong>${ui.escape(session.title)}</strong>${sessionMeta(session, ui)}</span></button>`;
-  return `<li class="session-row ${session.active ? 'active' : ''}">${body}<div class="session-row-actions">${sessionActions(session, ui, disabled)}</div></li>`;
+      : `<button type="button" class="session-open" data-session="openSession" data-id="${ui.escape(session.id)}" aria-current="${session.active === true}" title="${ui.escape(session.root)}">${ui.icon(session.archived ? 'archive' : 'comment')}<span class="session-row-text"><strong>${ui.escape(session.title)}</strong>${sessionMeta(session, ui)}</span></button>`;
+  return `<li class="session-row ${session.active ? 'active' : ''}">${body}<div class="session-row-actions">${sessionActions(session, ui)}</div></li>`;
 }
 
 function section(id, label, sessions, state, ui) {
-  return `<section class="session-group" data-group="${id}" aria-label="${ui.escape(label)}"><h3><span>${ui.escape(label)}</span><span class="session-group-count">${sessions.length}</span></h3><ul class="session-list">${sessions.map((session) => sessionRow(session, state, ui)).join('')}</ul></section>`;
+  return `<section class="session-group" data-group="${id}" aria-label="${ui.escape(label)}"><h3><span>${ui.escape(label)}</span><span class="session-group-count">${sessions.length}</span></h3><ul class="session-list">${sessions.map((session) => sessionRow(session, ui)).join('')}</ul></section>`;
 }
 
 function timeGroups(sessions) {

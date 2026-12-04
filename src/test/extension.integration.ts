@@ -79,8 +79,8 @@ export async function run(): Promise<void> {
   await retryLastTurn(prepared);
   await nativeMutationFiles(extension.exports, root);
   await nativeChat(extension.exports, root);
-  await prepareUXReopen(extension.exports, root);
   await nativeConcurrentSessions(extension.exports);
+  await prepareUXReopen(extension.exports, root);
 }
 
 async function nativeReviewedRename(root: vscode.Uri): Promise<void> {

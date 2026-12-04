@@ -312,12 +312,14 @@ async function heldSessionControls(api: Api) {
   await request({ type: 'refreshSessions' });
   assert.equal(api.status()!.sessionId, id);
   assert.equal(api.status()!.busy, true);
-  for (const type of ['openSession', 'archiveSession', 'restoreSession'])
-    await assert.rejects(request({ type, id }), /current operation/);
+  await request({ type: 'openSession', id });
   await request({ type: 'resumeSession', id });
+  assert.deepEqual(api.storedState!(), before);
+  await assert.rejects(request({ type: 'archiveSession', id }), /running|operation/);
+  await assert.rejects(request({ type: 'restoreSession', id }), /running|operation/);
   await assert.rejects(
     request({ type: 'renameSession', id, title: 'MUST_NOT_RENAME_HELD_OWNER' }),
-    /current operation/,
+    /running|operation/,
   );
   assert.deepEqual(api.storedState!(), before);
 }

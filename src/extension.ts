@@ -13,7 +13,7 @@ import { SessionController } from './session-controller.js';
 import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import { assertPromptAllowed } from './history.js';
-import { inspectSession } from './sessions.js';
+import { inspectSession, type SessionRequest } from './sessions.js';
 import { emptyRouteCatalog, routePresentation } from './model-route.js';
 import {
   configPresentation,
@@ -95,14 +95,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       queue: (request) => this.requireController().queue(request),
       busy: () => this.current()?.isBusy ?? false,
       available: () => this.current()?.isAvailable ?? !this.operation,
-      windowAvailable: (request) =>
-        !this.operation &&
-        (!this.current()?.isBusy ||
-          Boolean(
-            request?.type === 'resumeSession' &&
-            request.id &&
-            this.controllerFor(request.id)?.isLive,
-          )),
+      windowAvailable: (request) => this.windowAvailable(request),
       newSessionAvailable: () => !this.operation,
       connected: () => this.current()?.status().connected ?? false,
       reconnect: () => this.connectFocused(),
@@ -143,6 +136,14 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     return this.controllers.flatMap((controller) =>
       controller.isLive && controller.sessionId ? [controller.sessionId] : [],
     );
+  }
+
+  private windowAvailable(request?: SessionRequest): boolean {
+    if (this.operation) return false;
+    if (!request) return true;
+    const target = this.controllerFor(request.id);
+    const focus = request.type === 'openSession' || request.type === 'resumeSession';
+    return (focus && target?.isLive === true) || target?.isAvailable !== false;
   }
 
   private requireController(): SessionController {
