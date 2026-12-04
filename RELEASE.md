@@ -47,6 +47,8 @@ npm run release:accept -- reports/candidate reports/acceptance.json \
 
 `release:accept` requires a clean matching commit, actual branded CLI versions, a fresh dependency audit, the complete release/native/crash gate, and an extracted exact-VSIX native check. It writes a new-only mode-0600 attestation outside the candidate directory. It does not bypass or automate owner desktop smoke.
 
+The acceptance gates print per-step timings and share a bounded deadline (`VS_OMP_RELEASE_TIMEOUT_MS`, default 30 minutes). A stalled extension host fails the gate and terminates its process group instead of hanging indefinitely; retries start from a clean matching checkout.
+
 After publication, download the **published** prerelease (not the candidate artifact), install that exact VSIX, and run the published-package smoke. Then record the post-publication attestation:
 
 ```sh

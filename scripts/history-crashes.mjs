@@ -172,18 +172,45 @@ const allStages = [
   'fork-save',
   'fork-selected',
 ];
+function crashConcurrency(stages) {
+  const configured = process.env.VS_OMP_CRASH_CONCURRENCY;
+  const requested =
+    configured === undefined
+      ? Math.min(3, os.availableParallelism?.() ?? os.cpus().length)
+      : Number(configured);
+  assert.ok(
+    Number.isInteger(requested) && requested > 0,
+    'VS_OMP_CRASH_CONCURRENCY must be a positive integer',
+  );
+  return Math.min(requested, stages.length);
+}
 
 export async function runHistoryCrashes(stages = allStages) {
+  for (const stage of stages) assert.ok(allStages.includes(stage), `Unknown crash stage: ${stage}`);
   await ensureTestDisplay();
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vs-omp-crashes-'));
-  const results = [];
+  const concurrency = crashConcurrency(stages);
+  console.log(`History crash gate: ${stages.length} stages with concurrency ${concurrency}`);
+  const results = new Array(stages.length);
+  let next = 0;
+  let failure;
   let passed = false;
-  try {
-    for (const stage of stages) {
-      assert.ok(allStages.includes(stage), `Unknown crash stage: ${stage}`);
-      await crashCase(directory, stage);
-      results.push({ stage, signal: 'SIGKILL', ok: true });
+  const worker = async () => {
+    while (!failure) {
+      const index = next++;
+      if (index >= stages.length) return;
+      const stage = stages[index];
+      try {
+        await crashCase(directory, stage);
+        results[index] = { stage, signal: 'SIGKILL', ok: true };
+      } catch (error) {
+        failure ??= error;
+      }
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: concurrency }, worker));
+    if (failure) throw failure;
     await mkdir('reports', { recursive: true });
     await writeFile('reports/history-crashes.json', JSON.stringify({ results }, null, 2));
     passed = true;
