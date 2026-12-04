@@ -1,6 +1,6 @@
 # Linewise Release Policy
 
-Linewise v0.2.1 is an early local-Linux preview. The matching GitHub tag/release records publication; no Marketplace distribution is approved. Public source preparation does not authorize a release, repository visibility change, model requests, or acceptance of newly changed bytes. Explicit maintainer launch approval remains subject to every gate below.
+Linewise v0.2.2 is an early local-Linux preview. The matching GitHub tag/release records publication; no Marketplace distribution is approved. Public source preparation does not authorize a release, repository visibility change, model requests, or acceptance of newly changed bytes. Explicit maintainer launch approval remains subject to every gate below.
 
 ## Supported Profile
 
@@ -59,7 +59,7 @@ npm run release:promote -- record reports/published reports/promotion.json \
 
 `release:promote record` revalidates the downloaded candidate/acceptance assets and VSIX checksum before writing a new-only mode-0600 attestation outside the published directory. The flag is an operator attestation, not cryptographic proof that installation occurred. Dispatch phase `promote` with `tag`, that bounded JSON, intended visibility, and `approve_promotion` only after the install/smoke. The workflow rejects draft, already-stable, mismatched, or unverified releases, and verifies that the selected tag is the latest release after promotion.
 
-For v0.2.1, use `--rollback=passed` only after testing an update from the published v0.2.0 package. Do not claim a rollback test that did not happen; restoring an extension never restores workspace files, provider state, memory or external effects.
+For v0.2.2, use `--rollback=passed` only after testing an update from the published v0.2.1 package. Do not claim a rollback test that did not happen; restoring an extension never restores workspace files, provider state, memory or external effects.
 
 ## Launch Checklist
 
