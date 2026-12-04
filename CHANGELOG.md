@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Keep a finished turn's answer outside the collapsed activity when a snapcompact compaction is committed afterward; the compaction notice renders beneath the answer instead of hiding it.
+
 ## 0.2.1
 
 Patch release for consistent live-session focus and action routing, clearer internal-URI read refusals, and bounded release acceptance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
