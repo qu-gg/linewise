@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Let the greyed **Optimal** row be the only unavailable signal in the OpenRouter Route picker. The persistent `Optimal unavailable: ...` status line and its CSS are removed; the disabled option keeps its reason in `title`, and a launch-time reset to Auto still surfaces its bounded notice.
+
 ## 0.2.1
 
 Patch release for consistent live-session focus and action routing, clearer internal-URI read refusals, and bounded release acceptance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

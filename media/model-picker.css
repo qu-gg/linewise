@@ -57,16 +57,16 @@
 .model-route option:disabled {
   color: var(--vscode-disabledForeground);
 }
-.model-route-status {
+.model-route-notice {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
 }
-.model-route-status > span {
+.model-route-notice > span {
   overflow-wrap: anywhere;
 }
-.model-route-status .codicon {
+.model-route-notice .codicon {
   font-size: 12px;
 }
 footer {
