@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Add **Allow All Commands in This Session** to command approval cards. A second in-card confirmation records a host-owned grant bound to the exact session/owner; later ordinary commands run without another dialog while explicit deny/ask rules and the YOLO safety denylist still apply. The grant clears on Stop, disconnect, session change, reload, trust change, or history rollback and never covers files, fetch, browser actions or credentials.
+
 ## 0.2.1
 
 Patch release for consistent live-session focus and action routing, clearer internal-URI read refusals, and bounded release acceptance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

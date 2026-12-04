@@ -164,6 +164,7 @@ test('history rollback clears armed session grants before any boundary work', as
     readSession: false,
     tempWriteSession: false,
     writeSession: false,
+    commandsSession: false,
     tempRoot: null,
   });
   assert.equal(host.status()!.approvalCount, 0);
@@ -184,6 +185,7 @@ test('opening the session manager keeps a pending outside write approval answera
     readSession: false,
     tempWriteSession: false,
     writeSession: false,
+    commandsSession: false,
     tempRoot: null,
   });
   await host.request({
@@ -212,6 +214,7 @@ test('cancelled outside write approvals cannot re-arm grants after cancel', asyn
     readSession: false,
     tempWriteSession: false,
     writeSession: false,
+    commandsSession: false,
     tempRoot: null,
   });
   await host.request({
@@ -247,6 +250,7 @@ test('New Session runs parallel without adopting a pending approval or grants', 
     readSession: false,
     tempWriteSession: false,
     writeSession: false,
+    commandsSession: false,
     tempRoot: null,
   });
   const previous = () => host.status()!.sessions.find((session) => session.id === previousId)!;

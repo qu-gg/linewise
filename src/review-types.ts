@@ -3,15 +3,19 @@ import path from 'node:path';
 import { diffLines } from 'diff';
 
 export type FileGrant = 'read-session' | 'temp-write-session' | 'write-session';
+export type CommandGrant = 'commands-session';
+export type ApprovalGrant = FileGrant | CommandGrant;
 
 export type WriteGrant = 'temp' | 'all';
 
-/** Host-owned session file grants consumed by the review journal. */
+/** Host-owned session grants consumed by the review journal and command policy. */
 export interface SessionGrantsPolicy {
   readAllowed(): boolean;
   grantRead(): void;
   writeAllowed(canonicalPath: string, tempRoot?: string): boolean;
   grantWrite(grant: WriteGrant, tempRoot?: string): void;
+  commandsAllowed(): boolean;
+  grantCommands(): void;
 }
 
 export interface TextFiles {
@@ -41,7 +45,7 @@ export function insidePath(root: string, target: string): boolean {
   );
 }
 
-export type ApprovalDecision = 'allow' | 'skip' | FileGrant;
+export type ApprovalDecision = 'allow' | 'skip' | ApprovalGrant;
 
 export interface FileOperation {
   kind: 'read' | 'write' | 'delete' | 'move';

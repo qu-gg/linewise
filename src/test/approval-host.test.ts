@@ -321,3 +321,51 @@ test('undeliverable approval cards fail closed without hanging a prompt', async 
   }
   fixture.delivery = true;
 });
+
+test('a command session grant approves later commands but keeps ask and deny rules', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'connect' });
+  let executions = 0;
+  const first = command(host, () => executions++);
+  const card = await pending(host);
+  await host.request({
+    type: 'approval',
+    id: card.id,
+    decision: 'allow',
+    grant: 'commands-session',
+  });
+  assert.equal(await first, undefined);
+  assert.equal(executions, 1);
+
+  const second = command(host, () => executions++);
+  assert.equal(await second, undefined);
+  assert.equal(executions, 2);
+  assert.equal(host.status()!.approval, undefined);
+
+  await host.request({ type: 'cancel' });
+  const afterStop = command(host);
+  const stopped = await pending(host);
+  await host.request({ type: 'approval', id: stopped.id, decision: 'skip' });
+  assert.match(String(await afterStop), /not approved/);
+
+  const granted = command(host);
+  const again = await pending(host);
+  await host.request({
+    type: 'approval',
+    id: again.id,
+    decision: 'allow',
+    grant: 'commands-session',
+  });
+  assert.equal(await granted, undefined);
+
+  fixture.configuration.set('omp.permissions.commandRules', [{ command: ['echo'], action: 'ask' }]);
+  const asked = command(host);
+  const askCard = await pending(host);
+  await host.request({ type: 'approval', id: askCard.id, decision: 'skip' });
+  assert.match(String(await asked), /not approved/);
+
+  fixture.configuration.set('omp.permissions.commandRules', [
+    { command: ['echo'], action: 'deny' },
+  ]);
+  assert.match(String(await command(host)), /blocked by an OMP user rule/);
+});

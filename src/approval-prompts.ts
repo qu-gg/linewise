@@ -36,7 +36,8 @@ export function commandApproval(command: Readonly<TerminalCommand>): ApprovalPro
     title: `Run ${visible(path.basename(command.command))} command?`,
     summary: commandPreview(command),
     cwd: visible(command.cwd),
-    notice: 'Not sandboxed. Allow applies once.',
+    notice: 'Not sandboxed. Allow applies once; allowing all commands covers this session only.',
+    grants: ['commands-session'],
     configurable: true,
     details: [
       `Executable: ${display(command.command)}`,
@@ -44,7 +45,7 @@ export function commandApproval(command: Readonly<TerminalCommand>): ApprovalPro
       `Working directory: ${display(command.cwd)}`,
       `Environment overrides: ${display(command.env)}`,
       'Commands can change files outside the workspace, access host credentials or send data. They are not sandboxed. File and external side effects are not covered by Keep/Discard or conversation rewind. Review resulting files in Source Control.',
-      'Only ordinary path/home/user/locale/terminal/temp variables are inherited. Explicit shell arguments can run arbitrary scripts. Approval applies once to this command only.',
+      'Only ordinary path/home/user/locale/terminal/temp variables are inherited. Explicit shell arguments can run arbitrary scripts. Approval applies once to this command only. Allowing all commands in this session keeps explicit deny/ask rules and the YOLO safety denylist.',
     ].join('\n\n'),
   };
 }
