@@ -4,7 +4,7 @@ import { readdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { taskRequest } from '../task-policy.js';
-import { delegationRequest } from '../delegation-policy.js';
+import { delegationRequest, delegationRequestReason } from '../delegation-policy.js';
 import { installNativeTask } from '../native-task.js';
 import type { NativeEditApi } from '../native-edit.js';
 import { fixture } from './vscode-fixture.js';
@@ -98,4 +98,26 @@ test('delegated task policy accepts only bounded read-only child work', () => {
     },
   ])
     assert.equal(delegationRequest.safeParse(input).success, false, JSON.stringify(input));
+});
+
+test('delegated task validation names the failing path and reason', () => {
+  assert.equal(delegationRequestReason('not an object'), 'input expected object, received string');
+  assert.equal(delegationRequestReason([]), 'input expected object, received array');
+  assert.match(
+    delegationRequestReason({ tasks: [{ agent: 'scout', task: 'inspect' }] })!,
+    /^context /,
+  );
+  assert.match(delegationRequestReason({ task: 'inspect' })!, /^solutionSpace /);
+  assert.match(
+    delegationRequestReason({ task: 'inspect', solutionSpace: 'open', bogus: true })!,
+    /Unrecognized key: "bogus"/,
+  );
+  assert.match(
+    delegationRequestReason({ context: 'shared', tasks: [{ task: 'inspect' }] })!,
+    /^tasks\.0\.solutionSpace /,
+  );
+  assert.equal(
+    delegationRequestReason({ agent: 'scout', task: 'inspect', solutionSpace: 'open' }),
+    undefined,
+  );
 });

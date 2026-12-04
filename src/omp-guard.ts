@@ -19,7 +19,7 @@ import { installNativeBrowser } from './native-browser.js';
 import { installNativeRename } from './native-rename.js';
 import { renameRequest } from './rename-policy.js';
 import { taskRequest } from './task-policy.js';
-import { childToolNames, delegationRequest } from './delegation-policy.js';
+import { childToolNames, delegationRequestReason } from './delegation-policy.js';
 import { installNativeTask } from './native-task.js';
 import { fetchRequest } from './fetch-policy.js';
 import { installNativeFetch } from './native-fetch.js';
@@ -144,12 +144,8 @@ export function guardReason(event: GuardEvent): string | undefined {
     rename: (input) =>
       renameRequest.safeParse(input).success ? undefined : 'Invalid bounded symbol rename request.',
     task: (input) => {
-      const parsed = delegationRequest.safeParse(input);
-      return parsed.success
-        ? undefined
-        : `Invalid delegated read-only task request: ${parsed.error.issues
-            .map((issue) => `${issue.path.join('.') || 'input'} ${issue.message}`)
-            .join('; ')}`;
+      const reason = delegationRequestReason(input);
+      return reason ? `Invalid delegated read-only task request: ${reason}` : undefined;
     },
     workspace_task: (input) =>
       taskRequest.safeParse(input).success ? undefined : 'Invalid named workspace task request.',
