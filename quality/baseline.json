@@ -70,9 +70,9 @@
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there.",
       "max": {
-        "fileLines": 522
+        "fileLines": 540
       }
     },
     "src/chat-view.ts::ChatView.localAction#1": {

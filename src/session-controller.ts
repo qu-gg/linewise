@@ -160,6 +160,7 @@ export class SessionController extends HostOperations {
       connected: Boolean(this.client?.connected),
       busy,
       running: busy || this.currentTurn?.status === 'running',
+      available: !this.operation,
     };
   }
 

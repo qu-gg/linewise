@@ -282,19 +282,57 @@ test('escape dismisses the session filter menu without closing the picker', () =
   action('close');
 });
 
-test('session rename is explicit and owner-bound; busy manager keeps Stop and safe browsing reachable', () => {
+test('session rename is explicit and owner-bound; only running-target mutations disable', () => {
   update({ sessions });
   message({ type: 'showSessions' });
   action('rename');
   input('#session-title', 'Custom name');
   action('save');
   assert.deepEqual(messages, [{ v: 1, type: 'renameSession', id: 'one', title: 'Custom name' }]);
-  update({ sessions: [{ ...sessions[0], title: 'Custom name' }, sessions[1]], busy: true });
+  update({
+    sessions: [
+      { ...sessions[0], title: 'Custom name', connected: true, running: true, available: false },
+      { ...sessions[1], archived: false, connected: true, running: false, available: true },
+    ],
+    busy: true,
+  });
   assert.equal(dom.window.document.querySelector('#session-title'), null);
-  assert.equal(element<HTMLButtonElement>('[data-session="archiveSession"]').disabled, true);
+  assert.equal(element<HTMLButtonElement>('[data-session="rename"][data-id="one"]').disabled, true);
+  assert.equal(
+    element<HTMLButtonElement>('[data-session="archiveSession"][data-id="one"]').disabled,
+    true,
+  );
+  assert.equal(
+    element<HTMLButtonElement>('[data-session="rename"][data-id="two"]').disabled,
+    false,
+  );
+  assert.equal(
+    element<HTMLButtonElement>('[data-session="archiveSession"][data-id="two"]').disabled,
+    false,
+  );
+  assert.equal(element<HTMLButtonElement>('.session-open[data-id="one"]').disabled, false);
+  assert.equal(element<HTMLButtonElement>('.session-open[data-id="two"]').disabled, false);
   assert.equal(element<HTMLButtonElement>('[data-action="cancel"]').disabled, false);
   action('close');
   assert.equal(dom.window.document.querySelector('.session-manager'), null);
+});
+
+test('live session actions read as focus while non-live sessions keep Resume', () => {
+  update({
+    sessions: [
+      { ...sessions[0], connected: true, running: false, available: true },
+      { ...sessions[1], archived: false, connected: false, running: false, available: true },
+    ],
+  });
+  message({ type: 'showSessions' });
+  assert.equal(
+    element('.session-row-actions [data-session="openSession"][data-id="one"]').getAttribute(
+      'aria-label',
+    ),
+    'Focus Session',
+  );
+  assert.ok(element('.session-row-actions [data-session="resumeSession"][data-id="two"]'));
+  action('close');
 });
 
 test('archiving preserves the old draft without leaking it to new chat, and attention actions leave the manager', () => {

@@ -277,3 +277,82 @@ test('focusing a saved non-live session leaves live sessions connected', async (
   assert.equal(host.status()!.connected, false);
   assert.equal(two.connected, true);
 });
+
+test('opening a live sibling during a prompt preserves pending approval and focus targets', async (context) => {
+  const { host, one, two } = await twoSessions(context);
+  one.onPrompt = async () => {
+    const handle = await one.handlers.terminals!.create({
+      sessionId: 'one',
+      command: process.execPath,
+      args: ['-e', 'process.stdout.write("approved");'],
+      env: [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }],
+    });
+    await one.handlers.terminals!.waitForExit({ sessionId: 'one', ...handle });
+    await one.handlers.terminals!.release({ sessionId: 'one', ...handle });
+  };
+  await host.request({ type: 'resumeSession', id: 'one' });
+  const running = host.request({ type: 'prompt', text: 'needs approval' });
+  await waitFor(() => Boolean(host.status()!.approval));
+  const card = host.status()!.approval!;
+
+  await host.request({ type: 'sessions' });
+  assert.equal(host.status()!.sessionId, 'one');
+  assert.equal(host.status()!.approval!.id, card.id);
+
+  await host.request({ type: 'openSession', id: 'two' });
+  assert.equal(host.status()!.sessionId, 'two');
+  assert.equal(host.status()!.approval, undefined);
+  const background = host.status()!.sessions.find((session) => session.id === 'one')! as {
+    running: boolean;
+    available: boolean;
+  };
+  assert.equal(background.running, true);
+  assert.equal(background.available, false);
+  assert.equal(two.connected, true);
+
+  await host.request({ type: 'openSession', id: 'one' });
+  assert.equal(host.status()!.approval!.id, card.id);
+  await host.request({ type: 'approval', id: card.id, decision: 'allow' });
+  await running;
+  assert.equal(host.status()!.turns.at(-1)!.status, 'completed');
+});
+
+test('idle sessions rename and archive while a sibling runs, but a running target refuses', async (context) => {
+  const { host, one } = await twoSessions(context);
+  let release!: () => void;
+  one.onPrompt = () =>
+    new Promise<void>((resolve) => {
+      release = resolve;
+    });
+  one.onCancel = () => release();
+  await host.request({ type: 'resumeSession', id: 'one' });
+  const running = host.request({ type: 'prompt', text: 'stall' });
+  await waitFor(() => Boolean(release));
+  assert.equal(host.status()!.busy, true);
+
+  await host.request({ type: 'renameSession', id: 'two', title: 'Idle title' });
+  assert.equal(
+    host.status()!.sessions.find((session) => session.id === 'two')!.title,
+    'Idle title',
+  );
+  await assert.rejects(
+    host.request({ type: 'renameSession', id: 'one', title: 'Busy' }),
+    /This session is running; Stop or wait before renaming it\./,
+  );
+  await assert.rejects(
+    host.request({ type: 'archiveSession', id: 'one' }),
+    /This session is running; Stop or wait before archiving it\./,
+  );
+  await assert.rejects(
+    host.request({ type: 'restoreSession', id: 'one' }),
+    /Wait for this session operation to finish first\./,
+  );
+  assert.equal(host.status()!.sessionId, 'one');
+  assert.equal(one.connected, true);
+
+  await host.request({ type: 'cancel' });
+  await running;
+  await host.request({ type: 'archiveSession', id: 'two' });
+  assert.equal(host.status()!.sessions.find((session) => session.id === 'two')!.archived, true);
+  assert.equal(one.connected, true);
+});

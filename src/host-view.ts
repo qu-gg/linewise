@@ -40,6 +40,22 @@ export interface SessionStatus {
   connected: boolean;
   busy: boolean;
   running: boolean;
+  available: boolean;
+}
+
+function sessionChangeError(
+  status: Pick<SessionStatus, 'running' | 'available'> | undefined,
+  request: SessionRequest,
+): Error {
+  if ((request.type === 'archiveSession' || request.type === 'renameSession') && status?.running)
+    return new Error(
+      `This session is running; Stop or wait before ${
+        request.type === 'archiveSession' ? 'archiving' : 'renaming'
+      } it.`,
+    );
+  if (status?.available === false)
+    return new Error('Wait for this session operation to finish first.');
+  return new Error('Wait for the current operation before changing sessions.');
 }
 interface ViewActions {
   snapshot: () => unknown;
@@ -260,7 +276,6 @@ export class HostView {
   }
 
   async switchSession(): Promise<void> {
-    this.clearGrants();
     await vscode.commands.executeCommand('omp.chat.focus');
     this.chat.post({ v: 1, type: 'showSessions' });
   }
@@ -380,7 +395,7 @@ export class HostView {
 
   private async manageSession(request: SessionRequest) {
     if (!this.actions.windowAvailable(request))
-      throw new Error('Wait for the current operation before changing sessions.');
+      throw sessionChangeError(this.actions.status(request.id), request);
     const saved = this.store.data.sessions.find((session) => session.id === request.id);
     if (!saved) throw new Error('The selected session no longer exists.');
     if (request.type === 'resumeSession') {
@@ -388,13 +403,13 @@ export class HostView {
         throw new Error('Restore this archived session before resuming it.');
       await this.store.hydrate(saved);
       if (this.actions.isLive(request.id)) return this.actions.focusSession(request.id);
-      this.clearGrants();
       await this.actions.resume(saved);
       return;
     }
     const action = request.type;
+    if (action === 'openSession' && this.actions.isLive(request.id))
+      return this.actions.focusSession(request.id);
     if (action === 'openSession') {
-      if (this.actions.isLive(request.id)) return this.actions.focusSession(request.id);
       await this.actions.windowIdle(async () => {
         await inspectSession(this.store, request.id);
         this.chat.publish();

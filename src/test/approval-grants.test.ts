@@ -169,46 +169,66 @@ test('history rollback clears armed session grants before any boundary work', as
   assert.equal(host.status()!.approvalCount, 0);
 });
 
-for (const scenario of ['sessions', 'cancel'] as const) {
-  test(`pending outside write approvals cannot re-arm grants after ${scenario}`, async (context) => {
-    const host = await setup(context);
-    await host.request({ type: 'connect' });
-    const target = path.join(path.dirname(host.root), `late-${scenario}.txt`);
-    seedFile(target, 'before\n');
-    const write = () => {
-      writeOutside(target, 'after\n');
-      return promptResult(host, 'Write outside');
-    };
-    const first = write();
-    const card = await pending(host);
-    assert.equal(card.kind, 'file');
-    if (scenario === 'sessions') await host.request({ type: 'sessions' });
-    if (scenario === 'cancel') await host.request({ type: 'cancel' });
-    assert.equal(host.status()!.approvalCount, 0);
-    assert.deepEqual(host.status()!.grants, {
-      readSession: false,
-      tempWriteSession: false,
-      writeSession: false,
-      tempRoot: null,
-    });
-    await host.request({
-      type: 'approval',
-      id: card.id,
-      decision: 'allow',
-      grant: 'write-session',
-    });
-    const outcome = await first;
-    if (scenario === 'cancel') assert.equal(outcome, undefined);
-    else assert.match(String(outcome), /not approved/);
-    assert.equal(host.status()!.changes.length, 0);
-    const next = write();
-    const second = await pending(host);
-    assert.notEqual(second.id, card.id);
-    await host.request({ type: 'approval', id: second.id, decision: 'allow' });
-    assert.equal(await next, undefined);
-    assert.equal(host.status()!.changes.length, 1);
+test('opening the session manager keeps a pending outside write approval answerable', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'connect' });
+  const target = path.join(path.dirname(host.root), 'late-sessions.txt');
+  seedFile(target, 'before\n');
+  writeOutside(target, 'after\n');
+  const first = promptResult(host, 'Write outside');
+  const card = await pending(host);
+  assert.equal(card.kind, 'file');
+  await host.request({ type: 'sessions' });
+  assert.equal(host.status()!.approvalCount, 1);
+  assert.deepEqual(host.status()!.grants, {
+    readSession: false,
+    tempWriteSession: false,
+    writeSession: false,
+    tempRoot: null,
   });
-}
+  await host.request({
+    type: 'approval',
+    id: card.id,
+    decision: 'allow',
+    grant: 'write-session',
+  });
+  assert.equal(await first, undefined);
+  assert.equal(host.status()!.approvalCount, 0);
+  assert.equal(host.status()!.changes.length, 1);
+});
+
+test('cancelled outside write approvals cannot re-arm grants after cancel', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'connect' });
+  const target = path.join(path.dirname(host.root), 'late-cancel.txt');
+  seedFile(target, 'before\n');
+  writeOutside(target, 'after\n');
+  const first = promptResult(host, 'Write outside');
+  const card = await pending(host);
+  assert.equal(card.kind, 'file');
+  await host.request({ type: 'cancel' });
+  assert.equal(host.status()!.approvalCount, 0);
+  assert.deepEqual(host.status()!.grants, {
+    readSession: false,
+    tempWriteSession: false,
+    writeSession: false,
+    tempRoot: null,
+  });
+  await host.request({
+    type: 'approval',
+    id: card.id,
+    decision: 'allow',
+    grant: 'write-session',
+  });
+  assert.equal(await first, undefined);
+  assert.equal(host.status()!.changes.length, 0);
+  const next = promptResult(host, 'Write outside');
+  const second = await pending(host);
+  assert.notEqual(second.id, card.id);
+  await host.request({ type: 'approval', id: second.id, decision: 'allow' });
+  assert.equal(await next, undefined);
+  assert.equal(host.status()!.changes.length, 1);
+});
 
 test('New Session runs parallel without adopting a pending approval or grants', async (context) => {
   const host = await setup(context);
