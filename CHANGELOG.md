@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Add a live **Owned Browser** editor tab that mirrors the focused session's current Playwright page with its URL, title and a bounded viewport PNG. It refreshes on browser changes and clears on Stop, **Close Owned Browser**, disconnect, session/owner switch, trust/root change or history rollback without polling while hidden; the mirror is read-only and exposes no CDP, page scripts or browser profile.
+
 ## 0.2.1
 
 Patch release for consistent live-session focus and action routing, clearer internal-URI read refusals, and bounded release acceptance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

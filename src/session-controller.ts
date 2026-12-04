@@ -24,7 +24,6 @@ import { SessionGrants } from './session-grants.js';
 import { ContextLimitView } from './context-limit-view.js';
 import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
 import { NativeBudgetNotice } from './native-budget.js';
-import { openIntegratedBrowser } from './integrated-browser.js';
 import type { PermissionMode } from './terminal-policy.js';
 import { PublishThrottle } from './publish-throttle.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
@@ -500,15 +499,12 @@ export class SessionController extends HostOperations {
     return this.limits.change(tokens);
   }
 
-  async openInBrowser(url?: string): Promise<void> {
-    const target = url ?? this.browserUrl();
-    if (!target) throw new Error('No owned browser page is open.');
-    await openIntegratedBrowser(target, this.host.output);
-  }
-
   browserUrl(): string | undefined {
     return this.tools?.browserUrl();
   }
+
+  mirror = () => this.tools?.browserMirror() ?? Promise.resolve(undefined);
+  onDidChange = (listener: () => void) => this.tools?.onBrowserChanged(listener) ?? (() => {});
 
   closeBrowser = () => this.tools?.closeBrowser() ?? Promise.resolve();
 

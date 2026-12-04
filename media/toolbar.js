@@ -8,7 +8,7 @@ function terminals(state, button) {
 }
 
 function browser(state, button) {
-  return state.browserUrl ? button('openInBrowser', 'globe', 'Open in VS Code Browser') : '';
+  return state.browserUrl ? button('showBrowser', 'globe', 'Open Owned Browser') : '';
 }
 
 export function toolbar(state, button, escape) {

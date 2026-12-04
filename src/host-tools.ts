@@ -30,7 +30,7 @@ import { executeWorkspaceTask } from './host-tasks.js';
 import { fetchWeb } from './host-fetch.js';
 import { askQuestions } from './host-questions.js';
 import type { RequestQuestions } from './questions.js';
-import { SessionBrowser } from './browser.js';
+import { SessionBrowser, type BrowserMirror } from './browser.js';
 import type { BrowserRequest } from './browser-policy.js';
 import type { PermissionMode } from './terminal-policy.js';
 import type { Provenance } from './review-types.js';
@@ -450,6 +450,13 @@ export class HostTools {
 
   browserUrl(): string | undefined {
     return this.browsers.currentUrl();
+  }
+
+  browserMirror(): Promise<BrowserMirror | undefined> {
+    return this.browsers.mirror();
+  }
+  onBrowserChanged(listener: () => void): () => void {
+    return this.browsers.onDidChange(listener);
   }
 
   closeBrowser(): Promise<void> {
