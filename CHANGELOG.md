@@ -4,6 +4,7 @@
 
 ### Changes
 
+- Let the greyed **Optimal** row be the only unavailable signal in the OpenRouter Route picker. The persistent `Optimal unavailable: ...` status line and its CSS are removed; the disabled option keeps its reason in `title`, and a launch-time reset to Auto still surfaces its bounded notice.
 - Keep a finished turn's answer outside the collapsed activity when a snapcompact compaction is committed afterward; the compaction notice renders beneath the answer instead of hiding it.
 
 ## 0.2.1
