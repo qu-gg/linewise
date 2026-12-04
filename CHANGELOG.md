@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1
+
+Patch release for consistent live-session focus and action routing, clearer internal-URI read refusals, and bounded release acceptance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#133](https://github.com/qu-gg/linewise/pull/133) — fix(read): explain internal URI rejection and subagent output route
+- [#140](https://github.com/qu-gg/linewise/pull/140) — feat(sessions): focus and interact with any live session while others run (SES-02)
+- [#141](https://github.com/qu-gg/linewise/pull/141) — perf(release): bound acceptance gates and parallelize crash stages
+
+### Changes
+
+- Focus a running session and interact with it while another session runs. Opening or switching sessions no longer changes the active session, and archive, rename and restore actions remain target-specific with exact-session refusal messages.
+- Keep pending approval and question indicators visible for background session work, retire exact targeted requests, and require an explicit resume target for non-live sessions. Disconnecting or switching focus no longer clears another session's pending controller state.
+- Explain control-plane and subagent internal-URI read refusals with the supported local output route instead of an opaque invalid-path error.
+- Run independent hard-crash/reopen stages with bounded parallelism, print per-step gate timings, and enforce a configurable thirty-minute release-acceptance deadline that terminates a stalled process group without writing an attestation.
+
 ## 0.2.0
 
 Feature release for bounded per-chunk session work, split transcript persistence, and proactive OMP compaction policy. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated. Human smoke is approved for this release.
