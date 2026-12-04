@@ -23,7 +23,7 @@ test('introducing a leading interpreter shebang is executable text', () => {
   assert.equal(introducesShebang('plain\n', 'plain\n'), false);
 });
 
-test('privileged URI schemes are refused before a filesystem target is resolved', () => {
+test('privileged URI schemes are refused with the supported surface', () => {
   for (const target of [
     'agent://scout',
     'history://scout',
@@ -32,9 +32,11 @@ test('privileged URI schemes are refused before a filesystem target is resolved'
     'xd://bash',
     'file:///etc/passwd',
   ]) {
-    assert.throws(() => readTarget(target), /bounded local filesystem path/);
+    assert.throws(() => readTarget(target), /local files and directories only/);
     assert.ok(pathReason(target));
   }
+  assert.throws(() => readTarget('agent://scout'), /task tool result/);
+  assert.throws(() => readTarget('file:///etc/passwd'), /file:\/\/ scheme/);
 });
 
 test('read selectors expand into the requested provenance lines', () => {

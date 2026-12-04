@@ -97,15 +97,24 @@ async function resolvePath(
   return resolved;
 }
 
+const schemeReasons: Record<string, string> = {
+  agent:
+    'Subagent output is returned by the task tool result; read accepts local files and directories only.',
+  file: 'Remove the file:// scheme and pass a plain local path; read accepts local files and directories only.',
+};
+
+function schemeReason(scheme: string): string {
+  return (
+    schemeReasons[scheme] ??
+    `The ${scheme}:// URI scheme is not readable; read accepts local files and directories only.`
+  );
+}
+
 export function readTarget(target: unknown): string {
-  if (
-    typeof target !== 'string' ||
-    !target ||
-    target.length > 4096 ||
-    /[\0\r\n]/.test(target) ||
-    /^[a-z][a-z\d+.-]*:\/\//i.test(target)
-  )
+  if (typeof target !== 'string' || !target || target.length > 4096 || /[\0\r\n]/.test(target))
     throw new Error('Read requires a bounded local filesystem path.');
+  const scheme = /^([a-z][a-z\d+.-]*):\/\//i.exec(target)?.[1]?.toLowerCase();
+  if (scheme) throw new Error(schemeReason(scheme));
   const plain = target.replace(/:(?:raw|\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)$/, '');
   return plain.startsWith('~/') ? path.join(homedir(), plain.slice(2)) : plain;
 }
