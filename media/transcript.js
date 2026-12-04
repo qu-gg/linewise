@@ -378,18 +378,18 @@ function answerBlock(current, answer, ui) {
   const footer = `<div class="answer-footer">${answerActions(current, answer, ui)}${outputMeta(answer, { ...ui, className: 'output-metadata answer-metadata' })}</div>`;
   return `<div class="assistant-answer" role="group" aria-label="Assistant answer">${modelOutput(answer, 'answer', { ...ui, showMetadata: false })}${footer}</div>`;
 }
-
 export function turn(current, ui) {
-  const last = current.blocks.at(-1);
+  const end = current.blocks.findLastIndex((block) => block.kind !== 'compaction') + 1;
+  const last = current.blocks[end - 1];
   const answer = current.status !== 'running' && last?.kind === 'text' ? last : undefined;
-  const details = current.blocks.filter(
-    (block) =>
-      block !== answer && !(block.kind === 'plan' && block.entries && current === ui.turns.at(-1)),
-  );
+  const details = current.blocks
+    .slice(0, end - (answer ? 1 : 0))
+    .filter((block) => !(block.kind === 'plan' && block.entries && current === ui.turns.at(-1)));
   const body = inlineTurnBody(current, details, ui.state, ui, (blocks, options) =>
     turnActivity(current, blocks, ui, options),
   );
-  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${body}${childrenPanel(current, ui)}${answer ? answerBlock(current, answer, ui) : ''}</article>`;
+  const notice = current.blocks.slice(end).reduce((out, b) => out + activity(b, current, ui), '');
+  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${body}${childrenPanel(current, ui)}${answer ? answerBlock(current, answer, ui) : ''}${notice}</article>`;
 }
 
 export function transcriptMarkup(state, ui) {
