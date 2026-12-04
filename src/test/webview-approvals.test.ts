@@ -300,3 +300,36 @@ test('grant menu keyboard navigation never arms a grant or confirmation', () => 
   assert.equal(dom.window.document.activeElement!.id, `approval-menu-${outside.id}`);
   assert.equal(messages.length, 0);
 });
+
+test('command session grants need confirmation and send the grant once', () => {
+  const granted = { ...command, grants: ['commands-session'] };
+  update({ busy: true, approval: granted });
+  choose('menu');
+  assert.deepEqual(
+    [...dom.window.document.querySelectorAll('.approval-menu [role="menuitem"]')].map(
+      (item) => item.textContent,
+    ),
+    ['Allow Once', 'Allow All Commands in This Session', 'Configure Command Rules...'],
+  );
+  choose('commands-session');
+  const confirm = element<HTMLElement>('.approval-confirm');
+  assert.equal(messages.length, 0);
+  assert.equal(confirm.hidden, false);
+  assert.match(confirm.textContent!, /Allow all commands in this session/);
+  assert.match(confirm.textContent!, /unsandboxed/);
+  assert.match(confirm.textContent!, /YOLO safety denylist/);
+  assert.equal(element('[data-approval="confirm-grant"]').textContent, 'Allow All Commands');
+  choose('confirm-grant');
+  assert.deepEqual(messages, [
+    { v: 1, type: 'approval', id: granted.id, decision: 'allow', grant: 'commands-session' },
+  ]);
+  update({ approval: { ...granted, id: 'once-command' } });
+  choose('menu');
+  choose('allow-once');
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'approval',
+    id: 'once-command',
+    decision: 'allow',
+  });
+});

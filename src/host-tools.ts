@@ -354,7 +354,7 @@ export class HostTools {
             () => this.current(scope.sessionId) === scope,
           );
           this.assertCurrent(scope);
-          return approved;
+          return approved === true || approved === 'allow';
         },
       },
     );
@@ -407,10 +407,7 @@ export class HostTools {
         permissionSetting('commandRules', []),
         permissionSetting('useDefaultRules', true),
       );
-    const decision = decide();
-    if (decision === 'deny')
-      throw new Error('Command blocked by an OMP user rule or YOLO safety restriction.');
-    if (decision === 'allow') return true;
+    if (this.commandApproved(command, decide)) return true;
     const approved = await this.requestApproval(
       commandApproval(command),
       signal,
@@ -420,7 +417,30 @@ export class HostTools {
     if (this.current(scope.sessionId) !== scope) throw new Error('Terminal approval is stale.');
     if (decide() === 'deny')
       throw new Error('Command blocked by an OMP user rule or YOLO safety restriction.');
-    return approved;
+    if (approved === 'commands-session') {
+      this.grants?.grantCommands();
+      return true;
+    }
+    return approved === true || approved === 'allow';
+  }
+  private commandApproved(
+    command: Readonly<TerminalCommand>,
+    decide: () => ReturnType<typeof commandDecision>,
+  ): boolean {
+    const decision = decide();
+    if (decision === 'deny')
+      throw new Error('Command blocked by an OMP user rule or YOLO safety restriction.');
+    if (decision === 'allow') return true;
+    if (!this.grants?.commandsAllowed()) return false;
+    const granted = commandDecision(
+      command,
+      'yolo',
+      permissionSetting('commandRules', []),
+      permissionSetting('useDefaultRules', true),
+    );
+    if (granted === 'deny')
+      throw new Error('Command blocked by an OMP user rule or YOLO safety restriction.');
+    return granted === 'allow';
   }
 
   private manager(request: TerminalOutputRequest): TerminalManager {
