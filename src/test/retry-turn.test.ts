@@ -39,18 +39,26 @@ test('retry resends the last completed prompt without changing the turn identity
 });
 
 test('retry refuses missing, stale and incomplete turns without editing history', async () => {
-  await assert.rejects(view(undefined).run('last'), /last completed response/);
-  await assert.rejects(view(session()).run('other'), /last completed response/);
+  await assert.rejects(view(undefined).run('last'), /last finished prompt/);
+  await assert.rejects(view(session()).run('other'), /last finished prompt/);
   await assert.rejects(
     view(
       session({
         turns: [{ id: 'last', prompt: 'Try again', status: 'running' }],
       }),
     ).run('last'),
-    /last completed response/,
+    /last finished prompt/,
   );
   await assert.rejects(
     view(session({ turns: [{ id: 'last', prompt: '   ', status: 'completed' }] })).run('last'),
-    /last completed response/,
+    /last finished prompt/,
   );
+});
+
+test('retry accepts the last cancelled or failed prompt', async () => {
+  for (const status of ['cancelled', 'failed']) {
+    const harness = view(session({ turns: [{ id: 'last', prompt: 'Try again', status }] }));
+    await harness.run('last');
+    assert.deepEqual(harness.branches, [{ id: 'last', prompt: 'Try again' }]);
+  }
 });

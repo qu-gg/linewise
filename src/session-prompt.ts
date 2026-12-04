@@ -61,7 +61,7 @@ export function startTurn(session: SavedSession, text: string, attachments: Atta
   return current;
 }
 
-async function finishHistory(run: PromptRun, before: HistorySnapshot | undefined) {
+export async function finishHistory(run: PromptRun, before: HistorySnapshot | undefined) {
   const { client, current, session } = run;
   if (!before || !client.connected || !run.valid()) return;
   try {
@@ -70,8 +70,10 @@ async function finishHistory(run: PromptRun, before: HistorySnapshot | undefined
     bindTurnHistory(current, before, after);
     session.sessionFile = after.fileName;
   } catch (error) {
-    client.historyAvailable = false;
-    run.log(`History controls disabled until reconnect: ${safeError(error)}`);
+    // A prompt or cancellation can still own the single-flight guard, and the
+    // probe can fail transiently. Only a lost capability update disables
+    // history; keep the controls available for the next turn.
+    run.log(`History probe failed; history controls remain available: ${safeError(error)}`);
   }
 }
 

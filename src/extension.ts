@@ -372,7 +372,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       this.setFocused(controller);
       return controller.prompt(text);
     },
-    editPrompt: (id, text) => this.requireController().branchHistory(id, 'before', text),
+    editPrompt: (id, text) => this.requireController().branchHistory(id, 'before', text, true),
     forkTurn: (id, boundary) => this.requireController().branchHistory(id, boundary),
     retryTurn: (id) => this.requireController().retry(id),
     permissions: async (mode: PermissionMode, confirmed: boolean) => {

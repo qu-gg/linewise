@@ -236,6 +236,140 @@ test('editing a prompt preserves elevated permissions before the replacement run
   assert.equal(host.status()!.turns.at(-1)!.prompt, 'replacement');
 });
 
+test('a pre-send cancellation stays editable without a native rewind', async (context) => {
+  const host = await setup(context);
+  const operations: HistoryOperation['action'][] = [];
+  const snapshot: HistorySnapshot = {
+    sessionId: 'native-session',
+    fileName: 'native.jsonl',
+    leafId: null,
+    entries: [],
+  };
+  const start = OmpClient.prototype.start;
+  context.mock.method(
+    OmpClient.prototype,
+    'start',
+    async function (this: OmpClient, options: Parameters<OmpClient['start']>[0]) {
+      await start.call(this, options);
+      this.historyAvailable = true;
+    },
+  );
+  let gated = false;
+  let gateInspect: (() => void) | undefined;
+  context.mock.method(
+    OmpClient.prototype,
+    'history',
+    async function (operation: HistoryOperation = { action: 'inspect' }) {
+      operations.push(operation.action);
+      if (operation.action === 'navigate') throw new Error('native rewind must not run');
+      if (gated) {
+        gated = false;
+        await new Promise<void>((resolve) => (gateInspect = resolve));
+      }
+      return structuredClone(snapshot);
+    },
+  );
+  let prompted = false;
+  context.mock.method(OmpClient.prototype, 'prompt', () => {
+    prompted = true;
+    return Promise.resolve({ stopReason: 'end_turn' });
+  });
+  context.mock.method(OmpClient.prototype, 'cancel', async () => {
+    gateInspect?.();
+  });
+  await host.request({ type: 'connect' });
+  gated = true;
+  const posted = context.mock.method(view.webview, 'postMessage');
+  const pending = host.request({ type: 'prompt', text: 'interrupted' });
+  const deadline = Date.now() + 5000;
+  while (!gateInspect && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(gateInspect, 'the prompt must stop before the native send');
+  await host.request({ type: 'cancel' });
+  await pending;
+  const turn = host.status()!.turns[0]!;
+  assert.equal(turn.status, 'cancelled');
+  assert.equal(turn.history, undefined);
+  await host.request({ type: 'editPrompt', id: turn.id, text: 'revised' });
+  assert.deepEqual(host.status()!.turns, []);
+  assert.equal(prompted, false);
+  assert.ok(operations.every((operation) => operation === 'inspect'));
+  assert.equal(host.status()!.canHistory, true);
+  assert.ok(
+    posted.mock.calls.some(
+      (call) =>
+        JSON.stringify(call.arguments[0]) ===
+        JSON.stringify({ v: 1, type: 'draft', text: 'revised' }),
+    ),
+  );
+});
+
+test('a cancellation after the user entry is bound rewinds through native history', async (context) => {
+  const host = await setup(context);
+  const operations: string[] = [];
+  const snapshot: HistorySnapshot = {
+    sessionId: 'native-session',
+    fileName: 'native.jsonl',
+    leafId: null,
+    entries: [],
+  };
+  const start = OmpClient.prototype.start;
+  context.mock.method(
+    OmpClient.prototype,
+    'start',
+    async function (this: OmpClient, options: Parameters<OmpClient['start']>[0]) {
+      await start.call(this, options);
+      this.historyAvailable = true;
+    },
+  );
+  context.mock.method(
+    OmpClient.prototype,
+    'history',
+    async function (operation: HistoryOperation = { action: 'inspect' }) {
+      operations.push(operation.action);
+      if (operation.action === 'navigate') {
+        const target = snapshot.entries.findIndex((entry) => entry.id === operation.entryId);
+        snapshot.entries.splice(target);
+        snapshot.leafId = snapshot.entries.at(-1)?.id ?? null;
+      }
+      return structuredClone(snapshot);
+    },
+  );
+  let release: (() => void) | undefined;
+  let first = true;
+  context.mock.method(OmpClient.prototype, 'prompt', () => {
+    if (!first) return Promise.resolve({ stopReason: 'end_turn' });
+    first = false;
+    return new Promise((resolve) => {
+      release = () => resolve({ stopReason: 'cancelled' });
+    });
+  });
+  context.mock.method(OmpClient.prototype, 'cancel', async () => {
+    snapshot.entries.push({ id: 'entry-1', parentId: null, type: 'message', role: 'user' });
+    snapshot.leafId = 'entry-1';
+    release?.();
+  });
+  context.mock.method(OmpClient.prototype, 'fork', async () => ({ sessionId: 'fork' }));
+  context.mock.method(OmpClient.prototype, 'closeSession', async () => {});
+  await host.request({ type: 'connect' });
+  const pending = host.request({ type: 'prompt', text: 'interrupted' });
+  const deadline = Date.now() + 5000;
+  while (!release && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(release, 'the prompt must reach the native send before cancellation');
+  await host.request({ type: 'cancel' });
+  await pending;
+  const turn = host.status()!.turns[0]!;
+  assert.equal(turn.status, 'cancelled');
+  assert.equal(turn.history?.promptEntryId, 'entry-1');
+  await host.request({ type: 'editPrompt', id: turn.id, text: 'revised' });
+  assert.deepEqual(
+    host.status()!.turns.map((current) => [current.prompt, current.status]),
+    [['revised', 'completed']],
+  );
+  assert.equal(operations.filter((operation) => operation === 'navigate').length, 1);
+  assert.equal(host.status()!.canHistory, true);
+});
+
 for (const stage of stages) {
   test(`history interruption at ${stage} reopens without replay or file/review changes`, async (context) => {
     const current = await recoveryFixture(context, stage);

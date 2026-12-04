@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
-import { dom, messages, remembered, update, element, click, turn } from './webview-setup.js';
+import { dom, messages, remembered, update, element, click, input, turn } from './webview-setup.js';
 
 function tools() {
   return [
@@ -78,6 +78,36 @@ test('retry is available only on the last completed answer and preserves the pro
   assert.equal(dom.window.document.querySelectorAll('[data-action="retryTurn"]').length, 0);
   update({ canHistory: false, turns: [first, second] });
   assert.equal(dom.window.document.querySelectorAll('[data-action="retryTurn"]').length, 0);
+});
+
+test('cancelled last prompts stay editable and retryable without a native boundary', () => {
+  const stopped = {
+    ...turn([{ id: 'answer', kind: 'text', text: 'Partial' }]),
+    id: 'stopped',
+    status: 'cancelled',
+    history: undefined,
+  };
+  update({ turns: [stopped] });
+  assert.equal(element('[data-action="edit"]').getAttribute('aria-label'), 'Edit and Continue');
+  assert.equal(element('[data-action="retryTurn"]').getAttribute('aria-label'), 'Retry');
+  click('edit');
+  input('#history-prompt', 'revised');
+  click('applyEdit');
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'editPrompt',
+    id: 'stopped',
+    text: 'revised',
+  });
+  const later = { ...turn(), id: 'later' };
+  update({ turns: [stopped, later] });
+  assert.equal(dom.window.document.querySelector('[data-action="edit"][data-id="stopped"]'), null);
+  assert.equal(
+    dom.window.document.querySelector('[data-action="retryTurn"][data-id="stopped"]'),
+    null,
+  );
+  update({ canHistory: false, turns: [turn()] });
+  assert.equal(dom.window.document.querySelector('[data-action="edit"]'), null);
 });
 
 test('trailing compaction renders under the answer instead of collapsing it', () => {

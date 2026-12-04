@@ -61,6 +61,25 @@ const batch = z
 
 export const delegationRequest = z.union([batch, taskItem]);
 
+/**
+ * Explain why a delegation request is invalid. The union collapses both branch
+ * failures into one opaque `invalid_union` issue, so select the branch the
+ * payload is clearly shaped for and report that branch's paths and reasons.
+ */
+export function delegationRequestReason(input: unknown): string | undefined {
+  if (typeof input !== 'object' || input === null) {
+    const received = input === null ? 'null' : typeof input;
+    return `input expected object, received ${received}`;
+  }
+  if (Array.isArray(input)) return 'input expected object, received array';
+  const schema = 'tasks' in input ? batch : taskItem;
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return undefined;
+  return parsed.error.issues
+    .map((issue) => `${issue.path.join('.') || 'input'} ${issue.message}`)
+    .join('; ');
+}
+
 export type DelegationRequest = z.infer<typeof delegationRequest>;
 
 export const childToolNames = ['read', 'write', 'grep', 'glob', 'edit'] as const;

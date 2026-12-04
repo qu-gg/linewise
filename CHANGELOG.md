@@ -8,6 +8,10 @@
 - Add **Allow All Commands in This Session** to command approval cards. A second in-card confirmation records a host-owned grant bound to the exact session/owner; later ordinary commands run without another dialog while explicit deny/ask rules and the YOLO safety denylist still apply. The grant clears on Stop, disconnect, session change, reload, trust change, or history rollback and never covers files, fetch, browser actions or credentials.
 - Keep a finished turn's answer outside the collapsed activity when a snapcompact compaction is committed afterward; the compaction notice renders beneath the answer instead of hiding it.
 - Add a live **Owned Browser** editor tab that mirrors the focused session's current Playwright page with its URL, title and a bounded viewport PNG. It refreshes on browser changes and clears on Stop, **Close Owned Browser**, disconnect, session/owner switch, trust/root change or history rollback without polling while hidden; the mirror is read-only and exposes no CDP, page scripts or browser profile.
+- Fix cancelled prompts that never bound a native history entry. Edit and Continue restores the prompt as a draft locally, Retry resends it, and no native rewind is attempted; prompt-row actions also render for cancelled and failed last turns.
+- Keep native history controls available when a post-cancel history probe fails transiently. Only a lost capability update disables them.
+- Report delegated-task validation failures with the failing path and reason instead of the collapsed `input Invalid input`.
+- Raise the direct DOMPurify range to `^3.5.0` so the Monaco-resolved copy stays outside GHSA-hrxw-jjj6-2g2j.
 
 ## 0.2.1
 

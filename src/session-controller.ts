@@ -9,7 +9,7 @@ import type { HostTools } from './host-tools.js';
 import { setTurnChildren } from './session-children.js';
 import { configureSession, establishConnection } from './session-start.js';
 import { sessionRoots, type SessionRoots, type SessionSlot } from './session-roots.js';
-import { branchConversation, historyBoundary } from './conversation.js';
+import { branchSession, type BranchHost, type BranchOutcome } from './conversation.js';
 import { runPrompt, startTurn } from './session-prompt.js';
 import { applyNotification } from './session-presentation.js';
 import { hostSnapshot } from './host-snapshot.js';
@@ -407,38 +407,38 @@ export class SessionController extends HostOperations {
     id: string,
     boundary: 'before' | 'after',
     replacement?: string,
+    draftReplacement = false,
   ): Promise<void> {
     if (this.operation) throw new Error('Wait for the current operation before changing history.');
+    const host: BranchHost = {
+      client: this.client,
+      store: this.host.store,
+      session: () => this.session(),
+      closeBrowser: () => this.closeBrowser(),
+      adopt: (cloned, selected, before) => this.adopt(cloned, selected, before),
+    };
     this.clearGrants();
     const operation = this.beginOperation('history');
-    let selected: Turn | undefined;
+    let outcome: BranchOutcome | undefined;
     try {
-      await this.host.store.hydrate(this.session());
-      const target = historyBoundary(this.client, this.session(), id, boundary);
-      selected = target.selected;
-      await this.closeBrowser();
-      const cloned = await branchConversation(
-        this.host.store,
-        target,
-        boundary,
-        replacement !== undefined,
-      );
-      if (cloned) {
-        this.liveId = cloned.id;
-        this.savedId = cloned.id;
-        this.host.view.attachments.restore(cloned.id, selected, boundary === 'before');
-        this.host.focused(this);
-      }
+      outcome = await branchSession(host, id, boundary, replacement, draftReplacement);
     } finally {
       this.endOperation(operation);
     }
-    if (!selected) throw new Error('The history boundary is unavailable.');
-    if (replacement !== undefined)
-      await this.promptNow(replacement, false, turnAttachments(selected));
-    else if (boundary === 'before')
-      this.host.view.chat.post({ v: 1, type: 'draft', text: selected.prompt });
+    if (outcome?.detached && outcome.draft !== undefined)
+      this.host.view.attachments.restore(this.owner(), outcome.selected, true);
+    if (outcome?.send !== undefined)
+      await this.promptNow(outcome.send, false, turnAttachments(outcome.selected));
+    else if (outcome?.draft !== undefined) {
+      this.host.view.chat.post({ v: 1, type: 'draft', text: outcome.draft });
+      this.publish();
+    }
   }
-
+  adopt(cloned: SavedSession, selected: Turn, before: boolean): void {
+    this.liveId = this.savedId = cloned.id;
+    this.host.view.attachments.restore(cloned.id, selected, before);
+    this.host.focused(this);
+  }
   async retry(id: string): Promise<void> {
     await retryLastTurn(this.host.view, id, (turnId, prompt) =>
       this.branchHistory(turnId, 'before', prompt),

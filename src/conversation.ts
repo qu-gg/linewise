@@ -1,6 +1,12 @@
 import type { OmpClient } from './acp.js';
 import type { HistorySnapshot } from './history.js';
-import { cloneSession, reconcileHistory, type SavedSession, type StateStore } from './state.js';
+import {
+  cloneSession,
+  reconcileHistory,
+  type SavedSession,
+  type StateStore,
+  type Turn,
+} from './state.js';
 
 function verifiedTurn(session: SavedSession | undefined, id: string) {
   const index = session?.turns.findIndex((current) => current.id === id) ?? -1;
@@ -25,6 +31,79 @@ export function historyBoundary(
     boundary === 'before' ? target.history.promptEntryId : target.history.afterEntryId;
   if (!entryId) throw new Error('The requested history boundary is unavailable.');
   return { ...target, client, entryId };
+}
+
+/**
+ * A cancelled turn that never bound a native user entry has nothing to rewind:
+ * it can be removed locally and its prompt restored as a draft.
+ */
+export function revivableTurn(session: SavedSession | undefined, id: string) {
+  if (!session || session.historyTransition)
+    throw new Error('This prompt cannot be restored in the current history state.');
+  const index = session.turns.findIndex((current) => current.id === id);
+  const selected = session.turns[index];
+  if (!selected) throw new Error('That prompt is no longer in this session.');
+  if (selected.history)
+    throw new Error('This prompt has a native history boundary; edit it through history.');
+  if (selected.status !== 'cancelled' && selected.status !== 'failed')
+    throw new Error('Only a cancelled or failed prompt can be restored without native history.');
+  if (index !== session.turns.length - 1)
+    throw new Error('Restore a cancelled prompt before the conversation continues.');
+  return { session, index, selected };
+}
+
+export interface BranchHost {
+  client: OmpClient | undefined;
+  store: StateStore;
+  session(): SavedSession | undefined;
+  closeBrowser(): Promise<void>;
+  adopt(cloned: SavedSession, selected: Turn, before: boolean): void;
+}
+
+export interface BranchOutcome {
+  selected: Turn;
+  send?: string;
+  draft?: string;
+  detached: boolean;
+}
+
+/**
+ * Branch or revive a prompt. A cancelled turn without a native boundary is
+ * removed locally; everything else goes through native history.
+ */
+export async function branchSession(
+  host: BranchHost,
+  id: string,
+  boundary: 'before' | 'after',
+  replacement?: string,
+  draftReplacement = false,
+): Promise<BranchOutcome> {
+  await host.store.hydrate(host.session());
+  const current = host.session()?.turns.find((turn) => turn.id === id);
+  if (replacement !== undefined && !current?.history) {
+    const target = revivableTurn(host.session(), id);
+    await host.closeBrowser();
+    target.session.turns.splice(target.index, 1);
+    await host.store.save();
+    return {
+      selected: target.selected,
+      detached: true,
+      ...(draftReplacement ? { draft: replacement } : { send: replacement }),
+    };
+  }
+  const target = historyBoundary(host.client, host.session(), id, boundary);
+  await host.closeBrowser();
+  const cloned = await branchConversation(host.store, target, boundary, replacement !== undefined);
+  if (cloned) host.adopt(cloned, target.selected, boundary === 'before');
+  return {
+    selected: target.selected,
+    detached: false,
+    ...(replacement !== undefined
+      ? { send: replacement }
+      : boundary === 'before'
+        ? { draft: target.selected.prompt }
+        : {}),
+  };
 }
 
 interface BranchContext {

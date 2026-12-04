@@ -11,7 +11,8 @@ export async function retryLastTurn(
   branch: (id: string, prompt: string) => Promise<void>,
 ): Promise<void> {
   const selected = view.active()?.turns.at(-1);
-  if (!selected || selected.id !== id || selected.status !== 'completed' || !selected.prompt.trim())
-    throw new Error('Retry is available only for the last completed response.');
+  const finished = new Set(['completed', 'cancelled', 'failed']);
+  if (!selected || selected.id !== id || !finished.has(selected.status) || !selected.prompt.trim())
+    throw new Error('Retry is available only for the last finished prompt.');
   await view.editPrompt(id, () => branch(id, selected.prompt));
 }
