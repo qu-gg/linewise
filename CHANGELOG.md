@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
+
+Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#143](https://github.com/qu-gg/linewise/pull/143) — fix: recover cancelled prompts, readable delegation errors, patched DOMPurify
+- [#144](https://github.com/qu-gg/linewise/pull/144) — fix(ui): drop the persistent Optimal unavailable status line
+- [#145](https://github.com/qu-gg/linewise/pull/145) — feat(commands): add a session-scoped Allow All Commands grant
+- [#146](https://github.com/qu-gg/linewise/pull/146) — fix(chat): keep the answer visible under a trailing compaction
+- [#147](https://github.com/qu-gg/linewise/pull/147) — feat(browser): open the live owned browser in an editor tab
 
 ### Changes
 
