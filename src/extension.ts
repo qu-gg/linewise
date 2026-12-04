@@ -406,6 +406,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         readSession: false,
         tempWriteSession: false,
         writeSession: false,
+        commandsSession: false,
         tempRoot: null,
       },
       queued: [],

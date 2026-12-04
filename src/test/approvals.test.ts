@@ -164,3 +164,32 @@ test('the boolean request adapter allows only once and decision overflow fails c
   approvals.cancel();
   assert.deepEqual(await Promise.all(pending), Array(8).fill('skip'));
 });
+
+test('command session grants resolve only when the captured prompt offers them', async () => {
+  const approvals = new Approvals(() => {});
+  const command = (grants?: ApprovalPrompt['grants']): ApprovalPrompt => ({
+    kind: 'command',
+    title: 'Run command?',
+    summary: 'echo',
+    details: 'echo',
+    notice: 'Not sandboxed',
+    grants,
+  });
+  const granted = approvals.requestDecision(
+    command(['commands-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow', 'commands-session');
+  assert.equal(await granted, 'commands-session');
+  const unoffered = approvals.requestDecision(command(), new AbortController().signal, () => true);
+  approvals.decide(approvals.snapshot().approval!.id, 'allow', 'commands-session');
+  assert.equal(await unoffered, 'skip');
+  const once = approvals.requestDecision(
+    command(['commands-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow');
+  assert.equal(await once, 'allow');
+});

@@ -97,6 +97,7 @@ test('generic write grants cover outside paths and upgrade temp grants', () => {
     readSession: false,
     tempWriteSession: false,
     writeSession: true,
+    commandsSession: false,
     tempRoot: null,
   });
 });
@@ -107,6 +108,7 @@ test('presentation exposes active grants only while bound', () => {
     readSession: false,
     tempWriteSession: false,
     writeSession: false,
+    commandsSession: false,
     tempRoot: null,
   });
   grants.bind('session', 'owner');
@@ -116,6 +118,7 @@ test('presentation exposes active grants only while bound', () => {
     readSession: true,
     tempWriteSession: true,
     writeSession: false,
+    commandsSession: false,
     tempRoot: '/tmp',
   });
   grants.clear();
@@ -123,6 +126,30 @@ test('presentation exposes active grants only while bound', () => {
     readSession: false,
     tempWriteSession: false,
     writeSession: false,
+    commandsSession: false,
     tempRoot: null,
   });
+});
+
+test('command grants are session-bound, independent and cleared with identity', () => {
+  const grants = new SessionGrants();
+  grants.grantCommands();
+  assert.equal(grants.commandsAllowed(), false);
+  grants.bind('session', 'owner');
+  assert.equal(grants.commandsAllowed(), false);
+  grants.grantCommands();
+  assert.equal(grants.commandsAllowed(), true);
+  assert.equal(grants.readAllowed(), false);
+  assert.equal(grants.writeAllowed('/tmp/file', '/tmp'), false);
+  grants.bind('session', 'owner');
+  assert.equal(grants.commandsAllowed(), true);
+  grants.bind('other', 'owner');
+  assert.equal(grants.commandsAllowed(), false);
+  grants.grantCommands();
+  grants.clear();
+  assert.equal(grants.commandsAllowed(), false);
+  assert.equal(grants.presentation().commandsSession, false);
+  grants.bind('session', 'owner');
+  grants.grantCommands();
+  assert.equal(grants.presentation().commandsSession, true);
 });
