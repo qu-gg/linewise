@@ -31,4 +31,4 @@ sed -n '3,173p' src/model-routes.ts
 nl -ba src/model-routes.ts | sed -n '56,90p'
 ```
 
-The `read` tool accepts local regular files and directories, not URLs or internal URIs.
+The `read` tool accepts local regular files and directories, not URLs or internal URIs (`agent://`, `history://`, `proc://`, `omp://`, `xd://`, `file://`). Subagent output is returned by the `task` tool result; do not try to `read` it.
