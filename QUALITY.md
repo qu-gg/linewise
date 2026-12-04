@@ -32,6 +32,8 @@ The supported runner uses Xvfb, Openbox, and private D-Bus with isolated workben
 
 Native gates retain real OMP/parser, public VS Code providers, actual approval/question controls, owned pipe/PTY/browser/task lifecycle, inline hunk review, notebook/image transport, history/storage/restart, and all twelve hard-crash/reopen stages. Required gates cannot inherit a narrowed manual crash-stage filter. Fixture companions and observers are excluded from production VSIX files.
 
+Crash stages run with bounded parallelism so the twelve-stage gate does not serialize independent workbench restarts. `VS_OMP_CRASH_CONCURRENCY` overrides the default concurrency; it never narrows the stage set.
+
 Scripted providers must refuse real-provider fallback. A disposable workspace/profile/display is **not an OS sandbox**. Do not import user credentials/settings, interfere with unrelated processes, or use authentication retries to satisfy a test.
 
 ## Live Model Acceptance

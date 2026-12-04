@@ -18,7 +18,7 @@ import {
   inspectPackage,
   verifyDirectory,
 } from '../scripts/release.mjs';
-import { acceptanceArguments } from '../scripts/release-accept.mjs';
+import { acceptanceArguments, nodeGate } from '../scripts/release-accept.mjs';
 import { validateDestination, validateMaintainer, validateRun } from '../scripts/release-run.mjs';
 import { OMP_TESTED_VERSION, VSCODE_TESTED_VERSION } from '../scripts/version-policy.mjs';
 import { parse } from 'yaml';
@@ -215,6 +215,8 @@ test('local acceptance requires explicit manual and rollback acknowledgements', 
   );
   assert.throws(() => validateAcceptance({ ...acceptance, secret: 'must not upload' }, candidate));
 });
+test('release acceptance gates terminate a stalled child process', async () =>
+  assert.rejects(nodeGate(['-e', 'setInterval(() => {}, 1000)'], process.env, 50), /timed out/));
 
 test('candidate runs must be successful owner dispatches from this exact main commit', () => {
   const run = {

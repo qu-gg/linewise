@@ -11,10 +11,21 @@ if (major < 24 || (major === 24 && minor < 11)) {
   process.exit(1);
 }
 
+function label(script, args) {
+  const command = script === '--test' ? 'node --test' : script;
+  if (!args.length) return command;
+  const shown = args.slice(0, 2).join(' ');
+  return `${command} ${shown}${args.length > 2 ? ` +${args.length - 2}` : ''}`;
+}
+
 export function run(script, args = [], env = process.env) {
+  const step = label(script, args);
+  const started = Date.now();
+  console.log(`▶ ${step}`);
   const result = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit', env });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
+  console.log(`✓ ${step} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
 }
 
 const tasks = {
