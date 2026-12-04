@@ -7,6 +7,7 @@
 - Let the greyed **Optimal** row be the only unavailable signal in the OpenRouter Route picker. The persistent `Optimal unavailable: ...` status line and its CSS are removed; the disabled option keeps its reason in `title`, and a launch-time reset to Auto still surfaces its bounded notice.
 - Add **Allow All Commands in This Session** to command approval cards. A second in-card confirmation records a host-owned grant bound to the exact session/owner; later ordinary commands run without another dialog while explicit deny/ask rules and the YOLO safety denylist still apply. The grant clears on Stop, disconnect, session change, reload, trust change, or history rollback and never covers files, fetch, browser actions or credentials.
 - Keep a finished turn's answer outside the collapsed activity when a snapcompact compaction is committed afterward; the compaction notice renders beneath the answer instead of hiding it.
+- Add a live **Owned Browser** editor tab that mirrors the focused session's current Playwright page with its URL, title and a bounded viewport PNG. It refreshes on browser changes and clears on Stop, **Close Owned Browser**, disconnect, session/owner switch, trust/root change or history rollback without polling while hidden; the mirror is read-only and exposes no CDP, page scripts or browser profile.
 
 ## 0.2.1
 

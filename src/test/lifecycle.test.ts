@@ -9,6 +9,8 @@ import { fixture, Uri } from './vscode-fixture.js';
 const { StateStore } = await import('../state.js');
 const { MutationBroker } = await import('../mutations.js');
 const { HostTools } = await import('../host-tools.js');
+const vscode = await import('vscode');
+const { installPanels, panels } = await import('./panel-fixture.js');
 
 test('Close Owned Browser command revokes an idle connection without disconnecting', async (context) => {
   const host = await setup(context);
@@ -39,6 +41,19 @@ test('Open in VS Code Browser command forwards URLs and handles missing input', 
   const calls = fixture.commandCalls.length;
   await fixture.commands.get('omp.openInBrowser')!();
   assert.equal(fixture.commandCalls.length, calls);
+});
+
+test('Show Owned Browser command opens one live panel for the focused session', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'connect' });
+  installPanels(context, vscode);
+  await fixture.commands.get('omp.showBrowser')!();
+  assert.equal(panels.length, 1);
+  const panel = panels.at(-1)!;
+  assert.equal(panel.viewType, 'omp.browser');
+  assert.match(panel.webview.html, /No owned browser page is open/);
+  await fixture.commands.get('omp.showBrowser')!();
+  assert.equal(panels.length, 1);
 });
 
 test('workspace folder events revoke retained browser pages even between prompts', async (context) => {

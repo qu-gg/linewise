@@ -370,7 +370,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'resumeQueue',
       'keepAll',
       'discardAll',
-      'openInBrowser',
+      'showBrowser',
       'loadOlder',
     ]),
   }),

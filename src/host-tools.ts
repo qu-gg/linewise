@@ -58,7 +58,7 @@ export const toolConfiguration = {
 
 export class HostTools {
   private scope: ActiveScope | undefined;
-  private readonly browsers = new SessionBrowser();
+  readonly browsers = new SessionBrowser();
   private closing: Promise<void> | undefined;
   private failed = false;
   cleanupCause: unknown;

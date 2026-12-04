@@ -15,6 +15,17 @@ export interface BrowserOptions {
   launch?: Launch;
   exists?: (target: string) => boolean;
   approve(request: BrowserRequest, signal: AbortSignal): Promise<boolean>;
+  changed?: () => void;
+}
+
+export interface BrowserMirror {
+  pageId: string;
+  url: string;
+  title: string;
+  data: string;
+  mimeType: 'image/png';
+  revision: number;
+  untrusted: true;
 }
 
 const SYSTEM_BROWSERS = [
@@ -203,6 +214,7 @@ export class OwnedBrowser {
     });
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded' });
+      this.options.changed?.();
       return JSON.stringify({
         pageId,
         url: page.url(),
@@ -219,16 +231,34 @@ export class OwnedBrowser {
     if (input.action === 'read') return { ...(await snapshot(page)), untrusted: true };
     if (input.action === 'console')
       return { messages: this.messages.get(input.pageId), untrusted: true };
-    if (input.action === 'screenshot') {
-      const image = await page.screenshot({ type: 'png', fullPage: false, animations: 'disabled' });
-      if (image.length > 512 * 1024)
-        throw new Error('Screenshot exceeds 512 KiB; use a smaller viewport.');
-      return { data: image.toString('base64'), mimeType: 'image/png', untrusted: true };
-    }
+    if (input.action === 'screenshot')
+      return { data: await this.image(page), mimeType: 'image/png', untrusted: true };
     await this.change(page, input);
     return {
       pageId: 'pageId' in input ? input.pageId : undefined,
       url: page.url(),
+      untrusted: true,
+    };
+  }
+
+  private async image(page: Page): Promise<string> {
+    const image = await page.screenshot({ type: 'png', fullPage: false, animations: 'disabled' });
+    if (image.length > 512 * 1024)
+      throw new Error('Screenshot exceeds 512 KiB; use a smaller viewport.');
+    return image.toString('base64');
+  }
+
+  async mirror(revision: number): Promise<BrowserMirror | undefined> {
+    const latest = [...this.pages].reverse().find(([, page]) => !page.isClosed());
+    if (!latest) return;
+    const [pageId, page] = latest;
+    return {
+      pageId,
+      url: page.url(),
+      title: (await page.title()).slice(0, 1000),
+      data: await this.image(page),
+      mimeType: 'image/png',
+      revision,
       untrusted: true,
     };
   }
@@ -256,6 +286,7 @@ export class OwnedBrowser {
       default:
         await interact(page, input);
     }
+    this.options.changed?.();
   }
 
   async execute(
@@ -306,6 +337,7 @@ export class OwnedBrowser {
       await browser?.close();
       this.pages.clear();
       this.messages.clear();
+      this.options.changed?.();
     })();
     return this.closing;
   }
@@ -315,9 +347,25 @@ export class SessionBrowser {
   private current?: { owner: string; abort: AbortController; browser: OwnedBrowser };
   private closing?: Promise<void>;
   private busy = false;
+  private revisionValue = 0;
+  private readonly observers = new Set<() => void>();
 
   currentUrl(): string | undefined {
     return this.current?.browser.currentUrl();
+  }
+  onDidChange(listener: () => void): () => void {
+    this.observers.add(listener);
+    return () => {
+      this.observers.delete(listener);
+    };
+  }
+  async mirror(): Promise<BrowserMirror | undefined> {
+    const current = this.current;
+    if (!current) return;
+    const latest = await current.browser.mirror(this.revisionValue);
+    return latest && current === this.current
+      ? { ...latest, revision: this.revisionValue }
+      : undefined;
   }
   async bind(owner: string): Promise<void> {
     await this.closing;
@@ -340,6 +388,7 @@ export class SessionBrowser {
             executablePath: options.executablePath,
             headless: options.headless,
             approve: async () => false,
+            changed: this.changed,
           }),
         };
       }
@@ -352,10 +401,16 @@ export class SessionBrowser {
     }
   }
 
+  private changed = () => {
+    this.revisionValue += 1;
+    for (const listener of this.observers) listener();
+  };
+
   revoke(): Promise<void> {
     const current = this.current;
     this.current = undefined;
     current?.abort.abort();
+    this.changed();
     this.closing = Promise.all([this.closing, current?.browser.dispose()]).then(() => {});
     return this.closing;
   }

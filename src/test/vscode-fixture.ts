@@ -60,6 +60,7 @@ export class Range {
   ) {}
 }
 export const FileType = { File: 1, Directory: 2, SymbolicLink: 64 };
+export const ViewColumn = { Active: -1 };
 export const CodeActionTriggerKind = { Invoke: 1, Automatic: 2 };
 export class FileSystemError extends Error {
   static NoPermissions() {
@@ -159,7 +160,6 @@ export interface RemoteProfile {
   root: string;
   storage: string;
 }
-
 export const fixture = {
   disk: new Map<string, FixtureFile>(),
   documents: [] as Document[],

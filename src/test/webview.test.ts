@@ -42,12 +42,12 @@ test('composer preserves text, submits once, and blocks whitespace, busy and con
   assert.equal(messages.length, 1);
 });
 
-test('browser URL exposes an explicit integrated-tab action', () => {
+test('browser URL exposes an explicit owned-browser action', () => {
   update({ browserUrl: 'https://example.com/' });
-  click('openInBrowser');
-  assert.deepEqual(messages, [{ v: 1, type: 'openInBrowser' }]);
+  click('showBrowser');
+  assert.deepEqual(messages, [{ v: 1, type: 'showBrowser' }]);
   update({ browserUrl: '' });
-  assert.equal(dom.window.document.querySelector('[data-action="openInBrowser"]'), null);
+  assert.equal(dom.window.document.querySelector('[data-action="showBrowser"]'), null);
 });
 
 test('permission control opens an inline menu, confirms elevation and disables unsafe changes', () => {

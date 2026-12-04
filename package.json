@@ -127,6 +127,11 @@
         "icon": "$(globe)"
       },
       {
+        "command": "omp.showBrowser",
+        "title": "Linewise: Show Owned Browser",
+        "icon": "$(globe)"
+      },
+      {
         "command": "omp.inspectStorage",
         "title": "Linewise: Inspect Storage"
       },
