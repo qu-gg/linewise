@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Fix cancelled prompts that never bound a native history entry. Edit and Continue restores the prompt as a draft locally, Retry resends it, and no native rewind is attempted; prompt-row actions also render for cancelled and failed last turns.
+- Keep native history controls available when a post-cancel history probe fails transiently. Only a lost capability update disables them.
+- Report delegated-task validation failures with the failing path and reason instead of the collapsed `input Invalid input`.
+- Raise the direct DOMPurify range to `^3.5.0` so the Monaco-resolved copy stays outside GHSA-hrxw-jjj6-2g2j.
+
 ## 0.2.1
 
 Patch release for consistent live-session focus and action routing, clearer internal-URI read refusals, and bounded release acceptance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
