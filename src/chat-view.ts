@@ -90,14 +90,15 @@ export class ChatView {
 
   requestApprovalFor(owner: string): RequestApproval {
     const view = this.view;
-    return (prompt, signal, valid) => {
-      if (!view) return Promise.resolve(false);
-      return this.approvals.request(
+    return async (prompt, signal, valid) => {
+      if (!view) return false;
+      const decision = await this.approvals.requestDecision(
         prompt,
         signal,
         () => this.view === view && vscode.workspace.isTrusted && valid(),
         owner,
       );
+      return decision === 'commands-session' ? decision : decision === 'allow';
     };
   }
 

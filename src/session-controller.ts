@@ -503,8 +503,8 @@ export class SessionController extends HostOperations {
     return this.tools?.browserUrl();
   }
 
-  mirror = () => this.tools?.browserMirror() ?? Promise.resolve(undefined);
-  onDidChange = (listener: () => void) => this.tools?.onBrowserChanged(listener) ?? (() => {});
+  mirror = () => this.tools?.browsers.mirror() ?? Promise.resolve(undefined);
+  onDidChange = (listener: () => void) => this.tools?.browsers.onDidChange(listener) ?? (() => {});
 
   closeBrowser = () => this.tools?.closeBrowser() ?? Promise.resolve();
 

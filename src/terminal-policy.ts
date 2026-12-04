@@ -6,6 +6,13 @@ import { pathReason } from './file-policy.js';
 
 export const permissionMode = z.enum(['ask', 'rules', 'all', 'yolo']);
 export type PermissionMode = z.infer<typeof permissionMode>;
+
+export const approvalGrants = [
+  'read-session',
+  'temp-write-session',
+  'write-session',
+  'commands-session',
+] as const;
 export type CommandDecision = 'allow' | 'ask' | 'deny';
 
 export const shellInput = z
