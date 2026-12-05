@@ -99,6 +99,7 @@ export function engine(context: TestContext) {
   const dom = browserDocument(context);
   const state = {
     closed: false,
+    closeError: undefined as Error | undefined,
     image: Buffer.from('unit image'),
     actions: [] as string[],
     routes: [] as Array<(route: unknown) => Promise<void>>,
@@ -126,6 +127,11 @@ export function engine(context: TestContext) {
     return {
       newContext: async () => (context ??= fakeContext()),
       close: async () => {
+        if (state.closeError) {
+          const error = state.closeError;
+          state.closeError = undefined;
+          throw error;
+        }
         state.closed = true;
         for (const current of context?.pages ?? []) await current.close();
       },

@@ -253,20 +253,34 @@ export class OmpClient {
         child.once('spawn', resolve);
         child.once('error', reject);
       });
+      const streamError = (error: unknown) => {
+        this.log(`ACP stdio error: ${safeError(error)}`);
+        this.connection?.close();
+      };
+      child.stdin.on('error', streamError);
+      child.stdout.on('error', streamError);
+      child.stderr.on('error', streamError);
       const connection = createClientApp({
         ...this.handlers,
         update: async (notification) => {
-          if (notification.update.sessionUpdate === 'available_commands_update') {
-            this.historyAvailable = notification.update.availableCommands.some(
-              (command) => command.name === historyCommand,
+          if (!notification || typeof notification !== 'object') return;
+          const update = notification.update;
+          if (!update || typeof update !== 'object' || typeof update.sessionUpdate !== 'string')
+            return;
+          if (
+            update.sessionUpdate === 'available_commands_update' &&
+            Array.isArray(update.availableCommands)
+          ) {
+            this.historyAvailable = update.availableCommands.some(
+              (command) => command?.name === historyCommand,
             );
             advertised();
             notification = {
               ...notification,
               update: {
-                ...notification.update,
-                availableCommands: notification.update.availableCommands.filter(
-                  (command) => command.name !== historyCommand,
+                ...update,
+                availableCommands: update.availableCommands.filter(
+                  (command) => command?.name !== historyCommand,
                 ),
               },
             };
@@ -426,7 +440,11 @@ export class OmpClient {
     this.stopping = (async () => {
       child.kill(immediate ? 'SIGKILL' : 'SIGTERM');
       this.connection?.close();
-      child.stdin.end();
+      try {
+        child.stdin.end();
+      } catch (error) {
+        this.log(`ACP stdin close failed: ${safeError(error)}`);
+      }
       const timer = setTimeout(() => child.kill('SIGKILL'), 3_000);
       try {
         await this.exit;

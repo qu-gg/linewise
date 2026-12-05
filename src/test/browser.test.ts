@@ -471,6 +471,29 @@ test('registered browser uses the actual prompt broker, explicit consent and ima
   assert.equal(state.closed, true);
 });
 
+test('a failed browser close clears authority for the next bind and reports once', async (context) => {
+  const { state } = engine(context);
+  const browser = new SessionBrowser();
+  context.after(async () => {
+    state.closeError = undefined;
+    await browser.revoke().catch(() => {});
+  });
+  await browser.execute(
+    'session-a/root',
+    { action: 'open', url: 'https://example.com/' },
+    { signal: new AbortController().signal, approve: async () => true },
+  );
+  state.closeError = new Error('fixture close failure');
+  await assert.rejects(browser.revoke(), /fixture close failure/);
+  await browser.execute(
+    'session-a/root',
+    { action: 'open', url: 'https://example.com/next' },
+    { signal: new AbortController().signal, approve: async () => true },
+  );
+  await browser.revoke();
+  assert.equal(browser.currentUrl(), undefined);
+});
+
 async function noWrites(): Promise<never> {
   throw new Error('No writes');
 }

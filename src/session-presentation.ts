@@ -14,11 +14,20 @@ export function applyNotification(
   commands: string[],
   connecting: boolean,
 ) {
+  if (!notification || typeof notification !== 'object') return commands;
   if (notification.sessionId !== client.sessionId) return commands;
   const update = notification.update;
-  if (update.sessionUpdate === 'config_option_update') client.configOptions = update.configOptions;
-  if (update.sessionUpdate === 'available_commands_update')
-    commands = update.availableCommands.map((command) => command.name);
+  if (!update || typeof update !== 'object' || typeof update.sessionUpdate !== 'string')
+    return commands;
+  if (update.sessionUpdate === 'config_option_update' && Array.isArray(update.configOptions))
+    client.configOptions = update.configOptions;
+  if (
+    update.sessionUpdate === 'available_commands_update' &&
+    Array.isArray(update.availableCommands)
+  )
+    commands = update.availableCommands
+      .filter((command) => command && typeof command.name === 'string')
+      .map((command) => command.name);
   applyUsage(session, update, connecting);
   if (current) {
     const model = client.configOptions.find((option) => option.id === 'model')?.currentValue;

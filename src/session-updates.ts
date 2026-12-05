@@ -76,21 +76,25 @@ function updateAgent(
   commands: readonly string[],
   model?: string,
 ): void {
-  if (update.content.type === 'text') {
+  const content = update.content;
+  if (!content || typeof content !== 'object') return;
+  if (content.type === 'text') {
+    if (typeof content.text !== 'string') return;
     appendChunk(
       current,
       update.sessionUpdate === 'agent_thought_chunk' ? 'thought' : 'text',
-      stripVTControlCharacters(update.content.text),
+      stripVTControlCharacters(content.text),
       update.messageId ?? undefined,
       { model: outputModel(current.prompt, commands, model) },
     );
-  } else if (update.content.type === 'image') {
+  } else if (content.type === 'image') {
+    if (typeof content.mimeType !== 'string' || typeof content.data !== 'string') return;
     pauseTextStream(current);
     addImage(
       current,
       `image:agent:${update.messageId ?? randomUUID()}`,
       update.sessionUpdate === 'agent_thought_chunk' ? 'Thought image' : 'Agent image',
-      update.content,
+      content,
     );
   }
 }
@@ -104,6 +108,16 @@ function updatePlan(
   current: Turn,
   update: Extract<SessionNotification['update'], { sessionUpdate: 'plan' }>,
 ) {
+  if (!Array.isArray(update.entries)) return;
+  if (
+    !update.entries.every(
+      (entry) =>
+        entry &&
+        typeof entry.content === 'string' &&
+        ['pending', 'in_progress', 'completed'].includes(entry.status),
+    )
+  )
+    return;
   const entries = update.entries
     .slice(0, 100)
     .map(({ content, status }) => ({ content: content.slice(0, 2048), status }));
@@ -122,8 +136,19 @@ function updateCompaction(
   current: Turn,
   update: Extract<SessionNotification['update'], { sessionUpdate: 'compaction_update' }>,
 ) {
+  if (typeof update.compactionId !== 'string') return;
+  if (update.error !== undefined && typeof update.error !== 'string') return;
+  if (update.status !== undefined && typeof update.status !== 'string') return;
+  if (
+    update.summary !== undefined &&
+    (!Array.isArray(update.summary) ||
+      !update.summary.every(
+        (item) => item && typeof item === 'object' && typeof item.type === 'string',
+      ))
+  )
+    return;
   const summary = (update.summary ?? [])
-    .flatMap((item) => (item.type === 'text' ? [item.text] : []))
+    .flatMap((item) => (item.type === 'text' && typeof item.text === 'string' ? [item.text] : []))
     .join('\n')
     .slice(0, 16_000);
   const id = `compaction:${update.compactionId}`;
@@ -159,21 +184,31 @@ function updateToolContent(
     { sessionUpdate: 'tool_call' | 'tool_call_update' }
   >,
 ): void {
-  if (!update.content) return;
+  if (!Array.isArray(update.content)) return;
   const text = update.content
-    .flatMap((item) =>
-      item.type === 'content' && item.content.type === 'text' ? [item.content.text] : [],
-    )
+    .flatMap((item) => {
+      if (!item || typeof item !== 'object' || item.type !== 'content') return [];
+      const content = item.content;
+      if (!content || typeof content !== 'object') return [];
+      return content.type === 'text' && typeof content.text === 'string' ? [content.text] : [];
+    })
     .join('\n')
     .slice(0, 16_000);
   if (text) block.text = text;
   for (const item of update.content) {
-    if (item.type !== 'content' || item.content.type !== 'image') continue;
+    if (!item || typeof item !== 'object' || item.type !== 'content') continue;
+    const content = item.content;
+    if (!content || typeof content !== 'object') continue;
+    if (content.type !== 'image' || typeof content.mimeType !== 'string') continue;
     addImage(
       current,
       `image:tool:${update.toolCallId}`,
-      update.title ?? update.name ?? 'Tool result',
-      item.content,
+      typeof update.title === 'string'
+        ? update.title
+        : typeof update.name === 'string'
+          ? update.name
+          : 'Tool result',
+      content,
     );
     break;
   }
@@ -186,11 +221,23 @@ function updateTool(
     { sessionUpdate: 'tool_call' | 'tool_call_update' }
   >,
 ) {
+  if (!update || typeof update !== 'object' || typeof update.toolCallId !== 'string') return;
+  if (
+    update.content !== undefined &&
+    (!Array.isArray(update.content) ||
+      !update.content.every((item) => item && typeof item === 'object'))
+  )
+    return;
   const block = ensureToolBlock(current, update.toolCallId);
-  block.title = update.title ?? block.title ?? update.name ?? 'Tool';
-  block.status = update.status ?? block.status ?? 'in_progress';
-  block.toolKind = update.kind ?? block.toolKind;
-  toolInput(block, update.rawInput, update.name);
+  block.title =
+    (typeof update.title === 'string' && update.title) ||
+    block.title ||
+    (typeof update.name === 'string' && update.name) ||
+    'Tool';
+  block.status =
+    (typeof update.status === 'string' && update.status) || block.status || 'in_progress';
+  block.toolKind = (typeof update.kind === 'string' && update.kind) || block.toolKind;
+  toolInput(block, update.rawInput, typeof update.name === 'string' ? update.name : undefined);
   updateToolContent(current, block, update);
 }
 
@@ -203,5 +250,11 @@ function toolInput(block: ChatBlock, input: unknown, name?: string | null) {
     typeof input.command === 'string'
   )
     block.command = input.command.slice(0, 16_000);
-  if (input !== undefined) block.input = JSON.stringify(input, null, 2).slice(0, 16_000);
+  if (input !== undefined) {
+    try {
+      block.input = JSON.stringify(input, null, 2).slice(0, 16_000);
+    } catch {
+      block.input = undefined;
+    }
+  }
 }

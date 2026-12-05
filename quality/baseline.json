@@ -100,6 +100,42 @@
         "fileLines": 508
       }
     },
+    "src/acp.ts::OmpClient.start#1": {
+      "reason": "Start now installs bounded stdio failure handlers and rejects malformed session-update notifications before forwarding them.",
+      "max": {
+        "functionLines": 93
+      }
+    },
+    "src/session-presentation.ts::applyNotification#1": {
+      "reason": "Malformed ACP notifications are rejected before config, command, usage or turn mutation.",
+      "max": {
+        "cyclomatic": 14
+      }
+    },
+    "src/session-updates.ts::updateAgent#1": {
+      "reason": "Agent text and image updates validate their runtime content shape before touching blocks.",
+      "max": {
+        "cyclomatic": 12
+      }
+    },
+    "src/session-updates.ts::updateCompaction#1": {
+      "reason": "Compaction updates validate identity, summary and status before replacing the bounded marker.",
+      "max": {
+        "cyclomatic": 15
+      }
+    },
+    "src/session-updates.ts::updateToolContent#1": {
+      "reason": "Tool output updates reject malformed content items before text or image mutation.",
+      "max": {
+        "cyclomatic": 13
+      }
+    },
+    "src/session-updates.ts::updateTool#1": {
+      "reason": "Tool updates validate call identity and content shape before creating or patching a block.",
+      "max": {
+        "cyclomatic": 18
+      }
+    },
     "src/state.ts::StateStore.persistedSessions#1": {
       "reason": "PERF-01-4 decides per session whether older turns page to a transcript file, stay as a bounded window, or are cleared after hydration without deleting unreadable data.",
       "max": {

@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { SessionNotification } from '@agentclientprotocol/sdk';
+import type { OmpClient } from '../acp.js';
+import { applyNotification } from '../session-presentation.js';
+import type { SavedSession, Turn } from '../state.js';
+import { updateTurn } from '../session-updates.js';
+
+const client = { sessionId: 'session', configOptions: [] } as unknown as OmpClient;
+const session = { id: 'session', turns: [] } as unknown as SavedSession;
+
+function turn(): Turn {
+  return { id: 'turn', prompt: 'test', startedAt: 1, status: 'running', blocks: [] };
+}
+
+test('malformed session notifications are ignored without mutating the turn', () => {
+  const current = turn();
+  const malformed = [
+    null,
+    { sessionId: 'session', update: null },
+    { sessionId: 'session', update: { sessionUpdate: 'agent_message_chunk', content: null } },
+    {
+      sessionId: 'session',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 42 } },
+    },
+    { sessionId: 'session', update: { sessionUpdate: 'plan', entries: 'not-an-array' } },
+    {
+      sessionId: 'session',
+      update: { sessionUpdate: 'plan', entries: [{ content: 1, status: 'pending' }] },
+    },
+    { sessionId: 'session', update: { sessionUpdate: 'tool_call', content: [] } },
+    {
+      sessionId: 'session',
+      update: { sessionUpdate: 'tool_call', toolCallId: 'tool', content: {} },
+    },
+    { sessionId: 'session', update: { sessionUpdate: 'compaction_update', summary: {} } },
+    {
+      sessionId: 'session',
+      update: { sessionUpdate: 'config_option_update', configOptions: 'no' },
+    },
+    {
+      sessionId: 'session',
+      update: { sessionUpdate: 'available_commands_update', availableCommands: 'no' },
+    },
+  ];
+  for (const notification of malformed) {
+    const commands = applyNotification(
+      client,
+      session,
+      current,
+      notification as SessionNotification,
+      ['context'],
+      false,
+    );
+    assert.deepEqual(commands, ['context']);
+  }
+  assert.deepEqual(current.blocks, []);
+  assert.deepEqual(client.configOptions, []);
+  assert.equal(current.revision, undefined);
+});
+
+test('circular tool input is ignored instead of escaping the update handler', () => {
+  const current = turn();
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  updateTurn(
+    current,
+    { sessionUpdate: 'tool_call', toolCallId: 'tool', title: 'Tool', rawInput: circular },
+    [],
+  );
+  assert.equal(current.blocks[0]!.input, undefined);
+});
