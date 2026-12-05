@@ -26,6 +26,8 @@
 
 - Enforce the delegated child workspace boundary on `edit`: every hashline/file target is canonicalized and refused before execution when it is outside the child root, a symlink escape, traversal, or a private artifact path. Inside-workspace edits still flow to the parent review journal with `provenance.child`.
 
+- Rebuild the review `PathGuard` root set on workspace-folder changes. Removed roots immediately classify as outside, and pending changes under a removed root are marked `conflict` so they are not offered for application; symlink canonicalization and control-path refusals remain in the guard.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

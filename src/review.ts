@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { PathGuard, assertNotControlPath, canonicalTempRoot } from './path-guard.js';
+import {
+  PathGuard,
+  assertNotControlPath,
+  canonicalFsPath,
+  canonicalTempRoot,
+  isInsideRoot,
+} from './path-guard.js';
 import { hunkIdentities, resolveHunk, reviewHunks } from './review-hunks.js';
 import type {
   Approval,
@@ -438,6 +444,24 @@ export class ReviewJournal {
       if (current === applied) await this.files.replace(change.path, applied, change.before);
       this.changes = this.changes.filter((candidate) => candidate.id !== change.id);
       await this.persist(this.list());
+    });
+  }
+
+  async invalidateRemovedRoots(roots: readonly string[]): Promise<void> {
+    return this.serial(async () => {
+      const removed = await Promise.all(
+        roots.map((root) => canonicalFsPath(root).catch(() => path.resolve(root))),
+      );
+      let changed = false;
+      for (const change of this.changes) {
+        if (
+          images(change).some((image) => removed.some((root) => isInsideRoot(root, image.path)))
+        ) {
+          change.state = 'conflict';
+          changed = true;
+        }
+      }
+      if (changed) await this.persist(this.list());
     });
   }
 

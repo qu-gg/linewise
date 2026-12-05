@@ -92,6 +92,8 @@ export class HostView {
   readonly files: WorkspaceFiles;
   readonly journal: ReviewJournal;
   private readonly editor: ReviewEditor;
+  private readonly guard: PathGuard;
+  private workspaceRoots: string[] = [];
   private readonly changesCache = new ChangesCache<ReturnType<typeof reviewSummary>[]>();
   private readonly persistence: SaveDebouncer;
   private readonly refreshes: TaskDebouncer;
@@ -136,9 +138,11 @@ export class HostView {
       vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/'),
     );
     const roots = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? [];
+    this.workspaceRoots = roots;
+    this.guard = new PathGuard(roots);
     this.journal = new ReviewJournal(
       this.files,
-      new PathGuard(roots),
+      this.guard,
       async () => false,
       async (changes) => {
         this.store.data.changes = [...changes];
@@ -190,6 +194,7 @@ export class HostView {
       vscode.workspace.onDidChangeTextDocument(refresh),
       vscode.window.onDidChangeActiveTextEditor(() => this.chat.publish()),
       vscode.workspace.onDidChangeConfiguration(() => this.chat.publish()),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this.updateWorkspaceRoots()),
       ...(vscode.workspace.onDidGrantWorkspaceTrust
         ? [vscode.workspace.onDidGrantWorkspaceTrust(() => this.clearGrants())]
         : []),
@@ -306,6 +311,19 @@ export class HostView {
 
   async flushPersistence(): Promise<void> {
     await this.persistence.flush();
+  }
+
+  private updateWorkspaceRoots(): void {
+    void this.rebuildWorkspaceRoots();
+  }
+
+  private async rebuildWorkspaceRoots(): Promise<void> {
+    const next = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? [];
+    const removed = this.workspaceRoots.filter((root) => !next.includes(root));
+    this.workspaceRoots = next;
+    this.guard.setWorkspaceRoots(next);
+    if (removed.length) await this.journal.invalidateRemovedRoots(removed);
+    this.refreshes.schedule();
   }
 
   async preflight(

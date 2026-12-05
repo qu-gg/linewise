@@ -47,9 +47,9 @@
       }
     },
     "src/review.ts": {
-      "reason": "PERF-01-3 caches review hunks and line stats by change revision while preserving pending images and folding external formatter/user changes into the same serialized owner; owner-aware read/write/move grants add bounded session resolution.",
+      "reason": "PERF-01-3 caches review hunks and line stats by change revision while preserving pending images and folding external formatter/user changes into the same serialized owner; owner-aware read/write/move grants add bounded session resolution, and removed workspace roots invalidate pending changes.",
       "max": {
-        "fileLines": 635
+        "fileLines": 659
       }
     },
     "src/review.ts::ReviewJournal.commit#1": {
@@ -72,9 +72,9 @@
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard.",
       "max": {
-        "fileLines": 573
+        "fileLines": 591
       }
     },
     "src/host-tools.ts": {

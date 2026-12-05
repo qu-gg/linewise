@@ -21,9 +21,10 @@ export async function fixture() {
   let saved: readonly Change[] = [];
   let approvals = 0;
   let allowed = false;
+  const guard = new PathGuard([root]);
   const journal = new ReviewJournal(
     files,
-    new PathGuard([root]),
+    guard,
     async () => {
       approvals++;
       return allowed;
@@ -38,6 +39,7 @@ export async function fixture() {
     data,
     files,
     journal,
+    guard,
     saved: () => saved,
     approvals: () => approvals,
     allow: () => {
