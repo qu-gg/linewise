@@ -6,8 +6,10 @@ Status: **delegation with read, write, and edit child tools plus parent-reviewed
 workspace, plus `edit`; writes and edits enter the parent review gate with an
 opaque child session id. Shells, terminals, fetch, browser, ask, task, rename,
 code actions, notebook edits, todo, and memory tools are refused before
-execution. The parent turn shows a bounded child roster and transcript; there is
-still no per-child Stop, independent child owner, or separate child review.
+execution. The parent turn shows a bounded child roster whose status is
+reconciled from the runtime subagent lifecycle (`completed`, `failed`,
+`aborted`); there is still no per-child Stop, independent child owner, or
+separate child review.
 
 This document is the ownership contract for the enabled slice and the remaining
 enablement prerequisites. It does not treat an upstream setting such as
@@ -78,7 +80,8 @@ Linewise cannot currently represent:
 - a child abort or revival that does not terminate the whole OMP process.
 
 The extension's `session/update` handler also ignores non-parent session IDs.
-The guard instead appends bounded child events to a private per-prompt file, and
+The guard instead appends bounded child events (opaque session id plus the
+runtime task id from the child session file) to a private per-prompt file, and
 the parent turn stores a bounded child roster/transcript. This is diagnostic
 data, not a second ACP transcript or child review.
 
@@ -141,9 +144,12 @@ parent `task` call may be blocking or asynchronous; `proc://<id>` and Agent Hub
 actions can target a descendant.
 
 Linewise has one `AbortController`, one ACP request lifecycle, and one owned
-OMP process. `finish()` retires the single `HostTools` scope. A blocking child
+OMP process. `finish()` retires the single `HostTools` scope and retires the
+child registry, marking any child still running as `stopped`. A blocking child
 ends with the parent turn; there is no per-descendant kill, child tombstone, or
-revival. The enabled slice does not claim async background children.
+revival. Per-child Stop needs an upstream ACP child-abort route; the extension
+API can abort only the current session. The enabled slice does not claim async
+background children.
 
 ## Review ownership and merge policy
 
@@ -168,7 +174,10 @@ subagent tree. That is aggregate cost, not a child transcript, child context
 window, child review, or child control surface. Linewise displays the parent
 transcript, parent footer, a bounded runtime-reported child summary, and a
 bounded guard-recorded roster/transcript (eight children, 32 events each, 4000
-characters per event). The roster is not a full child ACP transcript.
+characters per event). Roster status is updated from the shared
+`task:subagent:lifecycle` channel (`completed`, `failed`, `aborted` → stopped)
+and merged by the runtime task id; the roster is not a full child ACP
+transcript.
 
 ## Concurrency, cost, privacy, and retention
 
@@ -190,15 +199,18 @@ The parent `task` result appends a bounded summary from OMP's
 window, and input/output usage when reported. Missing fields are hidden rather
 than zeroed; aggregate parent usage is not copied into per-child lines. The
 guard also appends a bounded child roster/transcript to the parent turn; it is
-cleared at the next prompt, capped at eight children and 32 events per child,
-and is not a separate retention or export policy.
+retained with that turn, capped at eight children and 32 events per child, and
+is deleted with the turn/session by the existing retention flow. It is not a
+separate child record, export, or artifact policy.
 
 The summary is part of the parent task result, so it inherits that conversation's
 storage, retention, export, and deletion rules; no separate child record or
 artifact is written. It is appended once from the settled result, so rerender or
 resume does not double count. Parent Stop owns the child tree; the native fixture
 starts two delayed children and verifies both abort, while foreign child updates
-remain ignored by the parent turn.
+remain ignored by the parent turn. A child still running when the parent scope
+retires is recorded as `stopped`; a late lifecycle or transcript event cannot
+update the retired turn.
 
 For Linewise, write-capable delegation would need explicit answers for:
 
@@ -236,7 +248,9 @@ contract checkouts are not authoritative.
 The enabled slice is available. Later tool-parity work still needs:
 
 1. A parent-owned child registry with live status and exact per-child Stop,
-   terminal, browser, and process cleanup.
+   terminal, browser, and process cleanup. The registry, bounded roster,
+   lifecycle status, and parent-Stop retirement are enabled; exact per-child
+   Stop still needs an upstream ACP child-abort route.
 2. Child approval attenuation for terminal/web/browser routes that never
    silently inherits `Allow All`/`YOLO`, file/browser/fetch grants, or parent
    credentials.

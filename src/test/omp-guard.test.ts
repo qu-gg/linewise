@@ -40,7 +40,11 @@ type ToolGuard = (
 
 type ChildStart = (
   event?: unknown,
-  context?: { cwd: string; agent?: { kind: 'main' | 'sub' } },
+  context?: {
+    cwd: string;
+    agent?: { kind: 'main' | 'sub' };
+    sessionManager?: { getSessionId(): string; getSessionFile?(): string | undefined };
+  },
 ) => Promise<void>;
 type ChildBefore = (
   event: { systemPrompt: string },
@@ -60,7 +64,7 @@ type Lifecycle = (
   context?: {
     cwd: string;
     agent?: { kind: 'main' | 'sub' };
-    sessionManager?: { getSessionId(): string };
+    sessionManager?: { getSessionId(): string; getSessionFile?(): string | undefined };
   },
 ) => void;
 
@@ -164,22 +168,32 @@ async function delegatedGuardChecks(options: {
 async function childLifecycleChecks(
   directory: string,
   artifacts: string,
+  start: ChildStart,
   messageEnd: Lifecycle,
-  agentEnd: Lifecycle,
+  lifecycle: (data: unknown) => void,
 ) {
   const child = {
     cwd: directory,
     agent: { kind: 'sub' as const },
-    sessionManager: { getSessionId: () => 'child-1' },
+    sessionManager: {
+      getSessionId: () => 'child-1',
+      getSessionFile: () => '/tmp/sessions/TaskAlpha.jsonl',
+    },
   };
+  await start({}, child);
   messageEnd({ message: { content: [{ type: 'text', text: 'CHILD_COMPLETE' }] } }, child);
   messageEnd({ message: { content: 'CHILD_STRING' } }, child);
   messageEnd({ message: { content: 42 } }, child);
   messageEnd({}, child);
   messageEnd({ message: { content: 'not a child' } }, { cwd: directory });
-  agentEnd({}, child);
-  let recorded: { kind: string; text?: string }[] = [];
-  for (let attempt = 0; attempt < 50 && recorded.length < 3; attempt++) {
+  lifecycle({ id: 'TaskAlpha', status: 'completed' });
+  lifecycle({ id: 'TaskBeta', status: 'failed' });
+  lifecycle({ id: 'TaskGamma', status: 'aborted' });
+  lifecycle({ id: 'bad id/with spaces', status: 'completed' });
+  lifecycle({ id: 'TaskIgnored', status: 'started' });
+  await childStatusEdgeCases(child, start, lifecycle);
+  let recorded: { kind: string; text?: string; taskId?: string; status?: string }[] = [];
+  for (let attempt = 0; attempt < 50 && recorded.length < 6; attempt++) {
     try {
       recorded = (await readFile(path.join(artifacts, 'mutations', 'children.jsonl'), 'utf8'))
         .trim()
@@ -189,17 +203,62 @@ async function childLifecycleChecks(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    if (recorded.length < 3) await new Promise((resolve) => setTimeout(resolve, 10));
+    if (recorded.length < 6) await new Promise((resolve) => setTimeout(resolve, 10));
   }
   assert.ok(recorded.some((record) => record.kind === 'text' && record.text === 'CHILD_COMPLETE'));
   assert.ok(recorded.some((record) => record.kind === 'text' && record.text === 'CHILD_STRING'));
-  assert.ok(recorded.some((record) => record.kind === 'done'));
+  assert.ok(recorded.some((record) => record.kind === 'start' && record.taskId === 'TaskAlpha'));
+  assert.ok(
+    recorded.some(
+      (record) =>
+        record.kind === 'done' && record.taskId === 'TaskAlpha' && record.status === 'completed',
+    ),
+  );
+  assert.ok(
+    recorded.some(
+      (record) =>
+        record.kind === 'done' && record.taskId === 'TaskBeta' && record.status === 'failed',
+    ),
+  );
+  assert.ok(
+    recorded.some(
+      (record) =>
+        record.kind === 'done' && record.taskId === 'TaskGamma' && record.status === 'stopped',
+    ),
+  );
+  assert.ok(!recorded.some((record) => record.taskId === 'TaskIgnored'));
   const blocked = path.join(directory, 'blocked');
   await writeFile(blocked, 'x');
   process.env.VS_OMP_ARTIFACTS_ROOT = blocked;
   messageEnd({ message: { content: 'blocked' } }, child);
+  lifecycle({ id: 'TaskBlocked', status: 'completed' });
   process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
   await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
+async function childStatusEdgeCases(
+  child: NonNullable<Parameters<ChildStart>[1]>,
+  start: ChildStart,
+  lifecycle: (data: unknown) => void,
+) {
+  lifecycle(null);
+  lifecycle({ status: 'completed' });
+  const root = process.env.VS_OMP_ARTIFACTS_ROOT;
+  delete process.env.VS_OMP_ARTIFACTS_ROOT;
+  lifecycle({ id: 'TaskNoRoot', status: 'completed' });
+  if (root === undefined) delete process.env.VS_OMP_ARTIFACTS_ROOT;
+  else process.env.VS_OMP_ARTIFACTS_ROOT = root;
+  await start({}, { ...child, sessionManager: { getSessionId: () => 'child-2' } });
+  await start(
+    {},
+    {
+      ...child,
+      sessionManager: {
+        getSessionId: () => 'child-3',
+        getSessionFile: () => '/tmp/bad name.jsonl',
+      },
+    },
+  );
 }
 
 async function scopedShell(directory: string, guard: ToolGuard) {
@@ -266,7 +325,7 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
   let before!: ChildBefore;
   let result!: ToolResult;
   let messageEnd!: Lifecycle;
-  let agentEnd!: Lifecycle;
+  let lifecycle!: (data: unknown) => void;
   await installGuard(
     {
       registerTool: () => {},
@@ -278,7 +337,11 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
         else if (event === 'tool_call') guard = handler as typeof guard;
         else if (event === 'tool_result') result = handler as unknown as typeof result;
         else if (String(event) === 'message_end') messageEnd = handler as unknown as Lifecycle;
-        else if (String(event) === 'agent_end') agentEnd = handler as unknown as Lifecycle;
+      },
+      events: {
+        on: (channel: string, handler: (data: unknown) => void) => {
+          if (channel === 'task:subagent:lifecycle') lifecycle = handler;
+        },
       },
       setActiveTools: async (names) => {
         tools = names;
@@ -306,6 +369,6 @@ test('installed guard pins tools and refuses private artifacts, symlink aliases 
     activeTools: () => tools,
     artifacts,
   });
-  await childLifecycleChecks(directory, artifacts, messageEnd, agentEnd);
+  await childLifecycleChecks(directory, artifacts, start, messageEnd, lifecycle);
   guardResultChecks(result);
 });

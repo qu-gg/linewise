@@ -6,7 +6,11 @@ import type { ReviewJournal } from './review.js';
 import type { WorkspaceFiles } from './workspace.js';
 import type { ToolScope } from './cleanup-recovery.js';
 
-export type ChildScope = ToolScope & { registry?: ChildRegistry; reads: Set<string> };
+export type ChildScope = ToolScope & {
+  registry?: ChildRegistry;
+  reads: Set<string>;
+  publishChildren?: (turnId: string, children: ChildEntry[]) => void;
+};
 
 function usable(scope: ChildScope): boolean {
   return (
@@ -39,14 +43,16 @@ export async function startChildRegistry<T extends ChildScope>(
   directory: string,
   onChildren: (turnId: string, children: ChildEntry[]) => void,
 ): Promise<void> {
+  scope.publishChildren = onChildren;
   scope.registry = new ChildRegistry(directory, (children) => {
-    if (scope.valid()) onChildren(scope.turnId ?? '', children);
+    if (scope.valid()) scope.publishChildren?.(scope.turnId ?? '', children);
   });
   await scope.registry.start();
 }
 
 export function stopChildRegistry(scope: ChildScope | undefined): void {
-  scope?.registry?.stop();
+  const children = scope?.registry?.retire() ?? [];
+  if (scope && children.length) scope.publishChildren?.(scope.turnId ?? '', children);
 }
 
 export async function readBridged(
