@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Document, fixture, seedFile, Uri } from './vscode-fixture.js';
 import { setup, pendingApproval, approveNext } from './extension-setup.js';
-import { transport } from './acp-fixture.js';
+import { OmpClient, transport } from './acp-fixture.js';
 import { TerminalManager } from '../terminal.js';
 import { exchangeMutations } from '../mutations.js';
 
@@ -54,6 +54,28 @@ test('host mediates streamed prompts, attachments and review without losing dirt
   assert.equal(fixture.documents[0]!.text, 'unsaved user work');
   assert.deepEqual(host.status()!.changes, []);
   assert.equal(host.status()!.attachment, undefined);
+});
+
+test('a timed-out connect releases the operation so the user can retry', async (context) => {
+  const host = await setup(context);
+  const start = OmpClient.prototype.start;
+  let first = true;
+  context.mock.method(
+    OmpClient.prototype,
+    'start',
+    async function (this: OmpClient, options: Parameters<OmpClient['start']>[0]) {
+      if (first) {
+        first = false;
+        throw new Error('OMP initialize timed out after 50ms.');
+      }
+      await start.call(this, options);
+    },
+  );
+  await assert.rejects(host.request({ type: 'connect' }), /timed out after 50ms/);
+  assert.equal(host.status()!.busy, false);
+  assert.equal(host.status()!.connected, false);
+  await host.request({ type: 'connect' });
+  assert.equal(host.status()!.connected, true);
 });
 
 test('host cancellation and operation ownership reject overlapping review/config changes', async (context) => {

@@ -21,6 +21,37 @@ import type { TerminalManager } from './terminal.js';
 import type { ImagePayload } from './image-policy.js';
 import { ompVersionRequirement, supportsOmpVersion } from './omp-version.js';
 
+export interface OmpDeadlines {
+  initialize: number;
+  session: number;
+  history: number;
+}
+
+const defaultDeadlines: OmpDeadlines = {
+  initialize: 15_000,
+  session: 20_000,
+  history: 15_000,
+};
+
+type DeadlineOptions = {
+  cancellationSignal: AbortSignal;
+  stopWaitingOnCancel: true;
+};
+
+async function withDeadline<Result>(
+  label: string,
+  timeout: number,
+  request: (options: DeadlineOptions) => Promise<Result>,
+): Promise<Result> {
+  const signal = AbortSignal.timeout(timeout);
+  try {
+    return await request({ cancellationSignal: signal, stopWaitingOnCancel: true });
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    throw new Error(`OMP ${label} timed out after ${timeout}ms.`, { cause: error });
+  }
+}
+
 export interface ClientHandlers {
   closed?(): void;
   update(notification: SessionNotification): Promise<void>;
@@ -150,6 +181,7 @@ export class OmpClient {
   constructor(
     private readonly handlers: ClientHandlers,
     private readonly log: (message: string) => void,
+    private readonly deadlines: OmpDeadlines = defaultDeadlines,
   ) {}
 
   private launch(options: StartOptions): ChildProcessWithoutNullStreams {
@@ -191,15 +223,15 @@ export class OmpClient {
     this.sessionId = options.sessionFile ? undefined : options.sessionId;
     const result =
       options.sessionId && !options.sessionFile
-        ? await connection.agent.request(
-            'session/load',
-            { sessionId: options.sessionId, cwd: options.cwd, mcpServers: [] },
-            { cancellationSignal: AbortSignal.timeout(20_000) },
+        ? await withDeadline('session/load', this.deadlines.session, (deadline) =>
+            connection.agent.request(
+              'session/load',
+              { sessionId: options.sessionId!, cwd: options.cwd, mcpServers: [] },
+              deadline,
+            ),
           )
-        : await connection.agent.request(
-            'session/new',
-            { cwd: options.cwd, mcpServers: [] },
-            { cancellationSignal: AbortSignal.timeout(20_000) },
+        : await withDeadline('session/new', this.deadlines.session, (deadline) =>
+            connection.agent.request('session/new', { cwd: options.cwd, mcpServers: [] }, deadline),
           );
     if ('sessionId' in result && typeof result.sessionId === 'string')
       this.sessionId = result.sessionId;
@@ -248,17 +280,21 @@ export class OmpClient {
         ),
       );
       this.connection = connection;
-      this.info = await connection.agent.request(
-        'initialize',
-        {
-          protocolVersion: PROTOCOL_VERSION,
-          clientInfo: { name: 'vs-omp', version: '0.0.1' },
-          clientCapabilities: {
-            fs: { readTextFile: true, writeTextFile: true },
-            ...(this.handlers.terminals && process.platform === 'linux' ? { terminal: true } : {}),
+      this.info = await withDeadline('initialize', this.deadlines.initialize, (deadline) =>
+        connection.agent.request(
+          'initialize',
+          {
+            protocolVersion: PROTOCOL_VERSION,
+            clientInfo: { name: 'vs-omp', version: '0.0.1' },
+            clientCapabilities: {
+              fs: { readTextFile: true, writeTextFile: true },
+              ...(this.handlers.terminals && process.platform === 'linux'
+                ? { terminal: true }
+                : {}),
+            },
           },
-        },
-        { cancellationSignal: AbortSignal.timeout(15_000) },
+          deadline,
+        ),
       );
       assertCompatibleRuntime(this.info);
       await this.openSession(options, connection);
@@ -282,10 +318,14 @@ export class OmpClient {
     }
   }
 
-  async prompt(prompt: ContentBlock[]) {
+  async prompt(prompt: ContentBlock[], signal?: AbortSignal) {
     if (!this.connection || !this.sessionId) throw new Error('Start an OMP session first.');
     return this.exclusive(() =>
-      this.connection!.agent.request('session/prompt', { sessionId: this.sessionId!, prompt }),
+      this.connection!.agent.request(
+        'session/prompt',
+        { sessionId: this.sessionId!, prompt },
+        { cancellationSignal: signal, stopWaitingOnCancel: true },
+      ),
     );
   }
 
@@ -321,13 +361,15 @@ export class OmpClient {
       exchangeHistory(
         this.historyDirectory,
         (text) =>
-          this.connection!.agent.request(
-            'session/prompt',
-            {
-              sessionId,
-              prompt: [{ type: 'text', text }],
-            },
-            { cancellationSignal: AbortSignal.timeout(15_000) },
+          withDeadline('history', this.deadlines.history, (deadline) =>
+            this.connection!.agent.request(
+              'session/prompt',
+              {
+                sessionId,
+                prompt: [{ type: 'text', text }],
+              },
+              deadline,
+            ),
           ),
         operation,
       ),
@@ -339,10 +381,12 @@ export class OmpClient {
     if (!this.connection || !this.sessionId || !capabilities || !('fork' in capabilities))
       throw new Error('Session forking is unavailable.');
     const result = await this.exclusive(() =>
-      this.connection!.agent.request(
-        'session/fork',
-        { sessionId: this.sessionId!, cwd: this.cwd, mcpServers: [] },
-        { cancellationSignal: AbortSignal.timeout(20_000) },
+      withDeadline('session/fork', this.deadlines.session, (deadline) =>
+        this.connection!.agent.request(
+          'session/fork',
+          { sessionId: this.sessionId!, cwd: this.cwd, mcpServers: [] },
+          deadline,
+        ),
       ),
     );
     const fork = z.object({ sessionId: z.string().min(1) }).parse(result);
@@ -358,10 +402,12 @@ export class OmpClient {
 
   async selectSession(sessionId: string): Promise<void> {
     const result = await this.exclusive(() =>
-      this.connection!.agent.request(
-        'session/load',
-        { sessionId, cwd: this.cwd, mcpServers: [] },
-        { cancellationSignal: AbortSignal.timeout(20_000) },
+      withDeadline('session/load', this.deadlines.session, (deadline) =>
+        this.connection!.agent.request(
+          'session/load',
+          { sessionId, cwd: this.cwd, mcpServers: [] },
+          deadline,
+        ),
       ),
     );
     this.sessionId = sessionId;
