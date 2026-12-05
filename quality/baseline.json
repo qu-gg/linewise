@@ -77,6 +77,12 @@
         "fileLines": 573
       }
     },
+    "src/host-tools.ts": {
+      "reason": "Rules-mode reader approvals need the trusted workspace root; the host tool surface remains the single approval and dispatch owner.",
+      "max": {
+        "fileLines": 501
+      }
+    },
     "src/chat-view.ts::ChatView.localAction#1": {
       "reason": "PERF-01-0/PERF-01-1 accepts explicit webview frame telemetry and loadOlder messages beside the existing local actions.",
       "max": {

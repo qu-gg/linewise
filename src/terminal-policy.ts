@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { parse } from 'shell-quote';
 import { z } from 'zod';
 import type { TerminalCommand } from './terminal.js';
@@ -310,16 +312,101 @@ function gitDecision(args: readonly string[]): CommandDecision {
     : 'ask';
 }
 
-function defaultDecision(words: readonly string[]): CommandDecision | undefined {
+function canonicalPath(target: string): string {
+  let current = path.resolve(target);
+  const suffix: string[] = [];
+  while (true) {
+    try {
+      const resolved = realpathSync(current);
+      return suffix.length ? path.join(resolved, ...suffix) : resolved;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return path.resolve(target);
+      suffix.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+function workspacePath(value: string, cwd: string, root: string): boolean {
+  if (!value || value === '-' || value.startsWith('-')) return true;
+  const expanded =
+    value === '~'
+      ? homedir()
+      : value.startsWith('~/')
+        ? path.join(homedir(), value.slice(2))
+        : value.startsWith('~')
+          ? ''
+          : value;
+  if (!expanded) return false;
+  const candidate = canonicalPath(path.resolve(cwd, expanded));
+  return candidate === root || candidate.startsWith(`${root}${path.sep}`);
+}
+
+const readerFileOptions = new Set(['-f', '--file', '--files0-from', '--ignore-file']);
+const readerOptionValue = /^(?:-f|--file|--files0-from|--ignore-file)=?(.+)$/;
+
+function optionPath(arg: string): string | undefined {
+  return arg.startsWith('-') ? readerOptionValue.exec(arg)?.[1] : undefined;
+}
+
+function argumentPaths(args: readonly string[]): string[] {
+  const paths: string[] = [];
+  let fileOption = false;
+  for (const arg of args) {
+    if (fileOption) {
+      paths.push(arg);
+      fileOption = false;
+    } else if (readerFileOptions.has(arg)) fileOption = true;
+    else {
+      const attached = optionPath(arg);
+      if (attached) paths.push(attached);
+      else if (!arg.startsWith('-')) paths.push(arg);
+    }
+  }
+  return paths;
+}
+
+function findPaths(args: readonly string[]): string[] {
+  const expression = args.findIndex((arg) => arg.startsWith('-') || ['(', '!', ')'].includes(arg));
+  const paths = expression < 0 ? [...args] : args.slice(0, expression);
+  return paths.length ? paths : ['.'];
+}
+
+function readerPaths(name: string, args: readonly string[]): string[] {
+  if (name === 'find') return findPaths(args);
+  const paths = argumentPaths(args);
+  if (name === 'rg' && !args.includes('-e') && !args.includes('--regexp')) return paths.slice(1);
+  return paths;
+}
+
+function readerDecision(
+  name: string,
+  args: readonly string[],
+  cwd: string,
+  root: string,
+  restrictReaders: boolean,
+): CommandDecision {
+  if (name === 'find' && args.some((arg) => findWrites.has(arg))) return 'ask';
+  if (name === 'rg' && args.some((arg) => /^--(?:pre|hostname-bin)(?:=|$)/.test(arg))) return 'ask';
+  return !restrictReaders ||
+    readerPaths(name, args).every((value) => workspacePath(value, cwd, root))
+    ? 'allow'
+    : 'ask';
+}
+
+function defaultDecision(
+  words: readonly string[],
+  cwd: string,
+  root: string,
+  restrictReaders: boolean,
+): CommandDecision | undefined {
   const [name = '', ...args] = words;
   if (manualCommands.has(name)) return 'ask';
-  if (name === 'find') return args.some((arg) => findWrites.has(arg)) ? 'ask' : 'allow';
-  if (name === 'rg')
-    return args.some((arg) => /^--(?:pre|hostname-bin)(?:=|$)/.test(arg)) ? 'ask' : 'allow';
-  if (name === 'git') {
-    return gitDecision(args);
-  }
-  return readers.has(name) ? 'allow' : undefined;
+  if (name === 'find' || name === 'rg' || readers.has(name))
+    return readerDecision(name, args, cwd, root, restrictReaders);
+  if (name === 'git') return gitDecision(args);
+  return undefined;
 }
 
 function segmentDecision(
@@ -327,9 +414,11 @@ function segmentDecision(
   rules: CommandRule[],
   mode: PermissionMode,
   defaults: boolean,
+  cwd: string,
+  root: string,
 ): CommandDecision {
   if (rules.some((rule) => rule.action === 'allow' && matches(rule, words))) return 'allow';
-  const decision = defaults ? defaultDecision(words) : undefined;
+  const decision = defaults ? defaultDecision(words, cwd, root, mode === 'rules') : undefined;
   return decision ?? (mode === 'all' ? 'allow' : 'ask');
 }
 
@@ -366,24 +455,32 @@ function needsApproval(
 ): boolean {
   return mode === 'ask' || !parsed.certain || !automaticContext(command, parsed.segments);
 }
+function validatedRules(configuredRules: unknown, defaults: boolean): CommandRule[] {
+  const rules = rulesSchema.safeParse(configuredRules);
+  if (!rules.success || typeof defaults !== 'boolean')
+    throw new Error('Invalid OMP command rules; execution is disabled. Check user settings.');
+  return rules.data;
+}
 
 export function commandDecision(
   command: Readonly<TerminalCommand>,
   mode: PermissionMode,
   configuredRules: unknown = [],
   defaults = true,
+  workspaceRoot = command.cwd,
 ): CommandDecision {
-  const rules = rulesSchema.safeParse(configuredRules);
-  if (!rules.success || typeof defaults !== 'boolean')
-    throw new Error('Invalid OMP command rules; execution is disabled. Check user settings.');
+  const rules = validatedRules(configuredRules, defaults);
+  const root = canonicalPath(workspaceRoot);
   const parsed = splitCommand(command);
   const segments = parsed.segments.map(effectiveWords);
   if (yoloBlocked(command, mode, segments)) return 'deny';
-  const restricted = restriction(segments, rules.data);
+  const restricted = restriction(segments, rules);
   if (restricted) return restricted;
   if (mode === 'yolo') return 'allow';
   if (needsApproval(command, mode, parsed)) return 'ask';
-  return segments.every((words) => segmentDecision(words, rules.data, mode, defaults) === 'allow')
+  return segments.every(
+    (words) => segmentDecision(words, rules, mode, defaults, command.cwd, root) === 'allow',
+  )
     ? 'allow'
     : 'ask';
 }

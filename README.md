@@ -126,6 +126,8 @@ Answer bounded single-choice, multiple-choice, and free-text questions directly 
 
 Open the permission menu beside Memory to choose **Command Rules**, **Ask Every Time**, or separately confirmed **Allow All Except Restrictions** and **YOLO Commands** without leaving the chat. Elevated modes show their warning and explicit Enable step inside the same panel. The selected mode lasts for the workbench window and is inherited by new chats; elevated modes reset on extension reload or workspace trust change, while Edit and Continue, forks, reconnect and same-session retry preserve the current mode. Commands use your host permissions, not an OS sandbox; outside-workspace file access and browser consent remain independent, while Allow All and YOLO also auto-approve web `fetch` reads.
 
+Command Rules path boundary: reader commands (`ls`, `cat`, `head`, `tail`, `wc`, `grep`, `pwd`, `find`, `rg`) qualify automatically only when their path arguments canonicalize inside the trusted workspace root. Absolute/outside paths, `~`, `..`, escaping symlinks, recursive scans outside the root, and command substitution prompt; outside reads may still be approved explicitly. Allow All/YOLO semantics are unchanged.
+
 ### Activity, Plans, And Follow-Ups
 
 Follow streamed replies with collapsible activity, thinking, and tool records, separate final answers, and the agent's structured Todos. Model, Thinking, and Context limit controls, a new-chat OpenRouter route picker, and provider-reported context usage stay close to the composer; Linewise does not invent reasoning or billing figures.

@@ -404,8 +404,9 @@ export class HostTools {
         this.permissions,
         permissionSetting('commandRules', []),
         permissionSetting('useDefaultRules', true),
+        scope.cwd,
       );
-    if (this.commandApproved(command, decide)) return true;
+    if (this.commandApproved(command, decide, scope.cwd)) return true;
     const approved = await this.requestApproval(
       commandApproval(command),
       signal,
@@ -424,6 +425,7 @@ export class HostTools {
   private commandApproved(
     command: Readonly<TerminalCommand>,
     decide: () => ReturnType<typeof commandDecision>,
+    cwd: string,
   ): boolean {
     const decision = decide();
     if (decision === 'deny')
@@ -435,6 +437,7 @@ export class HostTools {
       'yolo',
       permissionSetting('commandRules', []),
       permissionSetting('useDefaultRules', true),
+      cwd,
     );
     if (granted === 'deny')
       throw new Error('Command blocked by an OMP user rule or YOLO safety restriction.');

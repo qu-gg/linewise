@@ -22,6 +22,8 @@
 
 - Replace terminal output string concatenation with a bounded UTF-8 byte ring shared by the pipe and PTY terminals. Appending only enqueues the incoming chunk, snapshots allocate only on demand, and truncation/byte-limit behavior is unchanged (100k 64 KiB-limit chunks: ~4.9 s → ~144 ms local).
 
+- Rules mode now auto-approves reader commands (`ls`, `cat`, `head`, `tail`, `wc`, `grep`, `pwd`, `find`, `rg`) only when their path arguments canonicalize inside the trusted workspace root. Absolute/outside paths, `~`, `..`, escaping symlinks, recursive scans outside the root, and command substitution prompt; explicit allow rules and Allow All/YOLO are unchanged.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
