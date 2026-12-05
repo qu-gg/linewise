@@ -150,6 +150,14 @@ async function delegatedGuardChecks(options: {
     ),
     undefined,
   );
+  const childEdit = (target: string) =>
+    guard(
+      { toolName: 'edit', input: { path: target, input: '[normal.txt#ABCD]\n1.=1:\n+text' } },
+      { cwd: directory, agent: { kind: 'sub' } },
+    );
+  assert.equal(await childEdit('normal.txt'), undefined);
+  for (const target of ['../outside', 'outside', `${artifacts}/history.txt`])
+    assert.equal((await childEdit(target))?.block, true, target);
   for (const toolName of [
     'bash',
     'fetch',
