@@ -240,3 +240,21 @@ test('prompt cancellation signal settles a streamed turn before the peer answers
   assert.equal(current.client.connected, true);
   await current.client.cancel();
 });
+
+test('writes after an ACP child exits reject without unhandled stream events', async (context) => {
+  const unhandled: unknown[] = [];
+  const capture = (error: unknown) => unhandled.push(error);
+  process.on('unhandledRejection', capture);
+  process.on('uncaughtException', capture);
+  context.after(() => {
+    process.off('unhandledRejection', capture);
+    process.off('uncaughtException', capture);
+  });
+  const current = await fixture(context);
+  await current.client.start(current.options);
+  await assert.rejects(current.client.prompt([{ type: 'text', text: 'exit' }]));
+  await current.client.cancel().catch(() => {});
+  await current.client.stop();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(unhandled, []);
+});

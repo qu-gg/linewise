@@ -411,7 +411,10 @@ export class SessionBrowser {
     this.current = undefined;
     current?.abort.abort();
     this.changed();
-    this.closing = Promise.all([this.closing, current?.browser.dispose()]).then(() => {});
-    return this.closing;
+    const closing = Promise.all([this.closing, current?.browser.dispose()]).then(() => {});
+    this.closing = closing;
+    return closing.finally(() => {
+      if (this.closing === closing) this.closing = undefined;
+    });
   }
 }

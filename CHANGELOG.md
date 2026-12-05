@@ -12,6 +12,8 @@
 
 - Settle pipe-terminal completion on leader exit and close owned stdout/stderr after the bounded process-group check, so an escaped `setsid`/daemon descendant cannot hold `close`, Stop, disconnect, reconnect or extension deactivation open. Cleanup errors remain latched and observable.
 
+- Attach bounded ACP stdio error handling, ignore malformed session-update notifications before they can mutate a turn or usage, and release a rejected owned-browser close so the next bind/revoke succeeds while the cleanup failure is reported once.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
