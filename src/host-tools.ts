@@ -126,9 +126,7 @@ export class HostTools {
         await active.broker.start();
       }
       if (this.mutationDirectory)
-        await startChildRegistry(active, this.mutationDirectory, (turnId, children) => {
-          if (this.scope === active) this.onChildren(turnId, children);
-        });
+        await startChildRegistry(active, this.mutationDirectory, this.onChildren);
       const result = await action();
       active.signal.throwIfAborted();
       completed = true;

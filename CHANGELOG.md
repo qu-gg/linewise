@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Reconcile the delegated-child roster with the runtime subagent lifecycle: `completed`/`failed`/`aborted` events merge by task id, a child still running when the parent scope retires is recorded as `stopped`, and late events cannot mutate the retired turn. The bounded roster stays on its turn under the existing retention flow.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

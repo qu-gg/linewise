@@ -13,6 +13,7 @@ const childEvent = z
     at: z.number().finite().nonnegative(),
     kind: z.enum(['start', 'text', 'tool', 'tool-result', 'done']),
     childId: z.string().min(1).max(200),
+    taskId: z.string().min(1).max(200).optional(),
     parentId: z.string().max(200).optional(),
     agent: z.string().max(64).optional(),
     name: z.string().max(64).optional(),
@@ -35,6 +36,7 @@ export const childTranscript = z
 export const childEntry = z
   .object({
     id: z.string().min(1).max(200),
+    taskId: z.string().min(1).max(200).optional(),
     agent: z.string().max(64).optional(),
     name: z.string().max(64).optional(),
     depth: z.number().int().nonnegative().optional(),
@@ -53,6 +55,7 @@ function applyMeta(entry: ChildEntry, event: ChildEvent): void {
   if (event.agent) entry.agent = event.agent;
   if (event.name) entry.name = event.name;
   if (event.depth !== undefined) entry.depth = event.depth;
+  if (event.taskId) entry.taskId = event.taskId;
   if (event.status) entry.status = event.status;
 }
 
@@ -80,21 +83,25 @@ function addEvent(entry: ChildEntry, event: ChildEvent): void {
 
 function apply(events: readonly ChildEvent[]): ChildEntry[] {
   const children = new Map<string, ChildEntry>();
+  const byTask = new Map<string, ChildEntry>();
   for (const event of events) {
-    let entry = children.get(event.childId);
+    let entry =
+      children.get(event.childId) ?? (event.taskId ? byTask.get(event.taskId) : undefined);
     if (!entry) {
       if (children.size >= MAX_CHILDREN) continue;
       entry = {
         id: event.childId,
+        taskId: event.taskId,
         agent: event.agent,
         name: event.name,
         depth: event.depth,
         status: 'running',
         transcript: [],
       };
-      children.set(event.childId, entry);
+      children.set(entry.id, entry);
     }
     addEvent(entry, event);
+    if (entry.taskId) byTask.set(entry.taskId, entry);
   }
   return [...children.values()];
 }
@@ -151,6 +158,37 @@ export class ChildRegistry {
     return apply(this.events);
   }
 
+  /**
+   * Capture the final roster before the parent prompt retires. Re-reads the
+   * file so a status event that landed after the last watch notification is
+   * not lost, and marks any child still running as stopped: a child cannot
+   * outlive the parent turn.
+   */
+  retire(): ChildEntry[] {
+    this.stop();
+    try {
+      this.events = this.parse(readFileSync(this.file, 'utf8'));
+    } catch {
+      // The child event file is optional when no child was recorded.
+    }
+    const children = this.snapshot();
+    for (const child of children) if (child.status === 'running') child.status = 'stopped';
+    return children;
+  }
+
+  private parse(text: string): ChildEvent[] {
+    const events: ChildEvent[] = [];
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        events.push(childEvent.parse(JSON.parse(line)));
+      } catch {
+        // Ignore a partial final line or an unknown child event.
+      }
+    }
+    return events.slice(-MAX_CHILDREN * MAX_TRANSCRIPT * 2);
+  }
+
   private async reload(): Promise<void> {
     if (!this.active) return;
     let text: string;
@@ -162,16 +200,7 @@ export class ChildRegistry {
       return;
     }
     if (!this.active) return;
-    const next: ChildEvent[] = [];
-    for (const line of text.split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        next.push(childEvent.parse(JSON.parse(line)));
-      } catch {
-        // Ignore a partial final line or an unknown child event.
-      }
-    }
-    this.events = next.slice(-MAX_CHILDREN * MAX_TRANSCRIPT * 2);
+    this.events = this.parse(text);
     this.update(this.snapshot());
   }
 }

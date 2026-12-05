@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { appendFile, mkdir } from 'node:fs/promises';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { childSummary } from './child-summary.js';
 import { shellRequest, shellPermission } from './shell-policy.js';
 import { exchangeMutations, stagePermit } from './mutations.js';
@@ -89,7 +90,7 @@ type GuardContext = {
     parentId?: string;
     depth?: number;
   };
-  sessionManager?: { getSessionId(): string };
+  sessionManager?: { getSessionId(): string; getSessionFile?(): string | undefined };
 };
 
 type GuardContent =
@@ -116,6 +117,7 @@ type GuardApi = HistoryApi &
       ) => Promise<{ block: true; reason: string } | undefined>,
     ): void;
     setActiveTools(names: string[]): Promise<void>;
+    events?: { on(channel: string, listener: (data: unknown) => void): unknown };
   };
 
 type ToolResultApi = {
@@ -311,16 +313,25 @@ function messageText(message: unknown): string | undefined {
   );
 }
 
+function taskIdOf(context: GuardContext): string | undefined {
+  const file = context.sessionManager?.getSessionFile?.();
+  if (!file) return;
+  const name = path.basename(file, '.jsonl');
+  return /^[A-Za-z0-9_.-]{1,64}$/.test(name) ? name : undefined;
+}
+
 async function recordChild(event: Record<string, unknown>, context: GuardContext): Promise<void> {
   if (context.agent?.kind !== 'sub') return;
   const root = process.env.VS_OMP_ARTIFACTS_ROOT;
   const childId = context.sessionManager?.getSessionId();
   if (!root || !childId) return;
   const directory = path.join(root, 'mutations');
+  const taskId = taskIdOf(context);
   const line = JSON.stringify({
     version: 1,
     at: Date.now(),
     childId,
+    ...(taskId ? { taskId } : {}),
     agent: 'sub',
     name: context.agent.name,
     parentId: context.agent.parentId,
@@ -330,6 +341,40 @@ async function recordChild(event: Record<string, unknown>, context: GuardContext
   try {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await appendFile(path.join(directory, 'children.jsonl'), `${line}\n`, { mode: 0o600 });
+  } catch {
+    // Child transcript is diagnostic; tool execution must not fail because it is unavailable.
+  }
+}
+
+/**
+ * The parent task result is not available until the child tree settles, and it
+ * carries only the task id. Subscribe to the lifecycle channel so the roster
+ * records completed/failed/aborted before the parent turn retires. The write is
+ * synchronous because `HostTools.finish()` may retire the registry immediately
+ * after the parent prompt returns.
+ */
+const childStatuses = { completed: 'completed', failed: 'failed', aborted: 'stopped' } as const;
+
+function recordChildStatus(payload: unknown): void {
+  if (!payload || typeof payload !== 'object') return;
+  const { id, status } = payload as { id?: unknown; status?: unknown };
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(id)) return;
+  if (typeof status !== 'string' || !(status in childStatuses)) return;
+  const mapped = childStatuses[status as keyof typeof childStatuses];
+  const root = process.env.VS_OMP_ARTIFACTS_ROOT;
+  if (!root) return;
+  const line = JSON.stringify({
+    version: 1,
+    at: Date.now(),
+    kind: 'done',
+    childId: id,
+    taskId: id,
+    status: mapped,
+  });
+  try {
+    const directory = path.join(root, 'mutations');
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    appendFileSync(path.join(directory, 'children.jsonl'), `${line}\n`, { mode: 0o600 });
   } catch {
     // Child transcript is diagnostic; tool execution must not fail because it is unavailable.
   }
@@ -360,13 +405,7 @@ function installChildEvents(api: GuardApi): void {
     const text = messageText(event.message);
     if (text) void recordChild({ kind: 'text', text }, context ?? { cwd: '' });
   });
-  (
-    api as unknown as {
-      on(event: 'agent_end', handler: (event: unknown, context?: GuardContext) => void): void;
-    }
-  ).on('agent_end', (_event, context) => {
-    void recordChild({ kind: 'done', status: 'completed' }, context ?? { cwd: '' });
-  });
+  api.events?.on('task:subagent:lifecycle', recordChildStatus);
 }
 
 export default async function installGuard(
