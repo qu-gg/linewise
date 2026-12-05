@@ -25,9 +25,21 @@ export interface TextFiles {
   move?(source: string, destination: string, expected: string, content: string): Promise<void>;
 }
 
+export type OwnedFileApproval = (
+  sessionId: string,
+  operation: FileOperation,
+  signal?: AbortSignal,
+) => Promise<ApprovalDecision>;
+
 export interface ReviewJournalOptions {
+  /** Session-independent policy used by legacy callers. */
   grants?: SessionGrantsPolicy;
+  /** Per-owning-session policy. Takes precedence over `grants`. */
+  grantsFor?: (sessionId: string) => SessionGrantsPolicy | undefined;
+  /** Legacy owner-independent approval callback. */
   decide?: FileApproval;
+  /** Owner-aware approval callback. Takes precedence over `decide`. */
+  decideFor?: OwnedFileApproval;
   tempRoot?: string;
 }
 

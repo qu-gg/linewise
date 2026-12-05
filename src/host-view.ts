@@ -14,7 +14,7 @@ import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
-import { ActiveGrants, SessionGrants } from './session-grants.js';
+import type { SessionGrants } from './session-grants.js';
 import { canonicalTempRoot } from './path-guard.js';
 import { hostLabel, type HostIdentity } from './host-identity.js';
 import { assertWorkspaceRoot, savedWorkspaceRoot } from './host-root.js';
@@ -61,7 +61,7 @@ interface ViewActions {
   snapshot: () => unknown;
   dispatch: (request: SidebarRequest) => Promise<void>;
   perform: (action: () => Promise<void>, clearError?: boolean) => Promise<void>;
-  fileOwner: () => () => boolean;
+  fileOwnerFor: (owner: string) => () => boolean;
   idle: (kind: 'config' | 'context' | 'review', action: () => Promise<void>) => Promise<void>;
   windowIdle: (action: () => Promise<void>) => Promise<void>;
   queue: (request: QueueRequest) => Promise<void>;
@@ -79,7 +79,7 @@ interface ViewActions {
   retire: (id: string) => Promise<void>;
   status: (id: string) => SessionStatus | undefined;
   liveCount: () => number;
-  grants: () => SessionGrants | undefined;
+  grantsFor: (owner: string) => SessionGrants | undefined;
   clearGrants: (owner: string) => void;
   performance?: PerformanceDiagnostics;
 }
@@ -88,7 +88,6 @@ export class HostView {
   readonly chat: ChatView;
   readonly attachments = new ContextAttachments();
   readonly files: WorkspaceFiles;
-  readonly grants = new ActiveGrants(() => this.actions.grants());
   readonly journal: ReviewJournal;
   private readonly editor: ReviewEditor;
   private readonly changesCache = new ChangesCache<ReturnType<typeof reviewSummary>[]>();
@@ -104,7 +103,6 @@ export class HostView {
       output,
       actions.snapshot,
       (message) => actions.perform(() => this.dispatch(message), !isHousekeepingMessage(message)),
-      actions.fileOwner,
       () => this.clearGrants(),
       () => this.journal.tempWriteRoot(),
       () => this.owner(),
@@ -117,7 +115,7 @@ export class HostView {
     this.journal = new ReviewJournal(
       this.files,
       new PathGuard(roots),
-      async (operation, signal) => (await this.chat.requestFile(operation, signal)) === 'allow',
+      async () => false,
       async (changes) => {
         this.store.data.changes = [...changes];
         await this.store.save();
@@ -126,8 +124,9 @@ export class HostView {
       },
       store.data.changes,
       {
-        grants: this.grants,
-        decide: (operation, signal) => this.chat.requestFile(operation, signal),
+        grantsFor: (owner) => this.actions.grantsFor(owner),
+        decideFor: (owner, operation, signal) =>
+          this.chat.requestFileFor(owner, operation, signal, this.actions.fileOwnerFor(owner)),
         tempRoot: canonicalTempRoot(),
       },
     );
@@ -282,7 +281,6 @@ export class HostView {
 
   clearGrants(): void {
     const owner = this.owner();
-    this.grants.clear();
     this.actions.clearGrants(owner);
     this.chat.cancelOwner(owner);
   }

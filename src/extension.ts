@@ -90,7 +90,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       snapshot: () => this.snapshot(),
       dispatch: (request) => routeRequest(request, this.handlers),
       perform: (action, clearError) => this.perform(action, clearError),
-      fileOwner: () => this.current()?.fileApprovalOwner() ?? (() => false),
+      fileOwnerFor: (owner) => this.controllerFor(owner)?.fileApprovalOwner() ?? (() => false),
       idle: (kind, action) =>
         this.current()?.idle(kind, action) ?? this.idleOperation(kind, action),
       windowIdle: (action) => this.idleOperation('context', action),
@@ -109,7 +109,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       retire: (id) => this.retire(id),
       status: (id) => this.controllerFor(id)?.status(),
       liveCount: () => this.liveSessionIds().length,
-      grants: () => this.current()?.sessionGrants,
+      grantsFor: (owner) => this.controllerFor(owner)?.sessionGrants,
       clearGrants: (owner) => this.controllerFor(owner)?.clearOwnedGrants(),
       performance,
     });
