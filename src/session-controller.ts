@@ -368,7 +368,7 @@ export class SessionController extends HostOperations {
             attached,
             abort,
             cwd: vscode.Uri.parse(session.root).fsPath,
-            valid: () => this.client === client && this.currentTurn === current && this.busy,
+            valid: () => this.turnValid(client, current),
             release: () => {
               if (this.currentTurn === current) {
                 this.currentTurn = undefined;
@@ -558,6 +558,14 @@ export class SessionController extends HostOperations {
       this.clearGrants();
       await this.finishTools();
     }
+  }
+
+  private turnValid(client: OmpClient, current: Turn): boolean {
+    return (
+      this.client === client &&
+      (this.currentTurn === current || this.currentTurn === undefined) &&
+      this.busy
+    );
   }
 
   private async finishTools(tools = this.tools): Promise<void> {

@@ -66,7 +66,8 @@ export async function finishHistory(run: PromptRun, before: HistorySnapshot | un
   if (!before || !client.connected || !run.valid()) return;
   try {
     const after = await client.history();
-    if (run.valid()) applyCompactionUsage(session, current, before, after);
+    if (!run.valid()) return;
+    applyCompactionUsage(session, current, before, after);
     bindTurnHistory(current, before, after);
     session.sessionFile = after.fileName;
   } catch (error) {
@@ -105,7 +106,7 @@ export async function runPrompt(run: PromptRun): Promise<void> {
         await store.save();
         abort.signal.throwIfAborted();
         markPromptSent(current);
-        return client.prompt(promptBlocks(current.prompt, run.attached));
+        return client.prompt(promptBlocks(current.prompt, run.attached), abort.signal);
       },
     );
     settleCompletion(
@@ -118,7 +119,7 @@ export async function runPrompt(run: PromptRun): Promise<void> {
     if (tools.cleanupFailed) await run.finishTools().finally(() => client.stop());
     if (current.status === 'failed') throw error;
   } finally {
-    await finishHistory(run, before);
+    const aborted = abort.signal.aborted;
     current.endedAt = Date.now();
     bump(current);
     run.release();
@@ -126,5 +127,9 @@ export async function runPrompt(run: PromptRun): Promise<void> {
     abort.signal.removeEventListener('abort', stopLive);
     live.close();
     await store.save();
+    if (!aborted) {
+      await finishHistory(run, before);
+      if (run.valid()) await store.save();
+    }
   }
 }

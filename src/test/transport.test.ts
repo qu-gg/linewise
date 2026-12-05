@@ -7,7 +7,11 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { OmpClient } from '../acp.js';
 
-async function fixture(context: TestContext, args: string[] = []) {
+async function fixture(
+  context: TestContext,
+  args: string[] = [],
+  deadlines?: { initialize: number; session: number; history: number },
+) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-transport-unit-'));
   const executable = path.join(directory, 'fixture-agent');
   const previous = {
@@ -42,6 +46,7 @@ async function fixture(context: TestContext, args: string[] = []) {
       logs.push(message);
       receivedLog();
     },
+    deadlines,
   );
   context.after(async () => {
     await client.stop();
@@ -185,4 +190,53 @@ test('fresh-user authentication refusal is actionable and startup state is relea
   assert.ok(current.logs.every((line) => !line.includes('fixture-token')));
   await current.client.start({ ...current.options, args: [] });
   assert.equal(current.client.connected, true);
+});
+
+test('non-responsive ACP initialize and session/new reject at the configured deadline', async (context) => {
+  const deadlines = { initialize: 50, session: 50, history: 50 };
+  const initialize = await fixture(context, ['--hang-initialize'], deadlines);
+  await assert.rejects(
+    initialize.client.start(initialize.options),
+    /OMP initialize timed out after 50ms\./,
+  );
+  assert.equal(initialize.client.connected, false);
+
+  const session = await fixture(context, ['--hang-session-new'], {
+    initialize: 1000,
+    session: 50,
+    history: 50,
+  });
+  await assert.rejects(
+    session.client.start(session.options),
+    /OMP session\/new timed out after 50ms\./,
+  );
+  assert.equal(session.client.connected, false);
+});
+
+test('a hanging history probe rejects at its deadline and releases the operation', async (context) => {
+  const current = await fixture(context, ['--hang-history'], {
+    initialize: 1000,
+    session: 1000,
+    history: 50,
+  });
+  await current.client.start(current.options);
+  await assert.rejects(current.client.history(), /OMP history timed out after 50ms\./);
+  assert.equal(current.client.historyAvailable, true);
+  assert.equal(
+    (await current.client.prompt([{ type: 'text', text: 'valid' }])).stopReason,
+    'end_turn',
+  );
+});
+
+test('prompt cancellation signal settles a streamed turn before the peer answers', async (context) => {
+  const current = await fixture(context);
+  await current.client.start(current.options);
+  const entered = current.waiting();
+  const abort = new AbortController();
+  const pending = current.client.prompt([{ type: 'text', text: 'wait' }], abort.signal);
+  await entered;
+  abort.abort();
+  await assert.rejects(pending, /Request cancelled/);
+  assert.equal(current.client.connected, true);
+  await current.client.cancel();
 });

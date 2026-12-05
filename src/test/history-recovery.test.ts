@@ -304,7 +304,7 @@ test('a pre-send cancellation stays editable without a native rewind', async (co
   );
 });
 
-test('a cancellation after the user entry is bound rewinds through native history', async (context) => {
+test('a cancellation after the user entry is bound settles without a native history probe', async (context) => {
   const host = await setup(context);
   const operations: string[] = [];
   const snapshot: HistorySnapshot = {
@@ -327,11 +327,6 @@ test('a cancellation after the user entry is bound rewinds through native histor
     'history',
     async function (operation: HistoryOperation = { action: 'inspect' }) {
       operations.push(operation.action);
-      if (operation.action === 'navigate') {
-        const target = snapshot.entries.findIndex((entry) => entry.id === operation.entryId);
-        snapshot.entries.splice(target);
-        snapshot.leafId = snapshot.entries.at(-1)?.id ?? null;
-      }
       return structuredClone(snapshot);
     },
   );
@@ -360,13 +355,10 @@ test('a cancellation after the user entry is bound rewinds through native histor
   await pending;
   const turn = host.status()!.turns[0]!;
   assert.equal(turn.status, 'cancelled');
-  assert.equal(turn.history?.promptEntryId, 'entry-1');
+  assert.equal(turn.history, undefined);
   await host.request({ type: 'editPrompt', id: turn.id, text: 'revised' });
-  assert.deepEqual(
-    host.status()!.turns.map((current) => [current.prompt, current.status]),
-    [['revised', 'completed']],
-  );
-  assert.equal(operations.filter((operation) => operation === 'navigate').length, 1);
+  assert.deepEqual(host.status()!.turns, []);
+  assert.ok(operations.every((operation) => operation === 'inspect'));
   assert.equal(host.status()!.canHistory, true);
 });
 

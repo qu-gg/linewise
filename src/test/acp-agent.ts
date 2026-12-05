@@ -33,11 +33,12 @@ const options: SessionConfigOption[] = [
   },
 ];
 const app = new AgentApp()
-  .onRequest('initialize', () => {
+  .onRequest('initialize', async () => {
     assert.equal(process.env.PI_EDIT_VARIANT, 'hashline');
     assert.equal(process.env.PI_STRICT_EDIT_MODE, '1');
     if (process.argv.includes('--unauthenticated'))
       throw RequestError.authRequired(undefined, 'Run omp and /login github-copilot.');
+    if (process.argv.includes('--hang-initialize')) await new Promise<never>(() => {});
     return {
       protocolVersion: PROTOCOL_VERSION,
       agentInfo: {
@@ -50,6 +51,7 @@ const app = new AgentApp()
   })
   .onRequest('session/new', async ({ params, client }) => {
     assert.deepEqual(params.mcpServers, []);
+    if (process.argv.includes('--hang-session-new')) await new Promise<never>(() => {});
     await client.notify('session/update', {
       sessionId: 'native',
       update: {
@@ -80,6 +82,7 @@ const app = new AgentApp()
     if (text === 'oversized') process.stdout.write('x'.repeat(32 * 1024 * 1024 + 1) + '\n');
     if (text === 'exit') process.exit(19);
     if (text.startsWith(`/${historyCommand} `)) {
+      if (process.argv.includes('--hang-history')) await new Promise<never>(() => {});
       await history(text.split(' ')[1]!, {
         isIdle: () => true,
         navigateTree: async () => ({ cancelled: false }),

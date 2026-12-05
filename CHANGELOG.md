@@ -6,6 +6,8 @@
 
 - Reconcile the delegated-child roster with the runtime subagent lifecycle: `completed`/`failed`/`aborted` events merge by task id, a child still running when the parent scope retires is recorded as `stopped`, and late events cannot mutate the retired turn. The bounded roster stays on its turn under the existing retention flow.
 
+- Bound ACP initialize and history exchanges at 15 s and session new/load/fork at 20 s with `stopWaitingOnCancel`, surfacing `OMP <method> timed out after <ms>ms.` instead of waiting forever. Stop now aborts the pending `session/prompt`, settles the turn before any history probe, and skips that probe when cancelled; a failed connect releases its operation so Edit/Retry and reconnect are not blocked.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
