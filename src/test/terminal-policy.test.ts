@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { commandDecision } from '../terminal-policy.js';
 import type { PermissionMode } from '../terminal-policy.js';
 import type { TerminalCommand } from '../terminal.js';
@@ -221,5 +224,50 @@ test('YOLO preserves explicit restrictions and invalid-rule fail-closed behavior
   assert.throws(
     () => commandDecision(shell('npm test'), 'yolo', null),
     /Invalid OMP command rules/,
+  );
+});
+
+test('Rules-mode readers stay inside the trusted workspace root', async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'omp-rules-root-'));
+  const outside = await mkdtemp(path.join(tmpdir(), 'omp-rules-outside-'));
+  context.after(async () => {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  });
+  await mkdir(path.join(root, 'nested'));
+  await symlink(outside, path.join(root, 'escape'));
+  const command = (source: string): TerminalCommand => ({ ...shell(source), cwd: root });
+
+  assert.equal(commandDecision(command('cat inside.txt'), 'rules', [], true, root), 'allow');
+  assert.equal(commandDecision(command('ls nested'), 'rules', [], true, root), 'allow');
+  assert.equal(commandDecision(command('find . -name x'), 'rules', [], true, root), 'allow');
+  assert.equal(commandDecision(command('rg pattern nested'), 'rules', [], true, root), 'allow');
+
+  for (const source of [
+    `cat ${path.join(outside, 'secret.txt')}`,
+    'cat ../outside/secret.txt',
+    'cat ~/.bashrc',
+    'cat escape/secret.txt',
+    'ls inside.txt escape',
+    `find ${outside} -name x`,
+    `rg pattern ${outside}`,
+    `grep -f ${path.join(outside, 'patterns')} inside.txt`,
+  ]) {
+    assert.equal(commandDecision(command(source), 'rules', [], true, root), 'ask', source);
+  }
+
+  assert.equal(
+    commandDecision(command(`cat ${path.join(outside, 'secret.txt')}`), 'all', [], true, root),
+    'allow',
+  );
+  assert.equal(
+    commandDecision(
+      command(`cat ${path.join(outside, 'secret.txt')}`),
+      'rules',
+      [{ command: ['cat'], action: 'allow' }],
+      true,
+      root,
+    ),
+    'allow',
   );
 });

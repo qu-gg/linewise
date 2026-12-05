@@ -48,7 +48,7 @@ Session state keeps a bounded recent turn window in `state.json` and pages older
 
 While idle, open the permission menu beside Memory. It expands inside the chat above the status bar; Allow All and YOLO show their warning and an explicit Enable step in the same panel before applying:
 
-- **Command Rules:** supported literal read-only commands can qualify automatically; others prompt unless an explicit user rule allows them.
+- **Command Rules:** supported literal read-only commands can qualify automatically only when every path argument resolves inside the trusted workspace root. Absolute paths, `~`, `..`, symlinks that escape the root, recursive scans outside it, and command substitution prompt instead. Outside-workspace readers can still run after ordinary approval; explicit user allow rules remain authoritative, and Allow All/YOLO are unchanged. The path parser is conservative: unusual-but-inside expressions may prompt.
 - **Ask Every Time:** commands prompt except explicit denies, which block.
 - **Allow All Except Restrictions:** separately confirmed window-scoped elevation; explicit deny/ask and conservative sensitive/syntax prompts remain. Web `fetch` URL/redirect consent is auto-approved.
 - **YOLO Commands:** separately confirmed window-scoped elevation allowing general syntax and project operations. Recognizable user restrictions and a small static dangerous-command denylist remain, but obfuscation/scripts can evade matching. It is not a sandbox or a complete destruction detector. Web `fetch` URL/redirect consent is auto-approved.
