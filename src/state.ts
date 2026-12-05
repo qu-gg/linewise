@@ -572,6 +572,11 @@ export class StateStore {
         this.data.activeSessionId = previousOwner;
         throw error;
       }
+      const retained = new Set(this.data.sessions.map((saved) => saved.id));
+      for (const id of this.transcriptSignatures.keys())
+        if (!retained.has(id)) this.transcriptSignatures.delete(id);
+      for (const id of this.hydratedSessions)
+        if (!retained.has(id)) this.hydratedSessions.delete(id);
     });
   }
 

@@ -122,6 +122,12 @@ test('deterministic 500-turn replay records bounded per-chunk performance sample
     const loaded = fixture.messages.at(-1) as { state: { hiddenTurns: number; turns: unknown[] } };
     assert.equal(loaded.state.turns.length, 32);
     assert.equal(loaded.state.hiddenTurns, 468);
+    for (let index = 0; index < 40; index++) await chat.localAction({ v: 1, type: 'loadOlder' });
+    const capped = fixture.messages.at(-1) as {
+      state: { hiddenTurns: number; turns: unknown[] };
+    };
+    assert.equal(capped.state.turns.length, 500);
+    assert.equal(capped.state.hiddenTurns, 0);
   } finally {
     chat.dispose();
     performance.dispose();

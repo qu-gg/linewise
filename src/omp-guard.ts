@@ -384,7 +384,7 @@ function recordChildStatus(payload: unknown): void {
   if (!payload || typeof payload !== 'object') return;
   const { id, status } = payload as { id?: unknown; status?: unknown };
   if (typeof id !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(id)) return;
-  if (typeof status !== 'string' || !(status in childStatuses)) return;
+  if (typeof status !== 'string' || !Object.hasOwn(childStatuses, status)) return;
   const mapped = childStatuses[status as keyof typeof childStatuses];
   const root = process.env.VS_OMP_ARTIFACTS_ROOT;
   if (!root) return;

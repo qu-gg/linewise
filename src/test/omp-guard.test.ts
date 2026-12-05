@@ -198,6 +198,7 @@ async function childLifecycleChecks(
   lifecycle({ id: 'TaskBeta', status: 'failed' });
   lifecycle({ id: 'TaskGamma', status: 'aborted' });
   lifecycle({ id: 'bad id/with spaces', status: 'completed' });
+  lifecycle({ id: 'TaskProto', status: 'constructor' });
   lifecycle({ id: 'TaskIgnored', status: 'started' });
   await childStatusEdgeCases(child, start, lifecycle);
   let recorded: { kind: string; text?: string; taskId?: string; status?: string }[] = [];
@@ -235,6 +236,7 @@ async function childLifecycleChecks(
     ),
   );
   assert.ok(!recorded.some((record) => record.taskId === 'TaskIgnored'));
+  assert.ok(!recorded.some((record) => record.taskId === 'TaskProto'));
   const blocked = path.join(directory, 'blocked');
   await writeFile(blocked, 'x');
   process.env.VS_OMP_ARTIFACTS_ROOT = blocked;

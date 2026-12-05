@@ -321,8 +321,12 @@ export class HostTools {
   }
 
   private async authorizeRead(scope: ActiveScope, captured: string): Promise<null> {
-    if (!this.journal.authorizeRead || scope.reads.size >= 256)
-      throw new Error('Read authorization is unavailable.');
+    if (!this.journal.authorizeRead)
+      throw new Error('Read authorization is unavailable in this host.');
+    if (scope.reads.size >= 256)
+      throw new Error(
+        'Read approval limit reached (256 paths per prompt). Send another prompt or approve fewer paths.',
+      );
     const target = await checkedReadPath(captured, scope.cwd, this.privateRoot);
     if (target !== captured) throw new Error('Read path changed after capture.');
     await this.journal.authorizeRead(target, scope.signal, undefined, scope.owner);

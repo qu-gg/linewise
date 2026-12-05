@@ -401,3 +401,18 @@ test('running transcript signatures ignore per-chunk revisions and settle exactl
   turns[32]!.revision = 26;
   assert.notEqual(transcriptSignature(turns), settled);
 });
+
+test('session removal prunes cached transcript signatures and hydration state', async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vs-omp-state-prune-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const store = new StateStore(directory);
+  const internals = store as unknown as {
+    transcriptSignatures: Map<string, string>;
+    hydratedSessions: Set<string>;
+  };
+  internals.transcriptSignatures.set('removed', 'signature');
+  internals.hydratedSessions.add('removed');
+  await store.updateSessions(() => []);
+  assert.equal(internals.transcriptSignatures.has('removed'), false);
+  assert.equal(internals.hydratedSessions.has('removed'), false);
+});

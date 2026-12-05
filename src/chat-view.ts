@@ -208,7 +208,12 @@ export class ChatView {
       return true;
     }
     if (request.type === 'loadOlder') {
-      this.turnWindow += 16;
+      const full = this.snapshot() as Snapshot;
+      const total = Math.max(
+        full.turnCount ?? 0,
+        Array.isArray(full.turns) ? full.turns.length : 0,
+      );
+      if (total > 0) this.turnWindow = Math.min(this.turnWindow + 16, total);
       this.publish();
       return true;
     }
@@ -439,14 +444,15 @@ export class ChatView {
     const view = this.view;
     if (!view) return 0;
     const bytes = this.performance?.active() ? Buffer.byteLength(JSON.stringify(message)) : 0;
+    // VS Code can resolve false while a view is hidden or reloading. Keep live
+    // approvals there; a visible view that cannot receive posts is undeliverable.
     const failed = () => {
-      if (this.view === view) {
-        this.approvals.cancel();
-        this.questions.cancel();
-        this.reset();
-      }
+      if (this.view !== view || view.visible === false) return;
+      this.approvals.cancel();
+      this.questions.cancel();
+      this.reset();
     };
-    void view.webview.postMessage(message).then((delivered) => {
+    void Promise.resolve(view.webview.postMessage(message)).then((delivered) => {
       if (!delivered) failed();
     }, failed);
     return bytes;

@@ -42,3 +42,15 @@ test('PR body keeps captured verification output bounded', () => {
   assert.match(body, /…/);
   assert.ok(body.length < 5000);
 });
+
+test('verification capture caps multibyte output by UTF-8 bytes', async () => {
+  const result = await runCommand(
+    process.execPath,
+    ['-e', 'process.stdout.write("🔥".repeat(40000))'],
+    process.cwd(),
+    new AbortController().signal,
+  );
+  assert.equal(result.truncated, true);
+  assert.ok(Buffer.byteLength(result.output) <= 64 * 1024);
+  assert.match(result.output, /🔥/);
+});

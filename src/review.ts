@@ -608,7 +608,8 @@ export class ReviewJournal {
       this.checkText(current);
       this.rebaseExternal(change, current);
       return change.before === current ? null : 'pending';
-    } catch {
+    } catch (error) {
+      if (operationalFailure(error)) throw error;
       return 'conflict';
     }
   }
@@ -656,4 +657,9 @@ export class ReviewJournal {
     this.queue = next.catch(() => {});
     return next;
   }
+}
+
+function operationalFailure(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return ['EACCES', 'EPERM', 'ENOSPC', 'EIO', 'EROFS'].includes(code ?? '');
 }
