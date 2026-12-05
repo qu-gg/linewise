@@ -41,10 +41,18 @@ interface CollectOptions {
 const CAPTURE_BYTES = 64 * 1024;
 const BODY_OUTPUT_BYTES = 4 * 1024;
 
+function utf8Tail(value: string, limit: number): string {
+  const bytes = Buffer.from(value);
+  if (bytes.length <= limit) return value;
+  let start = bytes.length - limit;
+  while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
+  return bytes.toString('utf8', start);
+}
+
 function append(output: string, chunk: string): { output: string; truncated: boolean } {
   const next = output + chunk;
   if (Buffer.byteLength(next) <= CAPTURE_BYTES) return { output: next, truncated: false };
-  return { output: next.slice(-CAPTURE_BYTES), truncated: true };
+  return { output: utf8Tail(next, CAPTURE_BYTES), truncated: true };
 }
 
 export const runCommand: CommandRunner = (command, args, cwd, signal) =>
@@ -102,7 +110,8 @@ export function verificationScript(packageBody: unknown): string {
 }
 
 function tail(value: string, limit: number): string {
-  return value.length > limit ? `…\n${value.slice(-limit)}` : value;
+  const bounded = utf8Tail(value, limit);
+  return bounded === value ? value : `…\n${bounded}`;
 }
 
 export function formatPullRequestBody(evidence: PullRequestEvidence): string {

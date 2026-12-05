@@ -198,10 +198,11 @@ The parent `task` result appends a bounded summary from OMP's
 `TaskToolDetails` results: child id, agent, status, tokens, latest context
 window, and input/output usage when reported. Missing fields are hidden rather
 than zeroed; aggregate parent usage is not copied into per-child lines. The
-guard also appends a bounded child roster/transcript to the parent turn; it is
-retained with that turn, capped at eight children and 32 events per child, and
-is deleted with the turn/session by the existing retention flow. It is not a
-separate child record, export, or artifact policy.
+guard also writes a bounded diagnostic `children.jsonl` line under the artifact
+root and appends a bounded child roster/transcript to the parent turn. The turn
+roster is retained with that turn, capped at eight children and 32 events per
+child; the diagnostic artifact file follows the shared artifact cleanup rather
+than per-turn deletion. It is not a separate child record or export policy.
 
 The summary is part of the parent task result, so it inherits that conversation's
 storage, retention, export, and deletion rules; no separate child record or

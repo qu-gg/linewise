@@ -6,6 +6,7 @@ import type { Change } from './review-types.js';
 import { editedProposal } from './review-types.js';
 import { reviewImages } from './review-presentation.js';
 import { reviewHunks } from './review-hunks.js';
+import { canonicalFsPath, isInsideRoot } from './path-guard.js';
 import path from 'node:path';
 import { ImageSnapshots, pickImageContext, pickedImage } from './host-image-context.js';
 import { InlineReviewView, type EditorReviewHost } from './inline-review-view.js';
@@ -183,9 +184,17 @@ export class WorkspaceFiles implements TextFiles {
 
   async open(target: string): Promise<void> {
     const located = this.locate(target);
+    let fileUri = located.uri;
+    if (located.uri.scheme === 'file') {
+      const root = await canonicalFsPath(this.host.fsPath);
+      const canonical = await canonicalFsPath(located.uri.fsPath).catch(() => undefined);
+      if (canonical && !isInsideRoot(root, canonical))
+        throw new Error('Only workspace files can be opened from chat.');
+      if (canonical) fileUri = vscode.Uri.file(canonical);
+    }
     let file: vscode.FileStat | undefined;
     try {
-      file = await vscode.workspace.fs.stat(located.uri);
+      file = await vscode.workspace.fs.stat(fileUri);
     } catch {
       file = undefined;
     }
@@ -196,7 +205,7 @@ export class WorkspaceFiles implements TextFiles {
       const position = new vscode.Position(located.line - 1, (located.column ?? 1) - 1);
       options.selection = new vscode.Range(position, position);
     }
-    await vscode.commands.executeCommand('vscode.open', located.uri, options);
+    await vscode.commands.executeCommand('vscode.open', fileUri, options);
   }
 
   updateReview(change: Change): vscode.Uri[] {

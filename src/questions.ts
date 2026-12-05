@@ -123,12 +123,13 @@ export class Questions {
       first.finish(cancelled);
       return false;
     }
-    const parsed = questionAnswers.parse(input);
-    if (parsed.length !== first.prompt.questions.length) throw new Error('Answer every question.');
+    const parsed = questionAnswers.safeParse(input);
+    if (!parsed.success || parsed.data.length !== first.prompt.questions.length)
+      throw new Error('Answer every question.');
     const answers = Object.fromEntries(
       first.prompt.questions.map((question, index) => [
         question.header,
-        checkedAnswer(question, parsed[index]!),
+        checkedAnswer(question, parsed.data[index]!),
       ]),
     );
     first.finish(JSON.stringify({ status: 'answered', answers }));

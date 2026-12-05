@@ -28,6 +28,8 @@
 
 - Rebuild the review `PathGuard` root set on workspace-folder changes. Removed roots immediately classify as outside, and pending changes under a removed root are marked `conflict` so they are not offered for application; symlink canonicalization and control-path refusals remain in the guard.
 
+- Audit hardening: child status uses own-key lookup, malformed question answers raise a stable bounded error without discarding the question, review recovery rethrows operational filesystem failures, verification evidence caps multibyte output by UTF-8 bytes, the 256-path read-approval cap is documented/actionable, hidden-view post failures no longer cancel live approvals, session cache maps are pruned, `loadOlder` stops at the available transcript, `#file:` opening canonicalizes symlinks, and stale release/delegation claims are corrected.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

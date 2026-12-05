@@ -35,10 +35,11 @@ test('chat questions validate complete exact answers, custom text and once-only 
   );
   const id = questions.snapshot().question!.id;
   assert.equal(questions.answer('stale', []), false);
-  assert.throws(() => questions.answer(id, []));
+  assert.throws(() => questions.answer(id, []), /Answer every question/);
   assert.throws(() => questions.answer(id, [{ selected: ['invented'] }]));
   assert.throws(() => questions.answer(id, [{ selected: ['JSON', 'JSON'] }]));
   assert.throws(() => questions.answer(id, [{ selected: [] }]));
+  assert.equal(questions.snapshot().questionCount, 1);
   assert.equal(
     questions.answer(id, [{ selected: ['JSON', 'Text'], freeText: 'custom also' }]),
     true,

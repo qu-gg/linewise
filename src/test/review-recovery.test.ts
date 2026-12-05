@@ -29,6 +29,7 @@ async function fixture() {
   return {
     root,
     data,
+    files,
     journal,
     cleanup: () => rm(directory, { recursive: true, force: true }),
   };
@@ -85,6 +86,22 @@ test('discarding a review whose content is already at the baseline is a no-op', 
     current.data.set(target, 'baseline');
     await current.journal.discard(id);
     assert.deepEqual(current.journal.list(), []);
+  } finally {
+    await current.cleanup();
+  }
+});
+
+test('review recovery surfaces filesystem failures instead of masking them as conflicts', async () => {
+  const current = await fixture();
+  try {
+    const target = path.join(current.root, 'denied.txt');
+    current.data.set(target, 'baseline');
+    await current.journal.write('session', target, 'agent');
+    current.files.read = async () => {
+      throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+    };
+    await assert.rejects(current.journal.refresh(), /permission denied/);
+    assert.equal(current.journal.list()[0]!.state, 'pending');
   } finally {
     await current.cleanup();
   }
