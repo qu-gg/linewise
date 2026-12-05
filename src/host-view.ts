@@ -12,8 +12,9 @@ import {
 } from './state.js';
 import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
-import { actionableChange } from './review-actionable.js';
 import { promptRecents } from './session-presentation.js';
+import { SaveDebouncer } from './save-debouncer.js';
+import { actionableChange } from './review-actionable.js';
 import type { SessionGrants } from './session-grants.js';
 import { canonicalTempRoot } from './path-guard.js';
 import { hostLabel, type HostIdentity } from './host-identity.js';
@@ -91,6 +92,7 @@ export class HostView {
   readonly journal: ReviewJournal;
   private readonly editor: ReviewEditor;
   private readonly changesCache = new ChangesCache<ReturnType<typeof reviewSummary>[]>();
+  private readonly persistence: SaveDebouncer;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -98,6 +100,14 @@ export class HostView {
     private readonly output: vscode.OutputChannel,
     private readonly actions: ViewActions,
   ) {
+    this.persistence = new SaveDebouncer(
+      () => this.store.save(),
+      250,
+      (error) =>
+        this.output.appendLine(
+          `Review persistence failed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+    );
     this.chat = new ChatView(
       context,
       output,
@@ -118,7 +128,7 @@ export class HostView {
       async () => false,
       async (changes) => {
         this.store.data.changes = [...changes];
-        await this.store.save();
+        this.persistence.schedule();
         this.editor.refresh();
         this.chat.publish();
       },
@@ -283,6 +293,10 @@ export class HostView {
     const owner = this.owner();
     this.actions.clearGrants(owner);
     this.chat.cancelOwner(owner);
+  }
+
+  async flushPersistence(): Promise<void> {
+    await this.persistence.flush();
   }
 
   async preflight(
@@ -465,20 +479,24 @@ export class HostView {
 
   private async review(request: SidebarRequest) {
     if (request.type === 'review') return this.files.review(this.change(request.id));
-    await this.actions.idle('review', async () => {
-      if (request.type === 'keep' || request.type === 'discard') {
-        this.change(request.id);
-        if (request.type === 'keep') await this.journal.keep(request.id, request.text);
-        else await this.journal.discard(request.id);
-        return;
-      }
-      const session = this.active();
-      if (!session) throw new Error('Select a session before resolving its changes.');
-      for (const change of this.journal.list(session.id).filter(actionableChange)) {
-        if (request.type === 'keepAll') await this.journal.keep(change.id);
-        else await this.journal.discard(change.id);
-      }
-    });
+    try {
+      await this.actions.idle('review', async () => {
+        if (request.type === 'keep' || request.type === 'discard') {
+          this.change(request.id);
+          if (request.type === 'keep') await this.journal.keep(request.id, request.text);
+          else await this.journal.discard(request.id);
+          return;
+        }
+        const session = this.active();
+        if (!session) throw new Error('Select a session before resolving its changes.');
+        for (const change of this.journal.list(session.id).filter(actionableChange)) {
+          if (request.type === 'keepAll') await this.journal.keep(change.id);
+          else await this.journal.discard(change.id);
+        }
+      });
+    } finally {
+      await this.flushPersistence();
+    }
   }
 
   private async hunkAction(request: {
@@ -488,14 +506,18 @@ export class HostView {
   }) {
     if (request.type === 'hunkReview')
       return this.files.review(this.change(request.id), request.hunkId);
-    await this.actions.idle('review', async () => {
-      this.change(request.id);
-      await this.journal.resolveHunk(
-        request.id,
-        request.hunkId,
-        request.type === 'hunkKeep' ? 'keep' : 'discard',
-      );
-    });
+    try {
+      await this.actions.idle('review', async () => {
+        this.change(request.id);
+        await this.journal.resolveHunk(
+          request.id,
+          request.hunkId,
+          request.type === 'hunkKeep' ? 'keep' : 'discard',
+        );
+      });
+    } finally {
+      await this.flushPersistence();
+    }
   }
 
   private async utility(request: SidebarRequest) {

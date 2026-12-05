@@ -33,10 +33,10 @@
       }
     },
     "src/session-controller.ts": {
-      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff.",
+      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement.",
       "max": {
-        "fileLines": 687,
-        "halsteadVolume": 30207.514
+        "fileLines": 691,
+        "halsteadVolume": 30541.737
       }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
@@ -64,16 +64,16 @@
       }
     },
     "src/state.ts": {
-      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; measured one line and a small Halstead increase over the prior exception.",
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript, with a small bounded Halstead increase.",
       "max": {
-        "fileLines": 648,
-        "halsteadVolume": 34642.464
+        "fileLines": 653,
+        "halsteadVolume": 34818.355
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence is now coalesced and flushed on review actions and operation settlement.",
       "max": {
-        "fileLines": 540
+        "fileLines": 557
       }
     },
     "src/chat-view.ts::ChatView.localAction#1": {

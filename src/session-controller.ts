@@ -105,6 +105,9 @@ export class SessionController extends HostOperations {
 
   protected operationSettled(status?: Turn['status']): void {
     if (status) this.followUps.settle(status);
+    void this.host.view.flushPersistence().catch((error) => {
+      this.host.output.appendLine(`Review persistence failed: ${safeError(error)}`);
+    });
     this.publishNow();
   }
 
@@ -575,6 +578,7 @@ export class SessionController extends HostOperations {
     } finally {
       this.clearGrants();
       await this.finishTools();
+      await this.host.view.flushPersistence();
     }
   }
 
