@@ -6,13 +6,13 @@ import type { IPty } from 'node-pty';
 import { environment } from './terminal.js';
 import type { ManagedTerminal, TerminalCommand } from './terminal.js';
 import { settleProcessGroup } from './process-group.js';
+import { BoundedOutput } from './bounded-output.js';
 
 export class PtyTerminal implements ManagedTerminal {
   private readonly child: IPty;
   private readonly changes = new EventEmitter();
   private readonly outputObservers = new Set<(snapshot: TerminalOutputResponse) => void>();
-  private output = '';
-  private truncated = false;
+  private readonly output: BoundedOutput;
   private suppressed = false;
   private human = false;
   private status: TerminalExitStatus | undefined;
@@ -28,6 +28,7 @@ export class PtyTerminal implements ManagedTerminal {
     timeoutMs: number | null,
     write: (text: string) => void,
   ) {
+    this.output = new BoundedOutput(this.command.outputByteLimit);
     this.child = spawn(command.command, command.args, {
       cwd: command.cwd,
       env: environment(command.env, command.cwd),
@@ -69,11 +70,7 @@ export class PtyTerminal implements ManagedTerminal {
 
   private append(text: string): void {
     if (this.suppressed) return;
-    const bytes = Buffer.from(this.output + text);
-    let start = Math.max(0, bytes.length - this.command.outputByteLimit);
-    this.truncated ||= start > 0;
-    while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
-    this.output = bytes.toString('utf8', start);
+    this.output.append(text);
   }
 
   private notify(): void {
@@ -123,7 +120,7 @@ export class PtyTerminal implements ManagedTerminal {
     if (this.status || this.termination || this.human)
       throw new Error('Terminal is not available for takeover.');
     this.suppressed = true;
-    this.output = '';
+    this.output.clear();
     this.human = true;
     this.outputObservers.clear();
   }
@@ -149,8 +146,8 @@ export class PtyTerminal implements ManagedTerminal {
   snapshot(): TerminalOutputResponse {
     this.assertCleanup();
     return {
-      output: this.output,
-      truncated: this.truncated,
+      output: this.output.snapshot(),
+      truncated: this.output.wasTruncated,
       exitStatus: this.status && structuredClone(this.status),
       ...(this.suppressed ? { _meta: { 'vs-omp/capture': 'withheld-after-takeover' } } : {}),
     };
