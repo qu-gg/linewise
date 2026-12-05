@@ -4,6 +4,8 @@ import { marked } from 'marked';
 import { escapeHtml } from './escape-html.js';
 import { fileReference, fileReferenceValue } from './file-references.js';
 
+const MARKDOWN_CACHE = new Map();
+const MAX_MARKDOWN_CACHE = 64;
 const MAX_MATH_EXPRESSIONS = 200;
 const MAX_MATH_LENGTH = 2048;
 // KaTeX marks trust-disallowed commands with this color. It is only read to
@@ -469,6 +471,8 @@ function tokenizeFileReferences(text) {
 }
 
 export function markdown(text) {
+  const cached = MARKDOWN_CACHE.get(text);
+  if (cached !== undefined) return cached;
   const tokenized = tokenizeMath(text);
   const references = tokenizeFileReferences(tokenized.text);
   let html = marked.parse(references.text, { gfm: true, breaks: false });
@@ -476,5 +480,9 @@ export function markdown(text) {
     html = html.replace(`${references.prefix}${serial}\uE003`, () => fileReferenceValue(value));
   for (const [serial, value] of tokenized.values.entries())
     html = html.replace(`${tokenized.prefix}${serial}\uE001`, () => value);
-  return DOMPurify.sanitize(html, SANITIZE);
+  const sanitized = DOMPurify.sanitize(html, SANITIZE);
+  MARKDOWN_CACHE.set(text, sanitized);
+  if (MARKDOWN_CACHE.size > MAX_MARKDOWN_CACHE)
+    MARKDOWN_CACHE.delete(MARKDOWN_CACHE.keys().next().value);
+  return sanitized;
 }

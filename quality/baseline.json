@@ -21,9 +21,10 @@
       }
     },
     "media/transcript.js": {
-      "reason": "PERF-01-2 load-older transcript control and revision keys keep streamed turn updates bounded; measured one line over the prior exception after merging HAR-11.",
+      "reason": "PERF-01-2 load-older transcript control and revision keys keep streamed turn updates bounded; block-patch merging keeps attachment-free changed turns current without replacing unchanged blocks, with a bounded Halstead increase.",
       "max": {
-        "fileLines": 503
+        "fileLines": 534,
+        "halsteadVolume": 30667.16
       }
     },
     "media/main.js": {

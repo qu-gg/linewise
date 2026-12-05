@@ -127,3 +127,71 @@ test('deterministic 500-turn replay records bounded per-chunk performance sample
     performance.dispose();
   }
 });
+
+test('streamed patches omit attachments and resend only the changed block', async () => {
+  const attachment = {
+    id: 'attachment',
+    label: 'Large',
+    uri: 'file:///large.txt',
+    text: 'x'.repeat(128 * 1024),
+  };
+  const session = {
+    id: 'perf-session',
+    root: '/',
+    label: 'Perf',
+    turns: [
+      {
+        id: 'turn-0',
+        prompt: 'Prompt',
+        status: 'running' as const,
+        startedAt: 1,
+        revision: 1,
+        attachment,
+        attachments: [attachment],
+        blocks: [
+          { id: 'first', kind: 'text' as const, text: 'stable block' },
+          { id: 'answer', kind: 'text' as const, text: 'stream' },
+        ],
+      },
+    ],
+    changes: [],
+  };
+  const current = session.turns[0]!;
+  const client = { sessionId: session.id, configOptions: [] } as unknown as OmpClient;
+  const chat = new ChatView(
+    { subscriptions: [], extensionUri: vscode.Uri.file('/extension') },
+    vscode.window.createOutputChannel('Perf'),
+    () => sessionPresentation(session),
+    async () => {},
+    undefined,
+    undefined,
+    undefined,
+  );
+  chat.resolve({ ...view, show: () => {} } as never);
+  try {
+    chat.publish();
+    applyNotification(
+      client,
+      session,
+      current,
+      {
+        sessionId: session.id,
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'ed' },
+        },
+      } satisfies SessionNotification,
+      [],
+      false,
+    );
+    chat.publish();
+    const patch = fixture.messages
+      .filter((message) => (message as { type?: string }).type === 'statePatch')
+      .at(-1) as { state: { turns: { blockPatches?: unknown[]; attachments?: unknown }[] } };
+    assert.equal(patch.state.turns[0]!.attachments, undefined);
+    assert.equal(patch.state.turns[0]!.blockPatches?.length, 1);
+    assert.ok(JSON.stringify(patch).length < 20_000);
+  } finally {
+    chat.dispose();
+  }
+});

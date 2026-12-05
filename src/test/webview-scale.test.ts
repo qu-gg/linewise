@@ -92,6 +92,38 @@ test('state patches merge only changed turns and chrome', () => {
   );
 });
 
+test('block patches merge changed blocks without resending the turn', () => {
+  update({
+    turns: [
+      turn([
+        { id: 'first', kind: 'text', text: 'Retained first block' },
+        { id: 'second', kind: 'text', text: 'Old second block' },
+      ]),
+    ],
+    sessionId: 'patch-session',
+    busy: false,
+  });
+  message({
+    type: 'statePatch',
+    state: {
+      turns: [
+        {
+          id: 'turn',
+          revision: 2,
+          blockPatches: [
+            { index: 1, block: { id: 'second', kind: 'text', text: 'New second block' } },
+          ],
+          blockCount: 2,
+        },
+      ],
+    },
+  });
+  const text = element('.transcript').textContent!;
+  assert.match(text, /Retained first block/);
+  assert.match(text, /New second block/);
+  assert.doesNotMatch(text, /Old second block/);
+});
+
 test('confirmed session removal clears its remembered draft without clearing the active composer', () => {
   update({ sessionId: 'old-session', sessionIds: ['old-session', 'active-session'] });
   input('#prompt', 'private old draft');

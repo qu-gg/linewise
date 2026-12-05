@@ -501,3 +501,34 @@ export function reconcileTurns(transcript, state, ui, cache) {
   pruneTurns(cache, retained);
   orderTurns(transcript, nodes);
 }
+
+function patchMeta(turn) {
+  const meta = { ...turn };
+  delete meta.blockPatches;
+  delete meta.blockCount;
+  return meta;
+}
+
+export function mergeTurnPatches(turns, updates) {
+  const changed = new Map(updates.map((current) => [current.id, current]));
+  const present = new Set(turns.map((current) => current.id));
+  const merged = turns.map((current) => {
+    const update = changed.get(current.id);
+    if (!update) return current;
+    if (!update.blockPatches) return update;
+    const blocks = (current.blocks ?? []).slice(0, update.blockCount ?? 0);
+    for (const { index, block } of update.blockPatches) blocks[index] = block;
+    return { ...current, ...patchMeta(update), blocks };
+  });
+  for (const current of updates) {
+    if (present.has(current.id)) continue;
+    if (!current.blockPatches) {
+      merged.push(current);
+      continue;
+    }
+    const blocks = [];
+    for (const { index, block } of current.blockPatches) blocks[index] = block;
+    merged.push({ ...patchMeta(current), blocks });
+  }
+  return merged;
+}
