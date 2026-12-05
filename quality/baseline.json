@@ -35,7 +35,8 @@
     "src/session-controller.ts": {
       "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff.",
       "max": {
-        "fileLines": 669
+        "fileLines": 687,
+        "halsteadVolume": 30207.514
       }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {

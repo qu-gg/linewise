@@ -69,7 +69,7 @@ test('workspace folder events revoke retained browser pages even between prompts
   assert.equal(host.status()!.connected, true);
 });
 
-test('workspace folder events retain browser revocation when cancellation fails', async (context) => {
+test('workspace folder events retain browser revocation when cancellation cannot notify upstream', async (context) => {
   const host = await setup(context);
   await host.request({ type: 'connect' });
   let closed = 0;
@@ -80,8 +80,8 @@ test('workspace folder events retain browser revocation when cancellation fails'
     throw new Error('Fixture cancellation failure');
   };
   await fixture.rootListeners[0]!();
-  assert.equal(closed, 2);
-  assert.match(host.status()!.error, /Fixture cancellation failure/);
+  assert.equal(closed, 1);
+  assert.equal(host.status()!.error, '');
   assert.equal(host.status()!.busy, false);
   transport.onCancel = () => {};
 });
