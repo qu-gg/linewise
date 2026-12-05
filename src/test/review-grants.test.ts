@@ -341,3 +341,45 @@ test('grants never bypass canonical path, symlink or traversal checks', async (c
   await symlink(path.join(current.directory, 'missing.txt'), link);
   await assert.rejects(journal.read(link), /dangling symbolic link/);
 });
+
+test('per-session grants and approvals never cross owners', async (context) => {
+  const current = await fixture();
+  context.after(current.cleanup);
+  const grantsA = new SessionGrants();
+  grantsA.bind('acp-a', 'owner-a');
+  grantsA.grantRead();
+  grantsA.grantWrite('all');
+  const grantsB = new SessionGrants();
+  grantsB.bind('acp-b', 'owner-b');
+  const decisions: Array<[string, FileOperation['kind']]> = [];
+  const journal = new ReviewJournal(
+    current.files,
+    new PathGuard([current.root]),
+    async () => false,
+    async () => {},
+    [],
+    {
+      grantsFor: (owner) => (owner === 'owner-a' ? grantsA : grantsB),
+      decideFor: async (owner, operation) => {
+        decisions.push([owner, operation.kind]);
+        return 'skip';
+      },
+      tempRoot: await realpath(current.directory),
+    },
+  );
+  const target = path.join(current.directory, 'outside-owned.txt');
+  current.data.set(target, 'outside');
+
+  assert.equal(await journal.read(target, undefined, undefined, 'owner-a'), 'outside');
+  await assert.rejects(journal.read(target, undefined, undefined, 'owner-b'), /not approved/);
+  assert.deepEqual(decisions, [['owner-b', 'read']]);
+
+  await journal.write('owner-a', target, 'a');
+  await assert.rejects(journal.write('owner-b', target, 'b'), /not approved/);
+  assert.deepEqual(decisions, [
+    ['owner-b', 'read'],
+    ['owner-b', 'write'],
+  ]);
+  assert.equal(grantsA.presentation().writeSession, true);
+  assert.equal(grantsB.presentation().writeSession, false);
+});

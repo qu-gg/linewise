@@ -76,7 +76,6 @@ test('deterministic 500-turn replay records bounded per-chunk performance sample
     undefined,
     undefined,
     undefined,
-    undefined,
     performance,
   );
   chat.resolve({ ...view, show: () => {} } as never);

@@ -6,6 +6,7 @@ import type {
   Approval,
   Change,
   FileApproval,
+  OwnedFileApproval,
   Image,
   Provenance,
   ReviewJournalOptions,
@@ -42,7 +43,9 @@ export class ReviewJournal {
   private changes: Change[];
   private queue: Promise<unknown> = Promise.resolve();
   private readonly decideFile: FileApproval;
-  private readonly grants?: SessionGrantsPolicy;
+  private readonly decideFor: OwnedFileApproval;
+  private readonly legacyGrants?: SessionGrantsPolicy;
+  private readonly grantsFor: (sessionId: string) => SessionGrantsPolicy | undefined;
   private readonly tempRoot: () => string | undefined;
 
   constructor(
@@ -57,10 +60,14 @@ export class ReviewJournal {
     this.changes = structuredClone(initial) as Change[];
     const settings: ReviewJournalOptions =
       typeof options === 'function' ? { decide: options, grants } : options;
-    this.decideFile =
+    const decide =
       settings.decide ??
       (async (operation, signal) => ((await this.approve(operation, signal)) ? 'allow' : 'skip'));
-    this.grants = settings.grants;
+    this.decideFile = decide;
+    this.decideFor =
+      settings.decideFor ?? ((_sessionId, operation, signal) => decide(operation, signal));
+    this.grantsFor = settings.grantsFor ?? (() => settings.grants);
+    this.legacyGrants = settings.grants;
     this.tempRoot = () => settings.tempRoot ?? canonicalTempRoot();
   }
 
@@ -81,8 +88,13 @@ export class ReviewJournal {
       .map((change) => structuredClone(change));
   }
 
-  async read(target: string, signal?: AbortSignal, approvedPath?: string): Promise<string> {
-    const content = await this.inspect(target, signal, approvedPath);
+  async read(
+    target: string,
+    signal?: AbortSignal,
+    approvedPath?: string,
+    sessionId?: string,
+  ): Promise<string> {
+    const content = await this.inspect(target, signal, approvedPath, sessionId);
     if (content === null) throw new Error('File does not exist.');
     return content;
   }
@@ -91,10 +103,11 @@ export class ReviewJournal {
     target: string,
     signal?: AbortSignal,
     approvedPath?: string,
+    sessionId?: string,
   ): Promise<string> {
     const approved = await this.guard.authorizeRead(
       target,
-      (path) => this.allowRead(path, signal),
+      (path) => this.allowRead(path, signal, sessionId),
       signal,
       approvedPath,
     );
@@ -102,13 +115,22 @@ export class ReviewJournal {
     return approved;
   }
 
-  private allowRead(target: string, signal?: AbortSignal): Promise<boolean> {
+  private allowRead(target: string, signal?: AbortSignal, sessionId?: string): Promise<boolean> {
     assertNotControlPath(target);
-    return decideReadGrant(this.grants, this.decideFile, target, signal);
+    const grants = sessionId ? this.grantsFor(sessionId) : this.legacyGrants;
+    const decide: FileApproval = sessionId
+      ? (operation, currentSignal) => this.decideFor(sessionId, operation, currentSignal)
+      : this.decideFile;
+    return decideReadGrant(grants, decide, target, signal);
   }
 
-  async inspect(target: string, signal?: AbortSignal, approved?: string): Promise<string | null> {
-    return this.files.read(await this.authorizeRead(target, signal, approved));
+  async inspect(
+    target: string,
+    signal?: AbortSignal,
+    approved?: string,
+    sessionId?: string,
+  ): Promise<string | null> {
+    return this.files.read(await this.authorizeRead(target, signal, approved, sessionId));
   }
 
   write(
@@ -143,7 +165,12 @@ export class ReviewJournal {
     return this.serial(async () => {
       signal?.throwIfAborted();
       if (content !== null) this.checkText(content);
-      const { path: approved, previous } = await this.authorizeWrite(target, content, signal);
+      const { path: approved, previous } = await this.authorizeWrite(
+        target,
+        content,
+        signal,
+        sessionId,
+      );
       if (expected !== undefined && expected !== previous)
         throw new Error('Native edit preimage is stale.');
       if (content === null) {
@@ -169,8 +196,8 @@ export class ReviewJournal {
       if (
         (!from.inside || !to.inside) &&
         !(await decideMoveGrant(
-          this.grants,
-          this.decideFile,
+          this.grantsFor(sessionId),
+          (operation, currentSignal) => this.decideFor(sessionId, operation, currentSignal),
           from.path,
           to.path,
           previous,
@@ -471,6 +498,7 @@ export class ReviewJournal {
     target: string,
     content: string | null,
     signal?: AbortSignal,
+    sessionId?: string,
   ): Promise<{ path: string; previous: string | null }> {
     const scope = await this.guard.resolve(target);
     assertNotControlPath(scope.path);
@@ -480,8 +508,10 @@ export class ReviewJournal {
     if (
       !scope.inside &&
       !(await decideWriteGrant(
-        this.grants,
-        this.decideFile,
+        sessionId ? this.grantsFor(sessionId) : this.legacyGrants,
+        sessionId
+          ? (operation, currentSignal) => this.decideFor(sessionId, operation, currentSignal)
+          : this.decideFile,
         {
           kind: content === null ? 'delete' : 'write',
           path: scope.path,

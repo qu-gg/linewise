@@ -62,7 +62,6 @@ export class ChatView {
     private readonly output: vscode.OutputChannel,
     private readonly snapshot: () => unknown,
     private readonly dispatch: (message: unknown) => Promise<void>,
-    private readonly fileOwner: () => () => boolean = () => () => false,
     private readonly reset: () => void = () => {},
     private readonly tempRoot: () => string | undefined = canonicalTempRoot,
     private readonly currentOwner: () => string = () => 'new',
@@ -73,6 +72,7 @@ export class ChatView {
     owner: string,
     operation: Parameters<Approval>[0],
     signal?: AbortSignal,
+    valid: () => boolean = () => false,
   ): Promise<ApprovalDecision> {
     if (!signal) return Promise.resolve('skip');
     const root = this.tempRoot();
@@ -80,12 +80,8 @@ export class ChatView {
       owner,
       fileApproval(operation, root === undefined ? {} : { tempRoot: root }),
       signal,
-      this.fileOwner(),
+      valid,
     );
-  }
-
-  requestFile(operation: Parameters<Approval>[0], signal?: AbortSignal): Promise<ApprovalDecision> {
-    return this.requestFileFor(this.currentOwner(), operation, signal);
   }
 
   requestApprovalFor(owner: string): RequestApproval {

@@ -45,9 +45,9 @@
       }
     },
     "src/review.ts": {
-      "reason": "PERF-01-3 caches review hunks and line stats by change revision while preserving pending images and folding external formatter/user changes into the same serialized owner.",
+      "reason": "PERF-01-3 caches review hunks and line stats by change revision while preserving pending images and folding external formatter/user changes into the same serialized owner; owner-aware read/write/move grants add bounded session resolution.",
       "max": {
-        "fileLines": 605
+        "fileLines": 635
       }
     },
     "src/review.ts::ReviewJournal.commit#1": {

@@ -64,7 +64,7 @@ export async function readBridged(
   const active = requestScope(scope, request.sessionId, current);
   if (!active) throw new Error('No active prompt owns this tool request.');
   const approved = active.reads.delete(request.path) ? request.path : undefined;
-  const text = await journal.read(request.path, active.signal, approved);
+  const text = await journal.read(request.path, active.signal, approved, active.owner);
   if (requestScope(scope, request.sessionId, current) !== active)
     throw new Error('Tool request belongs to a retired prompt.');
   return text

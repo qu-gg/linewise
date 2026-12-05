@@ -236,7 +236,7 @@ export class HostTools {
     this.assertCurrent(scope);
     if (mutation.op === 'read') {
       if (!this.journal.inspect) throw new Error('Native mutation journal is unavailable.');
-      return this.journal.inspect(target, scope.signal);
+      return this.journal.inspect(target, scope.signal, undefined, scope.owner);
     }
     if (mutation.op === 'write') return this.applyNativeWrite(scope, mutation, target, provenance);
     await this.applyDestructive(scope, mutation, target, provenance);
@@ -325,7 +325,7 @@ export class HostTools {
       throw new Error('Read authorization is unavailable.');
     const target = await checkedReadPath(captured, scope.cwd, this.privateRoot);
     if (target !== captured) throw new Error('Read path changed after capture.');
-    await this.journal.authorizeRead(target, scope.signal);
+    await this.journal.authorizeRead(target, scope.signal, undefined, scope.owner);
     this.assertCurrent(scope);
     scope.reads.add(target);
     return null;
