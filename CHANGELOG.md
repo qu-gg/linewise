@@ -20,6 +20,8 @@
 
 - Coalesce review-file refreshes from editor and filesystem events into one 150 ms task, with immediate refreshes for review open/Keep/Discard/Undo/reset and the final debounced refresh observing current disk bytes.
 
+- Replace terminal output string concatenation with a bounded UTF-8 byte ring shared by the pipe and PTY terminals. Appending only enqueues the incoming chunk, snapshots allocate only on demand, and truncation/byte-limit behavior is unchanged (100k 64 KiB-limit chunks: ~4.9 s → ~144 ms local).
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

@@ -18,6 +18,7 @@ import type { TerminalCommand, ReservedTerminals } from './terminal-reservation.
 export type { TerminalCommand, ReservedTerminals } from './terminal-reservation.js';
 import { processGroupAlive, settleProcessGroup } from './process-group.js';
 import { agentRuntimeEnvironment } from './host-runtime.js';
+import { BoundedOutput } from './bounded-output.js';
 import { nodeRuntimeMode } from './runtime-mode.js';
 const text = z
   .string()
@@ -114,8 +115,7 @@ export function environment(overrides: Record<string, string>, cwd: string): Nod
 
 export class RunningTerminal {
   private readonly child: ChildProcessByStdio<null, Readable, Readable>;
-  private output = '';
-  private truncated = false;
+  private readonly output: BoundedOutput;
   private status: TerminalExitStatus | undefined;
   private termination: string | undefined;
   private deadline: NodeJS.Timeout | undefined;
@@ -131,6 +131,7 @@ export class RunningTerminal {
     private readonly write?: (text: string) => void,
     private readonly groupAlive: (pgid: number) => boolean = processGroupAlive,
   ) {
+    this.output = new BoundedOutput(this.command.outputByteLimit);
     this.child = spawn(command.command, command.args, {
       cwd: command.cwd,
       env: environment(command.env, command.cwd),
@@ -177,11 +178,7 @@ export class RunningTerminal {
 
   private append(text: string): void {
     this.write?.(text);
-    const bytes = Buffer.from(this.output + text);
-    let start = Math.max(0, bytes.length - this.command.outputByteLimit);
-    this.truncated ||= start > 0;
-    while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
-    this.output = bytes.toString('utf8', start);
+    this.output.append(text);
     this.notify();
   }
 
@@ -237,8 +234,8 @@ export class RunningTerminal {
   snapshot(): TerminalOutputResponse {
     this.assertCleanup();
     return {
-      output: this.output,
-      truncated: this.truncated,
+      output: this.output.snapshot(),
+      truncated: this.output.wasTruncated,
       exitStatus: this.status && structuredClone(this.status),
     };
   }
