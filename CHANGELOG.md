@@ -24,6 +24,8 @@
 
 - Rules mode now auto-approves reader commands (`ls`, `cat`, `head`, `tail`, `wc`, `grep`, `pwd`, `find`, `rg`) only when their path arguments canonicalize inside the trusted workspace root. Absolute/outside paths, `~`, `..`, escaping symlinks, recursive scans outside the root, and command substitution prompt; explicit allow rules and Allow All/YOLO are unchanged.
 
+- Enforce the delegated child workspace boundary on `edit`: every hashline/file target is canonicalized and refused before execution when it is outside the child root, a symlink escape, traversal, or a private artifact path. Inside-workspace edits still flow to the parent review journal with `provenance.child`.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

@@ -261,12 +261,15 @@ export async function childToolReason(event: GuardEvent, cwd: string): Promise<s
       ? 'Child glob searches are limited to the current workspace root.'
       : childPathReason(base, cwd);
   }
-  if (event.toolName === 'edit') return editReason(event.input);
+  if (event.toolName === 'edit') {
+    const reason = await childEditReason(event.input, cwd);
+    return reason ?? editReason(event.input);
+  }
   if (event.toolName === 'write') return childWriteReason(event.input, cwd);
   return 'Delegated child tools allow read, write, grep, glob, and parent-reviewed edit only.';
 }
 
-async function childWriteReason(
+async function childMutationPathReason(
   input: Record<string, unknown>,
   cwd: string,
 ): Promise<string | undefined> {
@@ -279,8 +282,30 @@ async function childWriteReason(
   } catch (error) {
     return (error as Error).message;
   }
+}
+
+async function childWriteReason(
+  input: Record<string, unknown>,
+  cwd: string,
+): Promise<string | undefined> {
+  const reason = await childMutationPathReason(input, cwd);
+  if (reason) return reason;
   if (typeof input.content !== 'string')
     return 'Delegated child writes require bounded text content.';
+}
+async function childEditReason(
+  input: Record<string, unknown>,
+  cwd: string,
+): Promise<string | undefined> {
+  const targets = [
+    ...(typeof input.input === 'string' ? input.input : '').matchAll(/^\[(.+)#[0-9a-fA-F]{4}\]$/gm),
+  ].map((match) => match[1]!);
+  if (typeof input.path === 'string' && input.path) targets.push(input.path);
+  if (!targets.length) return 'A workspace-local child edit target is required.';
+  for (const target of targets) {
+    const reason = await childMutationPathReason({ path: target }, cwd);
+    if (reason) return reason;
+  }
 }
 
 function childText(value: unknown): string | undefined {
