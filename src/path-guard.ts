@@ -40,11 +40,19 @@ export async function canonicalFsPath(target: string): Promise<string> {
 }
 
 export class PathGuard {
+  private roots: readonly string[];
+
   constructor(
-    private readonly roots: readonly string[],
+    roots: readonly string[],
     private readonly controls: readonly string[] = controlRoots(),
     private readonly canonicalize: CanonicalPath = canonicalFsPath,
-  ) {}
+  ) {
+    this.roots = [...roots];
+  }
+
+  setWorkspaceRoots(roots: readonly string[]): void {
+    this.roots = [...roots];
+  }
 
   async authorizeRead(
     target: string,
@@ -72,12 +80,12 @@ export class PathGuard {
     );
     assertNotControlPath(resolved, canonicalControls);
     const roots = await Promise.all(this.roots.map((root) => this.canonicalize(root)));
-    const inside = roots.some((root) => isInside(root, resolved));
+    const inside = roots.some((root) => isInsideRoot(root, resolved));
     return { path: resolved, inside };
   }
 }
 
-function isInside(root: string, target: string): boolean {
+export function isInsideRoot(root: string, target: string): boolean {
   const relative = path.relative(root, target);
   return (
     relative === '' ||

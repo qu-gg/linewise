@@ -63,8 +63,7 @@ test('workspace folder events revoke retained browser pages even between prompts
   context.mock.method(HostTools.prototype, 'closeBrowser', async () => {
     closed++;
   });
-  assert.equal(fixture.rootListeners.length, 1);
-  await fixture.rootListeners[0]!();
+  await Promise.all(fixture.rootListeners.map((listener) => listener()));
   assert.equal(closed, 1);
   assert.equal(host.status()!.connected, true);
 });
@@ -79,7 +78,7 @@ test('workspace folder events retain browser revocation when cancellation cannot
   transport.onCancel = () => {
     throw new Error('Fixture cancellation failure');
   };
-  await fixture.rootListeners[0]!();
+  await Promise.all(fixture.rootListeners.map((listener) => listener()));
   assert.equal(closed, 1);
   assert.equal(host.status()!.error, '');
   assert.equal(host.status()!.busy, false);
