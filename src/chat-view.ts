@@ -32,9 +32,38 @@ export function isHousekeepingMessage(message: unknown): boolean {
   return type === 'focus' || type === 'ready';
 }
 
+type SnapshotBlock = Record<string, unknown> & { id?: string; kind?: string; text?: string };
 interface SnapshotTurn {
   id: string;
   revision?: number;
+  status?: string;
+  blocks?: SnapshotBlock[];
+  blockPatches?: { index: number; block: SnapshotBlock }[];
+  [key: string]: unknown;
+}
+
+function blockKey(block: SnapshotBlock): string {
+  const text = typeof block.text === 'string' ? block.text : '';
+  return [
+    block.id,
+    block.kind,
+    block.status,
+    block.title,
+    text.length,
+    text.slice(-64),
+    block.toolName,
+    typeof block.input === 'string' ? block.input.length : 0,
+    typeof block.command === 'string' ? block.command.length : 0,
+    block.image && typeof block.image === 'object'
+      ? `${(block.image as { mimeType?: unknown }).mimeType}:${String((block.image as { data?: unknown }).data).length}`
+      : '',
+    block.entries ? JSON.stringify(block.entries).length : 0,
+  ].join('|');
+}
+
+function withoutAttachments(turn: SnapshotTurn): SnapshotTurn {
+  const { attachment: _attachment, attachments: _attachments, ...rest } = turn;
+  return rest;
 }
 interface Snapshot {
   sessionId?: string;
@@ -51,6 +80,7 @@ export class ChatView {
   private lastChanges: unknown;
   private lastIds: string[] = [];
   private lastTurns = new Map<string, number>();
+  private lastBlocks = new Map<string, string[]>();
   private lastChrome = '';
   private lastHidden = 0;
   private readonly attention = new Attention();
@@ -227,6 +257,7 @@ export class ChatView {
   private resync(): void {
     this.lastIds = [];
     this.lastTurns.clear();
+    this.lastBlocks.clear();
     this.lastChrome = '';
     this.publish();
   }
@@ -271,7 +302,9 @@ export class ChatView {
     changesChanged: boolean,
   ): { bytes: number; state: Snapshot } | undefined {
     if (!this.canPatch(turns)) return this.sendFull(full, turns, hiddenTurns, changesChanged);
-    const changed = turns.filter((current) => this.lastTurns.get(current.id) !== current.revision);
+    const changed = turns
+      .filter((current) => this.lastTurns.get(current.id) !== current.revision)
+      .map((current) => this.patchTurn(current));
     const chrome: Record<string, unknown> = { ...full };
     delete chrome.turns;
     if (!changesChanged) delete chrome.changes;
@@ -294,6 +327,19 @@ export class ChatView {
     return { bytes, state: full };
   }
 
+  private patchTurn(turn: SnapshotTurn): SnapshotTurn {
+    const clean = withoutAttachments(turn);
+    const blocks = Array.isArray(turn.blocks) ? turn.blocks : undefined;
+    if (!blocks) return clean;
+    const previous = this.lastBlocks.get(turn.id);
+    if (!previous) return { ...clean, blocks };
+    const patches = blocks.flatMap((block, index) =>
+      previous[index] === blockKey(block) ? [] : [{ index, block }],
+    );
+    if (patches.length === blocks.length) return { ...clean, blocks };
+    return { ...clean, blocks: undefined, blockPatches: patches, blockCount: blocks.length };
+  }
+
   private sendFull(
     full: Snapshot,
     turns: SnapshotTurn[],
@@ -303,7 +349,7 @@ export class ChatView {
     this.track(turns, hiddenTurns);
     const state = {
       ...full,
-      turns,
+      turns: turns.map(withoutAttachments),
       hiddenTurns,
       ...(changesChanged ? {} : { changes: undefined }),
     };
@@ -318,6 +364,12 @@ export class ChatView {
   private track(turns: SnapshotTurn[], hiddenTurns: number): void {
     this.lastIds = turns.map((current) => current.id);
     this.lastTurns = new Map(turns.map((current) => [current.id, current.revision!]));
+    this.lastBlocks = new Map(
+      turns.map((current) => [
+        current.id,
+        Array.isArray(current.blocks) ? current.blocks.map(blockKey) : [],
+      ]),
+    );
     this.lastHidden = hiddenTurns;
   }
 

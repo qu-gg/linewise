@@ -16,6 +16,8 @@
 
 - Key revisioned review caches on `id:revision:state` without hashing file text, exclude in-flight chunk revisions from transcript signatures, and coalesce review persistence over a 250 ms window with flushes on review actions and operation settlement.
 
+- Send attachment-free, block-level state patches for changed turns; streamed patches resend only changed blocks, while the webview merges them in place and caches sanitized Markdown for retained blocks.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

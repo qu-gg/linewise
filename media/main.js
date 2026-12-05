@@ -33,6 +33,7 @@ import { contextPanel as sessionInfo, usagePercentage } from './context-info.js'
 import {
   primeTurnCache,
   reconcileTurns,
+  mergeTurnPatches,
   transcriptMarkup as renderTranscript,
   transcriptSignature,
   transcriptUi as createTranscriptUi,
@@ -468,10 +469,7 @@ function receivePatch(patch) {
   if (patch.chrome) state = { ...state, ...patch.chrome };
   if (patch.hiddenTurns !== undefined) state.hiddenTurns = patch.hiddenTurns;
   if (patch.turns?.length) {
-    const changed = new Map(patch.turns.map((current) => [current.id, current]));
-    const present = new Set(state.turns.map((current) => current.id));
-    state.turns = state.turns.map((current) => changed.get(current.id) ?? current);
-    for (const current of patch.turns) if (!present.has(current.id)) state.turns.push(current);
+    state.turns = mergeTurnPatches(state.turns, patch.turns);
     settleThoughts(state.turns);
   }
   renderUpdate();
