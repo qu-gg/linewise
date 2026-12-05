@@ -1,7 +1,7 @@
 import test from 'node:test';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Document, fixture, seedFile, Uri } from './vscode-fixture.js';
 import { setup, pendingApproval, approveNext } from './extension-setup.js';
@@ -241,6 +241,27 @@ test('prompt completion disposes owned terminals without resolving file review o
     }),
     /active prompt/,
   );
+});
+
+test('an escaped terminal descendant cannot block prompt completion or the next prompt', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'connect' });
+  const terminals = transport.client!.handlers.terminals!;
+  const pidFile = path.join(host.root, 'escaped.pid');
+  transport.onPrompt = async () => {
+    const source = `const fs=require("node:fs");const child=require("node:child_process").spawn(process.execPath,["-e","setInterval(()=>{},1000);"],{detached:true,stdio:["ignore","inherit","inherit"]});child.unref();fs.writeFileSync(${JSON.stringify(pidFile)},String(child.pid));process.exit(0);`;
+    const handle = await terminals.create(terminalCommand(source));
+    await terminals.waitForExit({ sessionId: transport.client!.sessionId, ...handle });
+  };
+  const prompt = host.request({ type: 'prompt', text: 'Escaped terminal descendant' });
+  await approveNext(host);
+  await prompt;
+  assert.equal(host.status()!.turns[0]!.status, 'completed');
+  assert.equal(host.status()!.busy, false);
+  process.kill(Number(await readFile(pidFile, 'utf8')), 'SIGKILL');
+  transport.onPrompt = async () => {};
+  await host.request({ type: 'prompt', text: 'Next prompt' });
+  assert.equal(host.status()!.turns.at(-1)!.status, 'completed');
 });
 
 test('host native delete and paired move show operation-aware review and restore through Discard', async (context) => {

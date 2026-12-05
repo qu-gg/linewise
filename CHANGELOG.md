@@ -10,6 +10,8 @@
 
 - Claim the session operation before clearing grants, approvals or route state, so a refused Connect is inert. Disconnect now stops upstream first, aborts and waits for the active prompt to settle through the normal operation lifecycle, and keeps late callbacks from retiring a turn; failed disconnects reset the ending latch, and Stop tolerates an already-closed ACP transport without surfacing a cancellation error.
 
+- Settle pipe-terminal completion on leader exit and close owned stdout/stderr after the bounded process-group check, so an escaped `setsid`/daemon descendant cannot hold `close`, Stop, disconnect, reconnect or extension deactivation open. Cleanup errors remain latched and observable.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
