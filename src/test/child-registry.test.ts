@@ -17,6 +17,11 @@ function event(childId: string, kind: string, extra: Record<string, unknown> = {
   });
 }
 
+async function loaded(registry: ChildRegistry, count: number): Promise<void> {
+  for (let attempt = 0; attempt < 50 && registry.snapshot().length < count; attempt++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
 test('child registry bounds and attributes guard events to one parent prompt', async (context) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'vs-omp-children-'));
   context.after(() => rm(directory, { recursive: true, force: true }));
@@ -36,6 +41,7 @@ test('child registry bounds and attributes guard events to one parent prompt', a
     ].join('\n') + '\n',
     { mode: 0o600 },
   );
+  await loaded(registry, 2);
   assert.equal(registry.has('child-1'), true);
   assert.equal(registry.has('child-3'), false);
   const children = registry.snapshot();
@@ -67,7 +73,7 @@ test('runtime task ids reconcile roster status and retirement freezes it', async
     ].join('\n') + '\n',
     { mode: 0o600 },
   );
-  // `has` also performs the initial synchronous read before the watcher fires.
+  await loaded(registry, 2);
   assert.equal(registry.has('child-running'), true);
   const children = registry.snapshot();
   assert.equal(children.length, 2);

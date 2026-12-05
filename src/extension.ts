@@ -10,6 +10,7 @@ import { registerHostCommands, testSurface } from './host-activation.js';
 import { routeRequest, type RequestHandlers } from './request-router.js';
 import { OpenRouterRoutes } from './model-routes.js';
 import { SessionController } from './session-controller.js';
+import { removeSessionRoots } from './session-roots.js';
 import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import { BrowserView } from './browser-view.js';
@@ -208,6 +209,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     }
     this.browserView.bind(this.focusedController);
     this.publish();
+    void removeSessionRoots(this.store.directory, controller.slot).catch(() => {});
   }
 
   private async connectFocused(): Promise<void> {
@@ -281,8 +283,10 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       await this.view.maintain(action);
       for (const controller of [...this.controllers]) {
         const id = controller.sessionId;
-        if (id && !this.store.data.sessions.some((session) => session.id === id))
+        if (id && !this.store.data.sessions.some((session) => session.id === id)) {
           await controller.disconnect();
+          await removeSessionRoots(this.store.directory, controller.slot).catch(() => {});
+        }
       }
     });
   }

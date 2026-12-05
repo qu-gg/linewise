@@ -201,8 +201,10 @@ than zeroed; aggregate parent usage is not copied into per-child lines. The
 guard also writes a bounded diagnostic `children.jsonl` line under the artifact
 root and appends a bounded child roster/transcript to the parent turn. The turn
 roster is retained with that turn, capped at eight children and 32 events per
-child; the diagnostic artifact file follows the shared artifact cleanup rather
-than per-turn deletion. It is not a separate child record or export policy.
+child; the diagnostic file is capped at 512 KiB with only a trailing line window
+retained, and its controller directory is removed when that controller slot is
+retired or its session is deleted. It is not a separate child record or export
+policy.
 
 The summary is part of the parent task result, so it inherits that conversation's
 storage, retention, export, and deletion rules; no separate child record or

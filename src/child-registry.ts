@@ -1,4 +1,4 @@
-import { readFileSync, watch, type FSWatcher } from 'node:fs';
+import { readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -110,6 +110,7 @@ export class ChildRegistry {
   private readonly file: string;
   private watcher: FSWatcher | undefined;
   private events: ChildEvent[] = [];
+  private indexed: { size: number; mtimeMs: number } | undefined;
   private active = true;
 
   constructor(
@@ -136,21 +137,19 @@ export class ChildRegistry {
 
   has(childId: string): boolean {
     if (this.events.some((event) => event.childId === childId)) return true;
+    let info: ReturnType<typeof statSync>;
     try {
-      const text = readFileSync(this.file, 'utf8');
-      for (const line of text.split('\n')) {
-        if (!line.trim()) continue;
-        try {
-          this.events.push(childEvent.parse(JSON.parse(line)));
-        } catch {
-          // Ignore a partial final line or an unknown child event.
-        }
-      }
+      info = statSync(this.file);
     } catch {
-      // The child event file is optional until the guard records a child.
+      return false;
     }
-    if (this.events.length > MAX_CHILDREN * MAX_TRANSCRIPT * 2)
-      this.events = this.events.slice(-MAX_CHILDREN * MAX_TRANSCRIPT * 2);
+    if (this.indexed?.size === info.size && this.indexed.mtimeMs === info.mtimeMs) return false;
+    try {
+      this.events = this.parse(readFileSync(this.file, 'utf8'));
+      this.indexed = { size: info.size, mtimeMs: info.mtimeMs };
+    } catch {
+      return false;
+    }
     return this.events.some((event) => event.childId === childId);
   }
 
