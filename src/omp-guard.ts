@@ -1,6 +1,5 @@
 import path from 'node:path';
-import { appendFile, mkdir } from 'node:fs/promises';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendChildEvent, appendChildEventSync } from './child-events.js';
 import { childSummary } from './child-summary.js';
 import { shellRequest, shellPermission } from './shell-policy.js';
 import { exchangeMutations, stagePermit } from './mutations.js';
@@ -364,8 +363,7 @@ async function recordChild(event: Record<string, unknown>, context: GuardContext
     ...event,
   });
   try {
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    await appendFile(path.join(directory, 'children.jsonl'), `${line}\n`, { mode: 0o600 });
+    await appendChildEvent(directory, line);
   } catch {
     // Child transcript is diagnostic; tool execution must not fail because it is unavailable.
   }
@@ -398,8 +396,7 @@ function recordChildStatus(payload: unknown): void {
   });
   try {
     const directory = path.join(root, 'mutations');
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
-    appendFileSync(path.join(directory, 'children.jsonl'), `${line}\n`, { mode: 0o600 });
+    appendChildEventSync(directory, line);
   } catch {
     // Child transcript is diagnostic; tool execution must not fail because it is unavailable.
   }

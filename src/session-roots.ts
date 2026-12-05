@@ -1,4 +1,4 @@
-import { mkdir, realpath, stat } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 export type SessionSlot = string;
@@ -24,6 +24,23 @@ export async function sessionRoots(directory: string, slot: SessionSlot): Promis
   const control = path.join(sessions, `controller-${slot}`);
   await mkdir(control, { recursive: true, mode: 0o700 });
   return { sessions, control: await realpath(control), config: control };
+}
+
+export async function removeSessionRoots(directory: string, slot: SessionSlot): Promise<boolean> {
+  if (!SLOT.test(slot)) throw new Error('Invalid session control slot.');
+  if (slot === 'primary') return false;
+  const sessions = await artifactsDirectory(directory);
+  const target = path.join(sessions, `controller-${slot}`);
+  const info = await lstat(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (!info) return false;
+  if (!info.isDirectory() || info.isSymbolicLink())
+    throw new Error('Invalid controller directory.');
+  if ((await realpath(target)) !== target) throw new Error('Invalid controller directory.');
+  await rm(target, { recursive: true, force: true });
+  return true;
 }
 
 export async function existingSessionFile(
