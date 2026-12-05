@@ -94,6 +94,12 @@
         "cyclomatic": 11
       }
     },
+    "src/terminal.ts": {
+      "reason": "Terminal completion now settles on leader exit and closes owned stdio after the bounded process-group check, so escaped descendants cannot hold Stop or deactivate open.",
+      "max": {
+        "fileLines": 508
+      }
+    },
     "src/state.ts::StateStore.persistedSessions#1": {
       "reason": "PERF-01-4 decides per session whether older turns page to a transcript file, stay as a bounded window, or are cleared after hydration without deleting unreadable data.",
       "max": {

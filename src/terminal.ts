@@ -151,7 +151,10 @@ export class RunningTerminal {
       timeoutMs === null ? undefined : setTimeout(() => this.terminate('timeout'), timeoutMs);
     this.child.once('exit', () => this.signalGroup('SIGKILL'));
     this.done = new Promise((resolve) => {
-      this.child.once('close', (exitCode, signal) => {
+      let settled = false;
+      const finish = (exitCode: number | null, signal: NodeJS.Signals | null) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(this.deadline);
         clearTimeout(this.escalation);
         this.status = { exitCode, signal };
@@ -159,9 +162,16 @@ export class RunningTerminal {
         this.notify();
         void settleProcessGroup(this.child.pid, this.groupAlive).then((error) => {
           this.cleanupError ??= error;
+          // An escaped descendant can keep the leader's stdio pipes open after
+          // the process group is gone. Close our ends so 'close' cannot wait
+          // indefinitely, and bound the whole completion at the settle window.
+          this.child.stdout.destroy();
+          this.child.stderr.destroy();
           resolve(this.status!);
         });
-      });
+      };
+      this.child.once('exit', finish);
+      this.child.once('close', finish);
     });
   }
 
