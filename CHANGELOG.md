@@ -14,6 +14,8 @@
 
 - Attach bounded ACP stdio error handling, ignore malformed session-update notifications before they can mutate a turn or usage, and release a rejected owned-browser close so the next bind/revoke succeeds while the cleanup failure is reported once.
 
+- Key revisioned review caches on `id:revision:state` without hashing file text, exclude in-flight chunk revisions from transcript signatures, and coalesce review persistence over a 250 ms window with flushes on review actions and operation settlement.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

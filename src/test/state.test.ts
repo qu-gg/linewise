@@ -10,6 +10,7 @@ import {
   parseUsage,
   reconcileHistory,
   StateStore,
+  transcriptSignature,
   webviewMessage,
 } from '../state.js';
 import type { SavedSession, Turn } from '../state.js';
@@ -379,4 +380,24 @@ test('pending snapshots survive reload with private permissions and corrupt stat
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('running transcript signatures ignore per-chunk revisions and settle exactly once', () => {
+  const turns: Turn[] = Array.from({ length: 33 }, (_, index) => ({
+    id: `turn-${index}`,
+    prompt: 'prompt',
+    startedAt: index,
+    status: 'completed',
+    blocks: [],
+  }));
+  turns[32]!.status = 'running';
+  turns[32]!.revision = 1;
+  const first = transcriptSignature(turns);
+  turns[32]!.revision = 25;
+  assert.equal(transcriptSignature(turns), first);
+  turns[32]!.status = 'completed';
+  const settled = transcriptSignature(turns);
+  assert.notEqual(settled, first);
+  turns[32]!.revision = 26;
+  assert.notEqual(transcriptSignature(turns), settled);
 });

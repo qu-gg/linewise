@@ -120,8 +120,8 @@ function digest(value: string | null | undefined): string {
 }
 
 export function changeCacheKey(change: Change): string {
-  const version = change.revision === undefined ? `u${change.updatedAt}` : `r${change.revision}`;
-  return `${change.id}:${version}:${change.state}:${digest(change.before)}:${digest(
+  if (change.revision !== undefined) return `${change.id}:r${change.revision}:${change.state}`;
+  return `${change.id}:u${change.updatedAt}:${change.state}:${digest(change.before)}:${digest(
     change.after,
   )}:${digest(change.destination?.after)}`;
 }

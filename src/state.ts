@@ -600,8 +600,7 @@ export class StateStore {
       const hydrated = !pointer || this.hydratedSessions.has(saved.id);
       if (saved.turns.length > recentTurns) {
         const file = transcriptNameFor(saved.id);
-        const last = saved.turns.at(-1);
-        const signature = `${saved.turns.length}:${last?.id ?? ''}:${last?.revision ?? 0}`;
+        const signature = transcriptSignature(saved.turns);
         let bytes = pointer?.bytes ?? 0;
         if (this.transcriptSignatures.get(saved.id) !== signature) {
           bytes = await this.writeTranscript(file, saved.turns);
@@ -645,4 +644,10 @@ export class StateStore {
       this.onPersist?.(performance.now() - started, bytes);
     }
   }
+}
+
+export function transcriptSignature(turns: SavedSession['turns']): string {
+  const last = turns.at(-1);
+  const version = last?.status === 'running' ? 'running' : (last?.revision ?? 0);
+  return `${turns.length}:${last?.id ?? ''}:${version}`;
 }
