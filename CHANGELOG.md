@@ -18,6 +18,8 @@
 
 - Send attachment-free, block-level state patches for changed turns; streamed patches resend only changed blocks, while the webview merges them in place and caches sanitized Markdown for retained blocks.
 
+- Coalesce review-file refreshes from editor and filesystem events into one 150 ms task, with immediate refreshes for review open/Keep/Discard/Undo/reset and the final debounced refresh observing current disk bytes.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

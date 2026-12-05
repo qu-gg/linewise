@@ -72,9 +72,9 @@
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence is now coalesced and flushed on review actions and operation settlement.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement.",
       "max": {
-        "fileLines": 557
+        "fileLines": 573
       }
     },
     "src/chat-view.ts::ChatView.localAction#1": {

@@ -13,6 +13,7 @@ import {
 import { ReviewEditor, WorkspaceFiles } from './workspace.js';
 import { reviewSummary } from './review-presentation.js';
 import { promptRecents } from './session-presentation.js';
+import { TaskDebouncer } from './task-debouncer.js';
 import { SaveDebouncer } from './save-debouncer.js';
 import { actionableChange } from './review-actionable.js';
 import type { SessionGrants } from './session-grants.js';
@@ -93,6 +94,7 @@ export class HostView {
   private readonly editor: ReviewEditor;
   private readonly changesCache = new ChangesCache<ReturnType<typeof reviewSummary>[]>();
   private readonly persistence: SaveDebouncer;
+  private readonly refreshes: TaskDebouncer;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -106,6 +108,18 @@ export class HostView {
       (error) =>
         this.output.appendLine(
           `Review persistence failed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+    );
+    this.refreshes = new TaskDebouncer(
+      () =>
+        this.actions.perform(async () => {
+          await this.journal.refresh();
+          this.chat.publish();
+        }, false),
+      150,
+      (error) =>
+        this.output.appendLine(
+          `Review refresh failed: ${error instanceof Error ? error.message : String(error)}`,
         ),
     );
     this.chat = new ChatView(
@@ -159,12 +173,7 @@ export class HostView {
 
   async initialize(): Promise<void> {
     await this.journal.refresh();
-    const refresh = () => {
-      void this.actions.perform(async () => {
-        await this.journal.refresh();
-        this.chat.publish();
-      }, false);
-    };
+    const refresh = () => this.refreshes.schedule();
     this.context.subscriptions.push(
       ...this.editor.register(this.context.extensionUri),
       this.files.imageSnapshots,
@@ -478,7 +487,10 @@ export class HostView {
   }
 
   private async review(request: SidebarRequest) {
-    if (request.type === 'review') return this.files.review(this.change(request.id));
+    if (request.type === 'review') {
+      await this.refreshes.run();
+      return this.files.review(this.change(request.id));
+    }
     try {
       await this.actions.idle('review', async () => {
         if (request.type === 'keep' || request.type === 'discard') {
@@ -495,6 +507,7 @@ export class HostView {
         }
       });
     } finally {
+      await this.refreshes.run();
       await this.flushPersistence();
     }
   }
@@ -504,8 +517,10 @@ export class HostView {
     id: string;
     hunkId: string;
   }) {
-    if (request.type === 'hunkReview')
+    if (request.type === 'hunkReview') {
+      await this.refreshes.run();
       return this.files.review(this.change(request.id), request.hunkId);
+    }
     try {
       await this.actions.idle('review', async () => {
         this.change(request.id);
@@ -516,6 +531,7 @@ export class HostView {
         );
       });
     } finally {
+      await this.refreshes.run();
       await this.flushPersistence();
     }
   }
