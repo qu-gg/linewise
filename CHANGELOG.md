@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
+
+Patch release for ACP, terminal, session-transition and storage hardening; workspace-root boundaries for command readers and delegated edits; and review/state-patch performance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#149](https://github.com/qu-gg/linewise/pull/149) — fix(delegation): reconcile child roster status and retire at finish
+- [#163](https://github.com/qu-gg/linewise/pull/163) — fix(security): bind file grants and approvals to the owning session
+- [#164](https://github.com/qu-gg/linewise/pull/164) — fix(acp): enforce request deadlines and settle Stop before history probing
+- [#165](https://github.com/qu-gg/linewise/pull/165) — fix(session): make connect and disconnect transitions atomic
+- [#166](https://github.com/qu-gg/linewise/pull/166) — fix(terminal): settle completion on leader exit with escaped stdio
+- [#167](https://github.com/qu-gg/linewise/pull/167) — fix: harden ACP stdio, session updates and browser close cleanup
+- [#168](https://github.com/qu-gg/linewise/pull/168) — perf: drop review text hashing and coalesce review persistence
+- [#169](https://github.com/qu-gg/linewise/pull/169) — perf: send attachment-free block-level state patches
+- [#170](https://github.com/qu-gg/linewise/pull/170) — perf(review): coalesce external review refresh events
+- [#171](https://github.com/qu-gg/linewise/pull/171) — perf(terminal): retain output in a bounded byte ring
+- [#172](https://github.com/qu-gg/linewise/pull/172) — fix(rules): confine reader auto-approval to the workspace root
+- [#173](https://github.com/qu-gg/linewise/pull/173) — fix(delegation): confine child edit targets to the workspace root
+- [#174](https://github.com/qu-gg/linewise/pull/174) — fix(review): rebuild path guards when workspace folders change
+- [#175](https://github.com/qu-gg/linewise/pull/175) — fix: apply low-risk audit hardening
+- [#176](https://github.com/qu-gg/linewise/pull/176) — fix(storage): reclaim controller slots and bound child events
 
 ### Changes
 
