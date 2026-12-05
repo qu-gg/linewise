@@ -199,25 +199,26 @@ export class SessionController extends HostOperations {
   }
 
   async connect(fresh = false, selected?: SavedSession, launch?: LaunchRoute): Promise<void> {
-    this.clearGrants();
     const { saved, replace } = this.prepareSelection(fresh, selected);
+    if (saved?.archivedAt !== undefined)
+      throw new Error('Restore this archived session before resuming it.');
+    const operation = this.beginOperation('connect');
+    this.clearGrants();
     this.announceFresh(fresh);
     this.savedId = saved?.id;
     this.modelRoutes.clearPendingFor(fresh, selected, launch);
     this.activeRoute = undefined;
-    if (saved?.archivedAt !== undefined)
-      throw new Error('Restore this archived session before resuming it.');
-    const permissions = this.connectionPermissionMode();
-    const roots = await sessionRoots(this.host.store.directory, this.slot);
-    const operation = this.beginOperation('connect');
     this.commands = [];
     try {
+      const permissions = this.connectionPermissionMode();
+      const roots = await sessionRoots(this.host.store.directory, this.slot);
       await this.finishTools();
       await this.client?.stop();
       await this.establish(saved, replace, launch, permissions, roots);
       this.permissionMode = permissions;
       this.liveId = this.host.store.data.activeSessionId;
       this.savedId = this.liveId ?? this.savedId;
+      this.ending = false;
       if (launch) this.activeRoute = { provider: launch.provider, label: launch.label };
       this.host.focused(this);
     } catch (error) {
@@ -508,41 +509,58 @@ export class SessionController extends HostOperations {
 
   closeBrowser = () => this.tools?.closeBrowser() ?? Promise.resolve();
 
+  private abortActiveTurn(): void {
+    this.followUps.clear(true);
+    this.turnAbort?.abort();
+    void this.client?.cancel().catch((error) => {
+      this.host.output.appendLine(`Cancel notification failed: ${safeError(error)}`);
+    });
+  }
+
   async cancel(): Promise<void> {
     if (this.operation && !this.busy) throw new Error('Wait for the current operation to finish.');
-    this.followUps.clear(true);
-    const cancelled = this.client?.cancel();
-    this.turnAbort?.abort();
+    this.abortActiveTurn();
     try {
-      await cancelled;
-    } finally {
       this.clearGrants();
       await this.finishTools();
+    } finally {
+      this.publish();
     }
   }
 
   async disconnect(): Promise<void> {
     this.ending = true;
-    if (this.busy) this.operation = undefined;
-    this.activeRoute = undefined;
-    this.limits.threshold.clear();
-    this.limits.policy.clear();
-    this.modelRoutes.clear();
-    await this.idleOperation('disconnect', async () => {
+    try {
       const client = this.client;
-      const stopped = client?.stop();
-      this.turnAbort?.abort();
-      try {
-        await stopped;
-        await client?.cancel();
-      } finally {
-        this.clearGrants();
-        await this.finishTools();
+      let stopped: Promise<void> | undefined;
+      if (this.busy) {
+        this.abortActiveTurn();
+        stopped = client?.stop();
+        await this.waitIdle();
       }
-    });
-    this.liveId = undefined;
-    this.followUps.clear(true);
-    this.host.closed(this);
+      await this.idleOperation('disconnect', async () => {
+        this.activeRoute = undefined;
+        this.limits.threshold.clear();
+        this.limits.policy.clear();
+        this.modelRoutes.clear();
+        this.turnAbort?.abort();
+        const notified = client?.cancel().catch((error) => {
+          this.host.output.appendLine(`Cancel notification failed: ${safeError(error)}`);
+        });
+        try {
+          await Promise.all([stopped ?? client?.stop(), notified]);
+        } finally {
+          this.clearGrants();
+          await this.finishTools();
+        }
+      });
+      this.liveId = undefined;
+      this.followUps.clear(true);
+      this.host.closed(this);
+    } catch (error) {
+      this.ending = false;
+      throw error;
+    }
   }
 
   async dispose(): Promise<void> {

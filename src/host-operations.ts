@@ -15,6 +15,7 @@ export type Operation =
 export abstract class HostOperations {
   protected operation: { kind: Operation } | undefined;
   protected abstract operationStarted(kind: Operation): void;
+  private readonly idleWaiters: (() => void)[] = [];
   protected abstract operationSettled(status?: Turn['status']): void;
 
   protected get busy() {
@@ -33,8 +34,15 @@ export abstract class HostOperations {
 
   protected endOperation(operation: { kind: Operation }, status?: Turn['status']) {
     const owned = this.operation === operation;
-    if (owned) this.operation = undefined;
+    if (owned) {
+      this.operation = undefined;
+      for (const resolve of this.idleWaiters.splice(0)) resolve();
+    }
     this.operationSettled(owned ? status : undefined);
+  }
+
+  protected async waitIdle(): Promise<void> {
+    while (this.operation) await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
   }
 
   protected async idleOperation<Result>(
