@@ -257,20 +257,29 @@ async function interruptedHistory(api: Api, request: Request) {
   }
   const cancelled = api.status()!.turns.at(-1)!;
   assert.equal(cancelled.status, 'cancelled');
-  assert.ok(cancelled.history, 'Interrupted native user entries must retain a canonical boundary');
-  await assert.rejects(
-    request({ type: 'forkTurn', id: cancelled.id, boundary: 'after' }),
-    /completed turn/,
+  assert.equal(
+    cancelled.history,
+    undefined,
+    'Stop skips the history probe, so a cancelled turn has no native boundary',
   );
-  await request({ type: 'forkTurn', id: cancelled.id, boundary: 'before' });
-  await request({ type: 'prompt', text: 'INTERRUPTED_PREFIX_CONTINUATION' });
-  assert.doesNotMatch(
+  await assert.rejects(
+    request({ type: 'forkTurn', id: cancelled.id, boundary: 'before' }),
+    /no verified native history boundary/,
+  );
+  const providerBefore = JSON.stringify((await providerContext()).messages);
+  await request({ type: 'editPrompt', id: cancelled.id, text: 'INTERRUPTED_PREFIX_CONTINUATION' });
+  assert.ok(
+    !api.status()!.turns.some((turn) => turn.id === cancelled.id),
+    'Restoring a cancelled prompt removes only its local turn',
+  );
+  assert.equal(
     JSON.stringify((await providerContext()).messages),
-    /HISTORY_INTERRUPT_FIXTURE/,
+    providerBefore,
+    'Restoring a cancelled prompt drafts it instead of replaying cancelled work',
   );
   assert.deepEqual(api.storedState!().changes, pending);
   console.log(
-    'PASS: interrupted native turns retain before-prompt boundaries, refuse after-answer forks and never replay cancelled work.',
+    'PASS: interrupted native turns keep no stale boundary, restore locally and never replay cancelled work.',
   );
 }
 
