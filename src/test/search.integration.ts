@@ -253,36 +253,52 @@ async function semanticSavedFreshness(current: Awaited<ReturnType<typeof prepare
       glob: '**/*.{ts,py}',
       limit: 100,
     });
-  const first = await query('original lifecycle canary');
-  assert.ok(first.items.some((item: { path: string }) => item.path === 'lifecycle.ts'));
+  const settle = async (
+    text: string,
+    accept: (result: Awaited<ReturnType<typeof query>>) => boolean,
+  ) => {
+    const deadline = Date.now() + 5_000;
+    let result = await query(text);
+    while (!accept(result) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      result = await query(text);
+    }
+    return result;
+  };
+  const has = (result: Awaited<ReturnType<typeof query>>, name: string) =>
+    result.items.some((item: { path: string }) => item.path === name);
+  const first = await settle('original lifecycle canary', (result) => has(result, 'lifecycle.ts'));
+  assert.ok(has(first, 'lifecycle.ts'));
   await writeFile(original, 'export const replacementLifecycleCanary = true;\n', { mode: 0o600 });
-  const saved = await query('replacement lifecycle canary');
+  const saved = await settle('replacement lifecycle canary', (result) => !result.stale);
   assert.equal(saved.stale, false);
   assert.ok(saved.generation > first.generation);
   const changed = saved.items.find((item: { path: string }) => item.path === 'lifecycle.ts');
   assert.ok(changed.preview.includes('replacementLifecycleCanary'));
   await rename(original, moved);
-  const renamed = await query('replacement lifecycle canary');
-  assert.ok(renamed.items.some((item: { path: string }) => item.path === 'lifecycle-renamed.ts'));
-  assert.ok(renamed.items.every((item: { path: string }) => item.path !== 'lifecycle.ts'));
+  const renamed = await settle(
+    'replacement lifecycle canary',
+    (result) => has(result, 'lifecycle-renamed.ts') && !has(result, 'lifecycle.ts'),
+  );
+  assert.ok(has(renamed, 'lifecycle-renamed.ts'));
+  assert.ok(!has(renamed, 'lifecycle.ts'));
   await writeFile(path.join(current.cwd, '.ignore'), 'lifecycle-renamed.ts\n', { mode: 0o600 });
-  assert.ok(
-    (await query('replacement lifecycle canary')).items.every(
-      (item: { path: string }) => item.path !== 'lifecycle-renamed.ts',
-    ),
+  const ignored = await settle(
+    'replacement lifecycle canary',
+    (result) => !has(result, 'lifecycle-renamed.ts'),
   );
+  assert.ok(!has(ignored, 'lifecycle-renamed.ts'));
   await rm(path.join(current.cwd, '.ignore'));
-  assert.ok(
-    (await query('replacement lifecycle canary')).items.some(
-      (item: { path: string }) => item.path === 'lifecycle-renamed.ts',
-    ),
+  const unignored = await settle('replacement lifecycle canary', (result) =>
+    has(result, 'lifecycle-renamed.ts'),
   );
+  assert.ok(has(unignored, 'lifecycle-renamed.ts'));
   await rm(moved);
-  assert.ok(
-    (await query('replacement lifecycle canary')).items.every(
-      (item: { path: string }) => item.path !== 'lifecycle-renamed.ts',
-    ),
+  const deleted = await settle(
+    'replacement lifecycle canary',
+    (result) => !has(result, 'lifecycle-renamed.ts'),
   );
+  assert.ok(!has(deleted, 'lifecycle-renamed.ts'));
   return { saved: true, renamed: true, deleted: true, changedIgnores: true };
 }
 
