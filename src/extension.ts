@@ -436,6 +436,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       modelRoute: routePresentation(session, '', emptyRouteCatalog(), undefined, 0),
       changes: this.view.changes(),
       diagnostics: this.performance.active(),
+      memory: undefined,
     };
   }
 

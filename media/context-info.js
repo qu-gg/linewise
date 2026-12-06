@@ -1,3 +1,5 @@
+import { memoryDetail, memoryStatus } from './memory.js';
+
 const tokens = (value) =>
   new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 
@@ -142,5 +144,10 @@ export function contextPanel(state, open, { escape, icon, button, working }) {
     ? button('inspectContext', 'inspect', 'Inspect Full Context', disabled ? 'disabled' : '')
     : '';
   const compaction = compactionInfo(state);
-  return `<section class="context-popover" role="dialog" aria-labelledby="context-title" tabindex="-1"><header><h2 id="context-title">Session Info</h2>${inspect}${button('closeContext', 'close', 'Close Session Info')}</header><dl class="session-cost"><dt>Session cost</dt><dd>${escape(sessionCost(state.context?.cost))}</dd></dl>${throughput(state, escape)}<h3>Context Window</h3>${usageNumbers(state.context)}${compaction.notice}<dl class="context-details">${compaction.detail}${configuration(state, escape)}<div><dt>Memory</dt><dd>${state.connected ? 'Local' : 'Disconnected'}</dd></div></dl>${compactControl(state, disabled, icon)}</section>`;
+  const memory = state.connected
+    ? state.memory
+      ? `<div><dt>Memory</dt><dd title="${escape(memoryDetail(state.memory))}">${escape(memoryStatus(state.memory))}</dd></div>`
+      : ''
+    : '<div><dt>Memory</dt><dd>Disconnected</dd></div>';
+  return `<section class="context-popover" role="dialog" aria-labelledby="context-title" tabindex="-1"><header><h2 id="context-title">Session Info</h2>${inspect}${button('closeContext', 'close', 'Close Session Info')}</header><dl class="session-cost"><dt>Session cost</dt><dd>${escape(sessionCost(state.context?.cost))}</dd></dl>${throughput(state, escape)}<h3>Context Window</h3>${usageNumbers(state.context)}${compaction.notice}<dl class="context-details">${compaction.detail}${configuration(state, escape)}${memory}</dl>${compactControl(state, disabled, icon)}</section>`;
 }

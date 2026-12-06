@@ -7,6 +7,7 @@ import type { SavedSession } from './state.js';
 import type { FollowUps } from './follow-ups.js';
 import type { SessionGrants } from './session-grants.js';
 import type { ContextLimitView } from './context-limit-view.js';
+import type { MemoryPresentation } from './memory-status.js';
 import {
   configPresentation,
   connectionPresentation,
@@ -30,6 +31,7 @@ export interface SnapshotState {
   followUps: FollowUps;
   grants: SessionGrants;
   limits: ContextLimitView;
+  memory: MemoryPresentation | undefined;
 }
 
 export function hostSnapshot(view: HostView, state: SnapshotState) {
@@ -64,5 +66,6 @@ export function hostSnapshot(view: HostView, state: SnapshotState) {
     modelRoute: state.modelRoute,
     changes: view.changes(),
     diagnostics: view.chat.diagnosticsEnabled(),
+    memory: state.memory,
   };
 }

@@ -6,6 +6,7 @@ import {
   modelRoutePicker,
   modelRouteNotice,
 } from './model-picker.js';
+import { memoryDetail, memoryStatus } from './memory.js';
 
 export function canSubmit(state, draft) {
   return Boolean(
@@ -64,7 +65,11 @@ function followUps(state, expanded, { button, itemButton, escape, icon }) {
 
 function sessionStatus(state, { escape, icon }) {
   const label = state.connecting ? 'Connecting' : state.connected ? state.host : 'Disconnected';
-  return `<span class="host-status">${icon('vm')}${escape(label)}</span>${state.connected ? `<span class="memory-status" title="OMP local memory enabled">${icon('database')}Memory</span>` : ''}`;
+  const memory =
+    state.connected && state.memory
+      ? `<span class="memory-status" title="${escape(memoryDetail(state.memory))}" aria-label="${escape(memoryDetail(state.memory))}">${icon('database')}${escape(memoryStatus(state.memory))}</span>`
+      : '';
+  return `<span class="host-status">${icon('vm')}${escape(label)}</span>${memory}`;
 }
 
 function contextToggle({ percentage, icon }, contextOpen) {

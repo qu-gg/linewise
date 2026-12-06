@@ -124,6 +124,12 @@ beforeEach(() => {
     canHistory: true,
     canCompact: true,
     canInspectContext: true,
+    memory: {
+      requested: 'local',
+      effective: 'local',
+      available: true,
+      tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+    },
   };
   update({});
   dom.window.document.dispatchEvent(
