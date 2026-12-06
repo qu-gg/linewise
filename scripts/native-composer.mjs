@@ -11,9 +11,13 @@ export async function driveComposer(page, output, capture) {
   await field.pressSequentially(text);
   await frame.locator('#context-toggle').click();
   await field.waitFor({ state: 'visible' });
-  for (let attempt = 0; attempt < 20 && (await field.inputValue()) !== text; attempt++)
+  let value = await field.inputValue();
+  let attempt = 0;
+  while (value !== text && attempt++ < 20) {
     await page.waitForTimeout(25);
-  if ((await field.inputValue()) !== text) {
+    value = await field.inputValue();
+  }
+  if (value !== text) {
     await field.fill('');
     await field.click();
     await field.pressSequentially(text);
