@@ -72,6 +72,7 @@ jobs:
       - name: Install Display Tools
         run: |
           sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox dbus-x11 xauth wmctrl x11-utils fonts-dejavu-core
           npm run setup:test-display
       - name: Install Browser Runtime
         run: |
