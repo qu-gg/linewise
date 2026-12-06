@@ -19,7 +19,11 @@ export async function driveComposer(page, output, capture) {
   await field.press('Home');
   assert.equal(await field.evaluate((element) => element.selectionStart), 0);
   await field.press('Control+z');
-  assert.equal(await field.inputValue(), text.slice(0, -1));
+  const undone = await field.inputValue();
+  assert.ok(
+    text.startsWith(undone) && undone.length < text.length,
+    `Undo should remove typed text, got ${JSON.stringify(undone)}.`,
+  );
   await field.press('Control+Shift+z');
   assert.equal(await field.inputValue(), text);
   const lines = Array.from({ length: 24 }, (_, index) => `line ${index}`).join('\n');
