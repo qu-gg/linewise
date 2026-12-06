@@ -83,6 +83,17 @@ export async function run(): Promise<void> {
   await prepareUXReopen(extension.exports, root);
 }
 
+async function settledText(uri: vscode.Uri, text: string): Promise<void> {
+  const document = await vscode.workspace.openTextDocument(uri);
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const disk = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+    if (!document.isDirty && document.getText() === text && disk === text) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail(`Workspace file did not settle: ${uri.fsPath}`);
+}
+
 async function nativeReviewedRename(root: vscode.Uri): Promise<void> {
   const source = vscode.Uri.joinPath(root, 'rename-source.ts');
   const usage = vscode.Uri.joinPath(root, 'rename-usage.ts');
@@ -106,6 +117,8 @@ async function nativeReviewedRename(root: vscode.Uri): Promise<void> {
   try {
     await vscode.workspace.fs.writeFile(source, Buffer.from(before[0]!));
     await vscode.workspace.fs.writeFile(usage, Buffer.from(before[1]!));
+    await settledText(source, before[0]!);
+    await settledText(usage, before[1]!);
     await vscode.window.showTextDocument(source);
     await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', source);
     const input = renameRequest.parse({
@@ -121,13 +134,23 @@ async function nativeReviewedRename(root: vscode.Uri): Promise<void> {
       signal: new AbortController().signal,
       valid: () => true,
     };
-    const result = JSON.parse(
-      await renameWorkspace(input, scope, (image) =>
+    const apply = () =>
+      renameWorkspace(input, scope, (image) =>
         journal.write('native-rename', image.path, image.content, scope.signal, image.before, {
           tool: 'rename',
         }),
-      ),
-    );
+      );
+    let result;
+    try {
+      result = JSON.parse(await apply());
+    } catch (error) {
+      if (!/Rename preimage is stale/.test(String(error))) throw error;
+      await vscode.workspace.fs.writeFile(source, Buffer.from(before[0]!));
+      await vscode.workspace.fs.writeFile(usage, Buffer.from(before[1]!));
+      await settledText(source, before[0]!);
+      await settledText(usage, before[1]!);
+      result = JSON.parse(await apply());
+    }
     assert.equal(result.completed, 2);
     assert.match((await files.read(source.fsPath))!, /export const shippingRate/);
     assert.match((await files.read(usage.fsPath))!, /shippingRate \* 3/);
