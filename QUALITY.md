@@ -30,9 +30,13 @@ npm run check:native
 
 The supported runner uses Xvfb, Openbox, and private D-Bus with isolated workbench data/extensions/workspaces. Setup uses configured signed APT indexes and extracts local display tools without sudo/system installation. Missing prerequisites fail; there is no implicit visible fallback. `VS_OMP_TEST_DISPLAY=visible` is an explicit potentially disruptive choice. [Development](docs/development.md#native-tests) explains host/runtime requirements.
 
+The **Native Release Gate** workflow job runs the same native suite on every pull request and main push. It downloads the pinned VS Code and OMP runtimes, verifies the OMP binary checksum, prepares the private display, runs `release:preflight`, then executes `npm run check:native`. This is the required signal that keeps native integration drift off `main`; local release acceptance repeats it on exact candidate bytes.
+
 Native gates retain real OMP/parser, public VS Code providers, actual approval/question controls, owned pipe/PTY/browser/task lifecycle, inline hunk review, notebook/image transport, history/storage/restart, and all twelve hard-crash/reopen stages. Required gates cannot inherit a narrowed manual crash-stage filter. Fixture companions and observers are excluded from production VSIX files.
 
 Crash stages run with bounded parallelism so the twelve-stage gate does not serialize independent workbench restarts. `VS_OMP_CRASH_CONCURRENCY` overrides the default concurrency; it never narrows the stage set.
+
+Known timeout-class UI drivers are retried once with their first-attempt reports and retained fixture paths copied to `reports/flakes`; deterministic assertion failures are never retried. The retry list is explicit in [scripts/native-retry.mjs](scripts/native-retry.mjs).
 
 Scripted providers must refuse real-provider fallback. A disposable workspace/profile/display is **not an OS sandbox**. Do not import user credentials/settings, interfere with unrelated processes, or use authentication retries to satisfy a test.
 

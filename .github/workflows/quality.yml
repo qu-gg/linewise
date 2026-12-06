@@ -55,3 +55,46 @@ jobs:
             reports/quality/architecture.json
           if-no-files-found: warn
           retention-days: 14
+
+  native:
+    name: Native Release Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Display Tools
+        run: |
+          sudo apt-get update
+          npm run setup:test-display
+      - name: Install Browser Runtime
+        run: |
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+          echo "VS_OMP_BROWSER_EXECUTABLE=$(node -e 'console.log(require("playwright-core").chromium.executablePath())')" >> "$GITHUB_ENV"
+      - name: Resolve Pinned Runtimes
+        run: |
+          echo "VSCODE_EXECUTABLE=$(node scripts/vscode-runtime.mjs)" >> "$GITHUB_ENV"
+          echo "OMP_EXECUTABLE=$(node scripts/omp-runtime.mjs)" >> "$GITHUB_ENV"
+      - name: Release Preflight
+        run: node scripts/release-preflight.mjs --no-owner
+      - name: Native Release Gate
+        run: npm run check:native
+      - name: Upload Native Evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-evidence
+          path: |
+            reports/release/preflight.json
+            reports/flakes
+            reports/terminal-lifecycle
+            reports/native-dialogs
+            reports/native-ux
+          if-no-files-found: warn
+          retention-days: 14

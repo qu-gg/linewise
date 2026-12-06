@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { ensureTestDisplay } from './test-display.mjs';
+import { runNativeDriver } from './native-retry.mjs';
 
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 24 || (major === 24 && minor < 11)) {
@@ -39,6 +40,7 @@ const tasks = {
       'quality/metrics.test.mjs',
       'quality/architecture.test.mjs',
       'quality/release.test.mjs',
+      'quality/release-runtime.test.mjs',
       'quality/release-promotion.test.mjs',
       'quality/version.test.mjs',
       'quality/live.test.mjs',
@@ -56,7 +58,7 @@ const tasks = {
   architecture: () => run('quality/architecture.mjs'),
 };
 
-function nativeTests() {
+async function nativeTests() {
   run('--test', ['quality/test-display.test.mjs', 'quality/test-display.integration.mjs']);
   run('node_modules/typescript-compiler/bin/tsc', ['-p', '.']);
   run('scripts/build.mjs');
@@ -70,7 +72,7 @@ function nativeTests() {
   run('scripts/search-probe.mjs');
   run('scripts/test-provider.mjs');
   run('scripts/terminal-probe.mjs');
-  run('scripts/terminal-lifecycle.mjs');
+  await runNativeDriver('scripts/terminal-lifecycle.mjs', [], { env: process.env });
   run('dist/test/browser.integration.js');
   run('scripts/acp-spike.mjs', [], {
     ...process.env,
@@ -114,7 +116,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (tasks[command]) tasks[command]();
   else if (command === 'test') unitTests();
   else if (command === 'check') check();
-  else if (command === 'native') nativeTests();
+  else if (command === 'native') await nativeTests();
   else if (command === 'live') {
     const { liveSettings } = await import('./live-guard.mjs');
     liveSettings();
@@ -123,6 +125,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     run('scripts/test-extension.mjs');
   } else if (command === 'release') {
     check();
-    nativeTests();
+    await nativeTests();
   } else throw new Error(`Unknown quality command: ${command}`);
 }
