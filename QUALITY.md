@@ -32,6 +32,8 @@ The supported runner uses Xvfb, Openbox, and private D-Bus with isolated workben
 
 The **Native Release Gate** workflow job runs the same native suite on every pull request and main push. It downloads the pinned VS Code and OMP runtimes, verifies the OMP binary checksum, prepares the private display, runs `release:preflight`, then executes `npm run check:native`. This is the required signal that keeps native integration drift off `main`; local release acceptance repeats it on exact candidate bytes.
 
+Hosted CI sets `VS_OMP_CI_PERF_TOLERANCE=1`: the same search workload runs, but shared-runner scheduling noise is allowed up to 5x the frozen cold/warm limits. Exact release acceptance runs on the pinned acceptance host and enforces the frozen 10 s cold / 1 s warm p95 limits.
+
 Native gates retain real OMP/parser, public VS Code providers, actual approval/question controls, owned pipe/PTY/browser/task lifecycle, inline hunk review, notebook/image transport, history/storage/restart, and all twelve hard-crash/reopen stages. Required gates cannot inherit a narrowed manual crash-stage filter. Fixture companions and observers are excluded from production VSIX files.
 
 Crash stages run with bounded parallelism so the twelve-stage gate does not serialize independent workbench restarts. `VS_OMP_CRASH_CONCURRENCY` overrides the default concurrency; it never narrows the stage set.

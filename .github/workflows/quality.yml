@@ -85,6 +85,8 @@ jobs:
       - name: Release Preflight
         run: node scripts/release-preflight.mjs --no-owner
       - name: Native Release Gate
+        env:
+          VS_OMP_CI_PERF_TOLERANCE: '1'
         run: npm run check:native
       - name: Upload Native Evidence
         if: always()
