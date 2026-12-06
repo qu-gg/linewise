@@ -18,6 +18,28 @@ async function settledText(uri: vscode.Uri, text: string): Promise<void> {
   }
   assert.fail(`Workspace file did not settle: ${uri.fsPath}`);
 }
+async function renameWithFreshRetry(
+  apply: () => Promise<string>,
+  source: vscode.Uri,
+  usage: vscode.Uri,
+  before: string[],
+): Promise<{ completed: number }> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return JSON.parse(await apply());
+    } catch (error) {
+      if (attempt === 3 || !/Rename preimage is stale/.test(String(error))) throw error;
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await vscode.workspace.fs.writeFile(source, Buffer.from(before[0]!));
+      await vscode.workspace.fs.writeFile(usage, Buffer.from(before[1]!));
+      await settledText(source, before[0]!);
+      await settledText(usage, before[1]!);
+      await vscode.window.showTextDocument(source);
+      await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', source);
+    }
+  }
+}
 
 export async function nativeReviewedRename(root: vscode.Uri): Promise<void> {
   const source = vscode.Uri.joinPath(root, 'rename-source.ts');
@@ -65,23 +87,7 @@ export async function nativeReviewedRename(root: vscode.Uri): Promise<void> {
           tool: 'rename',
         }),
       );
-    let result;
-    for (let attempt = 1; ; attempt++) {
-      try {
-        result = JSON.parse(await apply());
-        break;
-      } catch (error) {
-        if (attempt === 3 || !/Rename preimage is stale/.test(String(error))) throw error;
-        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        await vscode.workspace.fs.writeFile(source, Buffer.from(before[0]!));
-        await vscode.workspace.fs.writeFile(usage, Buffer.from(before[1]!));
-        await settledText(source, before[0]!);
-        await settledText(usage, before[1]!);
-        await vscode.window.showTextDocument(source);
-        await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', source);
-      }
-    }
+    const result = await renameWithFreshRetry(apply, source, usage, before);
     assert.equal(result.completed, 2);
     assert.match((await files.read(source.fsPath))!, /export const shippingRate/);
     assert.match((await files.read(usage.fsPath))!, /shippingRate \* 3/);
