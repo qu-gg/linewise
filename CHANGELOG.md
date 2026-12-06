@@ -52,6 +52,8 @@ Patch release for ACP, terminal, session-transition and storage hardening; works
 
 - Reclaim per-session `controller-*` directories when their controller slot retires or its session is deleted, leaving live slots untouched. Bound `children.jsonl` to 512 KiB by retaining a trailing complete-line window and use a cached index for repeated `ChildRegistry.has()` lookups instead of reparsing and duplicating the whole file.
 
+- Add a host-owned memory presentation to the snapshot so the composer chip and Session Info report the requested and effective OMP backend, known scope/auto-recall/auto-retain flags, and exposed tools instead of an unconditional “Memory enabled” claim. Unsupported or failed memory states render `Memory: Unavailable`, and the status clears on disconnect.
+
 ## 0.2.2
 
 Patch release for cancelled-prompt recovery, readable delegation failures, a session-scoped command grant, an owned-browser editor tab, and a patched DOMPurify range. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

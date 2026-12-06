@@ -3,7 +3,9 @@ import type { ResolveHook } from 'node:module';
 export const resolve: ResolveHook = (specifier, context, next) => {
   if (
     specifier === 'node:fs/promises' &&
-    /\/(?:state|extension|session-start|storage-files)\.js$/.test(context.parentURL ?? '')
+    /\/(?:state|extension|session-start|startup-config|storage-files)\.js$/.test(
+      context.parentURL ?? '',
+    )
   )
     return { url: new URL('./fs-fault-fixture.js', import.meta.url).href, shortCircuit: true };
   if (specifier === '@oh-my-pi/pi-natives')

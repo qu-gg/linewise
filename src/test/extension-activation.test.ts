@@ -73,6 +73,7 @@ test('host rejects remote memory backends and recovers for a safe local session'
   transport.backend = 'remote-service';
   await assert.rejects(host.request({ type: 'connect' }), /not remote memory/);
   assert.equal(host.status()!.connecting, false);
+  assert.equal(host.status()!.memory, undefined);
   transport.backend = 'off';
   await host.request({ type: 'connect' });
   const configuration = JSON.parse(
@@ -80,7 +81,30 @@ test('host rejects remote memory backends and recovers for a safe local session'
   );
   assert.equal(configuration.memory.backend, 'mnemopi');
   assert.equal(configuration.mnemopi.llmMode, 'none');
+  assert.deepEqual(host.status()!.memory, {
+    requested: 'off',
+    effective: 'mnemopi',
+    available: true,
+    scope: 'per-project',
+    tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+  });
 });
+
+for (const backend of ['local', 'mnemopi'] as const) {
+  test(`host reports ${backend} memory as requested and effective`, async (context) => {
+    const host = await setup(context);
+    transport.backend = backend;
+    await host.request({ type: 'connect' });
+    assert.deepEqual(host.status()!.memory, {
+      requested: backend,
+      effective: backend,
+      available: true,
+      tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+    });
+    await host.request({ type: 'disconnect' });
+    assert.equal(host.status()!.memory, undefined);
+  });
+}
 
 test('host recovers from startup without an available model before accepting commands', async (context) => {
   const host = await setup(context);

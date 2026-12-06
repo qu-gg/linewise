@@ -22,6 +22,7 @@ import { defaultPermissionMode } from './host-permissions.js';
 import { FollowUps, type QueueRequest } from './follow-ups.js';
 import { SessionGrants } from './session-grants.js';
 import { ContextLimitView } from './context-limit-view.js';
+import type { MemoryPresentation } from './memory-status.js';
 import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
 import { NativeBudgetNotice } from './native-budget.js';
 import type { PermissionMode } from './terminal-policy.js';
@@ -59,6 +60,7 @@ export class SessionController extends HostOperations {
   private activeRoute: AppliedRoute | undefined;
   private liveId: string | undefined;
   private savedId: string | undefined;
+  private memory: MemoryPresentation | undefined;
   private ending = false;
   private readonly publishThrottle: PublishThrottle;
   private readonly nativeBudget = new NativeBudgetNotice();
@@ -291,6 +293,9 @@ export class SessionController extends HostOperations {
         this.savedId = this.liveId ?? this.savedId;
         void this.modelRoutes.refresh();
       },
+      setMemory: (memory) => {
+        this.memory = memory;
+      },
     });
   }
 
@@ -300,6 +305,7 @@ export class SessionController extends HostOperations {
       await this.client?.stop();
     } finally {
       this.client = undefined;
+      this.memory = undefined;
       this.limits.threshold.clear();
       this.limits.policy.clear();
       if (!this.tools?.cleanupFailed) this.tools = undefined;
@@ -558,6 +564,7 @@ export class SessionController extends HostOperations {
         }
       });
       this.liveId = undefined;
+      this.memory = undefined;
       this.followUps.clear(true);
       this.host.closed(this);
     } catch (error) {
@@ -578,6 +585,7 @@ export class SessionController extends HostOperations {
     } finally {
       this.clearGrants();
       await this.finishTools();
+      this.memory = undefined;
       await this.host.view.flushPersistence();
     }
   }
@@ -636,6 +644,7 @@ export class SessionController extends HostOperations {
   private clientClosed(client: OmpClient, tools: HostTools): void {
     if (this.client !== client) return;
     this.turnAbort?.abort();
+    this.memory = undefined;
     this.clearGrants();
     void this.finishTools(tools).catch(() => {});
     if (
@@ -686,6 +695,7 @@ export class SessionController extends HostOperations {
       followUps: this.followUps,
       grants: this.grants,
       limits: this.limits,
+      memory: this.memory,
     });
   }
 }

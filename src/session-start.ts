@@ -1,8 +1,8 @@
-import { readdir, writeFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { selectOptions, OmpClient } from './acp.js';
 import { remoteFailure } from './remote-failure.js';
-import { HostTools, toolConfiguration } from './host-tools.js';
+import { HostTools } from './host-tools.js';
 import {
   instructionArguments,
   workspaceInstructions,
@@ -14,15 +14,15 @@ import type { SessionNotification } from '@agentclientprotocol/sdk';
 import type { ContextAttachments } from './context.js';
 import type { HostView } from './host-view.js';
 import { dropEmptySession } from './sessions.js';
-import { EXTENSION_HANDLER_TIMEOUT_MS } from './extension-timeout.js';
 import { routeBaseModel } from './model-routes.js';
 import type { LaunchRoute } from './model-route.js';
 import type { ChildEntry } from './child-registry.js';
 import type { PermissionMode } from './terminal-policy.js';
 import type { ContextLimitView } from './context-limit-view.js';
 import type { SessionGrants } from './session-grants.js';
-import { compactionPolicyConfig, type CompactionPolicy } from './compaction-settings.js';
 import { existingSessionFile, type SessionRoots } from './session-roots.js';
+import type { MemoryPresentation } from './memory-status.js';
+import { startupConfig } from './startup-config.js';
 export function createConnection(
   files: ConstructorParameters<typeof HostTools>[0],
   journal: ConstructorParameters<typeof HostTools>[1],
@@ -178,46 +178,6 @@ export async function resumeArtifact(directory: string, saved?: SavedSession) {
   return existingSessionFile(directory, file);
 }
 
-export async function startupConfig(
-  directory: string,
-  backend: unknown,
-  fixture?: string,
-  compaction?: CompactionPolicy,
-) {
-  if (!['off', 'local', 'mnemopi'].includes(String(backend)))
-    throw new Error('This build supports local or Mnemopi memory, not remote memory services.');
-  const offline = fixture || backend === 'off';
-  const policy = compaction ? compactionPolicyConfig(compaction) : undefined;
-  const config = path.join(directory, 'session-config.json');
-  await writeFile(
-    config,
-    JSON.stringify({
-      memory: { backend: offline ? 'mnemopi' : backend },
-      ...(policy ?? {}),
-      ...(offline
-        ? {
-            mnemopi: {
-              noEmbeddings: true,
-              llmMode: 'none',
-              scoping: 'per-project',
-              ...(fixture
-                ? {
-                    dbPath: path.join(directory, 'fixture-memory.sqlite'),
-                    autoRecall: true,
-                    autoRetain: true,
-                  }
-                : {}),
-            },
-          }
-        : {}),
-      ...toolConfiguration,
-      extensionHandlers: { toolCallTimeoutMs: EXTENSION_HANDLER_TIMEOUT_MS },
-    }),
-    { mode: 0o600 },
-  );
-  return config;
-}
-
 export function startupArguments(
   config: string,
   guard: string,
@@ -298,6 +258,7 @@ export interface ConnectionHost {
   update(notification: SessionNotification): void;
   closed(client: OmpClient, tools: HostTools): void;
   setClient(client: OmpClient, tools: HostTools): void;
+  setMemory(memory: MemoryPresentation | undefined): void;
   setError(message: string): void;
   log(message: string): void;
   children(turnId: string, children: ChildEntry[]): void;
@@ -365,6 +326,7 @@ async function persistConnectedSession(
 export async function establishConnection(host: ConnectionHost): Promise<void> {
   const { view, store, executable, saved, permissions, replace, launch, roots } = host;
   const root = view.root(saved);
+  host.setMemory(undefined);
   const sessionFile = await resumeArtifact(roots.sessions, saved);
   const backend = await host
     .run(executable, ['config', 'get', 'memory.backend', '--json'], {
@@ -375,12 +337,13 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
     .catch((error) => {
       throw remoteFailure(view, 'OMP discovery failed', error);
     });
-  const config = await startupConfig(
+  const startup = await startupConfig(
     roots.config,
     JSON.parse(backend.stdout).value,
     host.fixture,
     host.limits.begin(),
   );
+  const config = startup.config;
   view.assertRoot(root);
   const { tools, client } = createConnection(
     view.files,
@@ -420,6 +383,7 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
   });
   await applyStartupModel(client, store, saved, host.configuredModel, launch);
   view.assertRoot(root);
+  host.setMemory(startup.memory);
   const binding = await bindConnectedSession(
     store,
     client,
