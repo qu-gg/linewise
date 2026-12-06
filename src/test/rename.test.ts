@@ -183,13 +183,25 @@ test('rename preserves an existing leading interpreter shebang', async (context)
   );
 });
 
-test('rename rejects changed buffers, versions, disk images and retired owners', async (context) => {
+test('rename accepts a watcher reload that bumps the version without changing text', async (context) => {
+  const current = await setup(context);
+  const document = current.documents[0]!;
+  const rename = {
+    range: new Range(new Position(0, 6), new Position(0, 10)),
+    newText: 'price',
+  };
+  fixture.commands.set('vscode.executeDocumentRenameProvider', () => {
+    document.version++;
+    return current.result([[document.uri, [rename]]]);
+  });
+  await current.invoke();
+  assert.equal(current.writes.length, 1);
+});
+
+test('rename rejects changed buffers, disk images and retired owners', async (context) => {
   const current = await setup(context);
   const document = current.documents[0]!;
   for (const change of [
-    () => {
-      document.version++;
-    },
     () => {
       document.isDirty = true;
     },

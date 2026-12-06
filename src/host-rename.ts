@@ -16,7 +16,6 @@ interface Capture {
   path: string;
   document: vscode.TextDocument;
   before: string;
-  version: number;
 }
 export interface RenameImage {
   path: string;
@@ -67,7 +66,7 @@ async function captureFiles(
     bytes += size;
     if (document.isDirty || before.includes('\0') || bytes > 4_194_304)
       throw captureLimit(scope.operation);
-    files.set(target, { path: target, document, before, version: document.version });
+    files.set(target, { path: target, document, before });
     current(scope);
   }
   return files;
@@ -139,9 +138,10 @@ async function fresh(files: Map<string, Capture>, scope: Scope): Promise<void> {
     if (disk[0] === 0xef && disk[1] === 0xbb && disk[2] === 0xbf)
       throw new Error('Rename does not support UTF-8 BOM files.');
     const text = new TextDecoder('utf-8', { fatal: true }).decode(disk);
+    // A watcher reload of identical text bumps the document version without
+    // changing the preimage; only content mismatches invalidate captured offsets.
     if (
       capture.document.isDirty ||
-      capture.document.version !== capture.version ||
       capture.document.getText() !== capture.before ||
       text !== capture.before
     )
