@@ -9,9 +9,11 @@ import { WorkspaceFiles } from '../workspace.js';
 async function settledText(uri: vscode.Uri, text: string): Promise<void> {
   const document = await vscode.workspace.openTextDocument(uri);
   const deadline = Date.now() + 5_000;
+  let stable = 0;
   while (Date.now() < deadline) {
     const disk = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
-    if (!document.isDirty && document.getText() === text && disk === text) return;
+    stable = !document.isDirty && document.getText() === text && disk === text ? stable + 1 : 0;
+    if (stable >= 3) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.fail(`Workspace file did not settle: ${uri.fsPath}`);
@@ -64,15 +66,21 @@ export async function nativeReviewedRename(root: vscode.Uri): Promise<void> {
         }),
       );
     let result;
-    try {
-      result = JSON.parse(await apply());
-    } catch (error) {
-      if (!/Rename preimage is stale/.test(String(error))) throw error;
-      await vscode.workspace.fs.writeFile(source, Buffer.from(before[0]!));
-      await vscode.workspace.fs.writeFile(usage, Buffer.from(before[1]!));
-      await settledText(source, before[0]!);
-      await settledText(usage, before[1]!);
-      result = JSON.parse(await apply());
+    for (let attempt = 1; ; attempt++) {
+      try {
+        result = JSON.parse(await apply());
+        break;
+      } catch (error) {
+        if (attempt === 3 || !/Rename preimage is stale/.test(String(error))) throw error;
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await vscode.workspace.fs.writeFile(source, Buffer.from(before[0]!));
+        await vscode.workspace.fs.writeFile(usage, Buffer.from(before[1]!));
+        await settledText(source, before[0]!);
+        await settledText(usage, before[1]!);
+        await vscode.window.showTextDocument(source);
+        await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', source);
+      }
     }
     assert.equal(result.completed, 2);
     assert.match((await files.read(source.fsPath))!, /export const shippingRate/);
