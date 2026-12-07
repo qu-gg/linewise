@@ -70,3 +70,30 @@ test('circular tool input is ignored instead of escaping the update handler', ()
   );
   assert.equal(current.blocks[0]!.input, undefined);
 });
+
+test('valid tool and plan updates bump the revision so live patches carry them', () => {
+  const current = turn();
+  updateTurn(
+    current,
+    { sessionUpdate: 'tool_call', toolCallId: 'read', title: 'Read', status: 'in_progress' },
+    [],
+  );
+  const started = current.revision;
+  assert.equal(typeof started, 'number');
+  updateTurn(
+    current,
+    { sessionUpdate: 'tool_call_update', toolCallId: 'read', status: 'completed' },
+    [],
+  );
+  assert.ok((current.revision ?? 0) > (started ?? 0));
+  updateTurn(
+    current,
+    {
+      sessionUpdate: 'plan',
+      entries: [{ content: 'step', status: 'completed', priority: 'medium' }],
+    },
+    [],
+  );
+  assert.ok((current.revision ?? 0) > (started ?? 0) + 1);
+  assert.equal(current.blocks.find((block) => block.id === 'read')?.status, 'completed');
+});

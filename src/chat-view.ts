@@ -11,6 +11,7 @@ import { fileApproval } from './approval-prompts.js';
 import { canonicalTempRoot } from './path-guard.js';
 import type { Approval, ApprovalDecision } from './review.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
+import { blockKey, withoutAttachments, type Snapshot, type SnapshotTurn } from './chat-snapshot.js';
 
 export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>): boolean {
   return [
@@ -32,46 +33,6 @@ export function isHousekeepingMessage(message: unknown): boolean {
   return type === 'focus' || type === 'ready';
 }
 
-type SnapshotBlock = Record<string, unknown> & { id?: string; kind?: string; text?: string };
-interface SnapshotTurn {
-  id: string;
-  revision?: number;
-  status?: string;
-  blocks?: SnapshotBlock[];
-  blockPatches?: { index: number; block: SnapshotBlock }[];
-  [key: string]: unknown;
-}
-
-function blockKey(block: SnapshotBlock): string {
-  const text = typeof block.text === 'string' ? block.text : '';
-  return [
-    block.id,
-    block.kind,
-    block.status,
-    block.title,
-    text.length,
-    text.slice(-64),
-    block.toolName,
-    typeof block.input === 'string' ? block.input.length : 0,
-    typeof block.command === 'string' ? block.command.length : 0,
-    block.image && typeof block.image === 'object'
-      ? `${(block.image as { mimeType?: unknown }).mimeType}:${String((block.image as { data?: unknown }).data).length}`
-      : '',
-    block.entries ? JSON.stringify(block.entries).length : 0,
-  ].join('|');
-}
-
-function withoutAttachments(turn: SnapshotTurn): SnapshotTurn {
-  const { attachment: _attachment, attachments: _attachments, ...rest } = turn;
-  return rest;
-}
-interface Snapshot {
-  sessionId?: string;
-  turnCount?: number;
-  turns?: SnapshotTurn[];
-  changes?: unknown;
-}
-
 export class ChatView {
   private view: vscode.WebviewView | undefined;
   private focused = false;
@@ -83,6 +44,7 @@ export class ChatView {
   private lastBlocks = new Map<string, string[]>();
   private lastChrome = '';
   private lastHidden = 0;
+  private stateRetry: ReturnType<typeof setTimeout> | undefined;
   private readonly attention = new Attention();
   readonly approvals = new Approvals(() => this.publish());
   readonly questions = new Questions(() => this.publish());
@@ -197,6 +159,9 @@ export class ChatView {
       }),
       view.onDidDispose(() => {
         if (this.view === view) this.dispose();
+      }),
+      view.onDidChangeVisibility(() => {
+        if (this.view === view && view.visible !== false) this.resync();
       }),
     );
     this.resync();
@@ -320,15 +285,18 @@ export class ChatView {
     if (!changed.length && !hiddenChanged && !chromeChanged) return;
     this.track(turns, hiddenTurns);
     this.lastChrome = chromeKey;
-    const bytes = this.post({
-      v: 1,
-      type: 'statePatch',
-      state: {
-        turns: changed,
-        ...(chromeChanged ? { chrome } : {}),
-        ...(hiddenChanged ? { hiddenTurns } : {}),
+    const bytes = this.post(
+      {
+        v: 1,
+        type: 'statePatch',
+        state: {
+          turns: changed,
+          ...(chromeChanged ? { chrome } : {}),
+          ...(hiddenChanged ? { hiddenTurns } : {}),
+        },
       },
-    });
+      true,
+    );
     return { bytes, state: full };
   }
 
@@ -363,7 +331,7 @@ export class ChatView {
     delete chrome.hiddenTurns;
     delete chrome.changes;
     this.lastChrome = JSON.stringify(chrome);
-    return { bytes: this.post({ v: 1, type: 'state', state }), state };
+    return { bytes: this.post({ v: 1, type: 'state', state }, true), state };
   }
 
   private track(turns: SnapshotTurn[], hiddenTurns: number): void {
@@ -440,7 +408,7 @@ export class ChatView {
     return this.performance?.active() ?? false;
   }
 
-  post(message: unknown): number {
+  post(message: unknown, state = false): number {
     const view = this.view;
     if (!view) return 0;
     const bytes = this.performance?.active() ? Buffer.byteLength(JSON.stringify(message)) : 0;
@@ -452,10 +420,43 @@ export class ChatView {
       this.questions.cancel();
       this.reset();
     };
-    void Promise.resolve(view.webview.postMessage(message)).then((delivered) => {
-      if (!delivered) failed();
-    }, failed);
+    const undelivered = () => {
+      if (this.view !== view) return;
+      // The webview did not apply this state: never treat it as sent.
+      this.invalidate();
+      if (!state || this.stateRetry !== undefined || view.visible === false) return;
+      this.stateRetry = setTimeout(() => {
+        this.stateRetry = undefined;
+        if (this.view === view) this.resync();
+      }, 300);
+    };
+    void Promise.resolve(view.webview.postMessage(message)).then(
+      (delivered) => {
+        if (delivered) {
+          if (state) this.clearStateRetry();
+          return;
+        }
+        undelivered();
+        failed();
+      },
+      () => {
+        undelivered();
+        failed();
+      },
+    );
     return bytes;
+  }
+
+  private invalidate(): void {
+    this.lastIds = [];
+    this.lastTurns.clear();
+    this.lastBlocks.clear();
+    this.lastChrome = '';
+  }
+
+  private clearStateRetry(): void {
+    if (this.stateRetry !== undefined) clearTimeout(this.stateRetry);
+    this.stateRetry = undefined;
   }
 
   dispose(): void {
@@ -464,5 +465,6 @@ export class ChatView {
     this.approvals.cancel();
     this.questions.cancel();
     this.reset();
+    this.clearStateRetry();
   }
 }

@@ -6,6 +6,9 @@ import { appendChunk } from './state.js';
 import type { ChatBlock, Turn } from './state.js';
 import { pauseTextStream } from './stream-metrics.js';
 
+function bump(current: Turn): void {
+  current.revision = (current.revision ?? 0) + 1;
+}
 const IMAGE_NOTE = 'Image omitted: unsupported, invalid, or larger than 512 KiB.';
 
 function imageLabel(raw: string | null | undefined, fallback: string): string {
@@ -96,6 +99,7 @@ function updateAgent(
       update.sessionUpdate === 'agent_thought_chunk' ? 'Thought image' : 'Agent image',
       content,
     );
+    bump(current);
   }
 }
 
@@ -130,6 +134,7 @@ function updatePlan(
   const previous = current.blocks.findIndex((candidate) => candidate.id === 'plan');
   if (previous < 0) current.blocks.push(block);
   else current.blocks[previous] = block;
+  bump(current);
 }
 
 function updateCompaction(
@@ -239,6 +244,7 @@ function updateTool(
   block.toolKind = (typeof update.kind === 'string' && update.kind) || block.toolKind;
   toolInput(block, update.rawInput, typeof update.name === 'string' ? update.name : undefined);
   updateToolContent(current, block, update);
+  bump(current);
 }
 
 function toolInput(block: ChatBlock, input: unknown, name?: string | null) {

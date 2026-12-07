@@ -613,10 +613,8 @@ export const commands = {
   },
 };
 export const view = {
-  onDidDispose: (listener: () => void) => {
-    fixture.viewDisposed = listener;
-    return disposable();
-  },
+  onDidDispose: (listener: () => void) => ((fixture.viewDisposed = listener), disposable()),
+  onDidChangeVisibility: () => disposable(),
   webview: {
     options: {},
     html: '',
