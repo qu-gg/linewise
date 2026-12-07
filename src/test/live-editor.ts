@@ -22,7 +22,10 @@ export async function notebookImageFixtures(
   directory = path.dirname(process.env.VS_OMP_LIVE_REPORT!),
 ): Promise<{ id: string; png: Buffer; color: string }[]> {
   const browser = await chromium.launch({
-    executablePath: process.env.VS_OMP_LIVE_BROWSER_PATH || '/opt/brave.com/brave/brave',
+    executablePath:
+      process.env.VS_OMP_LIVE_BROWSER_PATH ||
+      process.env.VS_OMP_BROWSER_EXECUTABLE ||
+      '/opt/brave.com/brave/brave',
     headless: true,
   });
   try {

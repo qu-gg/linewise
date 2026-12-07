@@ -6,6 +6,16 @@ import { codeActionsWorkspace } from '../host-code-actions.js';
 import { WorkspaceFiles } from '../workspace.js';
 import { ReviewJournal, PathGuard } from '../review.js';
 
+async function settled(uri: vscode.Uri, text: string): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const document = await vscode.workspace.openTextDocument(uri);
+    if (!document.isDirty && document.getText() === text) return;
+    if (Date.now() >= deadline) assert.fail(`Document did not reload: ${uri.fsPath}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
 export async function codeActionFixtures(root: vscode.Uri) {
   const source = vscode.Uri.joinPath(root, 'action-source.ts');
   const dependency = vscode.Uri.joinPath(root, 'action-dependency.ts');
@@ -21,6 +31,7 @@ export async function codeActionFixtures(root: vscode.Uri) {
   );
   await vscode.window.showTextDocument(source);
   await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', source);
+  await settled(source, before);
   return { source, dependency, before };
 }
 
@@ -37,6 +48,8 @@ export async function refactorFixtures(root: vscode.Uri) {
   await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', usage);
   await vscode.window.showTextDocument(source);
   await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', source);
+  await settled(source, before);
+  await settled(usage, references);
   return { source, usage, before, references };
 }
 

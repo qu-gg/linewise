@@ -232,6 +232,9 @@ try {
       ),
       VS_OMP_FIXTURE_NATIVE: '1',
       ...(process.env.OMP_EXECUTABLE ? { OMP_EXECUTABLE: process.env.OMP_EXECUTABLE } : {}),
+      ...(process.env.VS_OMP_BROWSER_EXECUTABLE
+        ? { VS_OMP_BROWSER_EXECUTABLE: process.env.VS_OMP_BROWSER_EXECUTABLE }
+        : {}),
       VS_OMP_EXPECTED_EXTENSION_PATH: installedExtension,
       VS_OMP_UX_REOPEN: undefined,
       VS_OMP_DOCS_CAPTURE: docsCapture ? '1' : undefined,

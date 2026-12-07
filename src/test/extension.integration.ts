@@ -10,10 +10,7 @@ import { nativeConcurrentSessions } from './concurrent.integration.js';
 import { prepareUXReopen, verifyUXReopen } from './ux.integration.js';
 import { inspectEditor } from '../host-inspect.js';
 import { editorRequest } from '../editor-policy.js';
-import { renameWorkspace } from '../host-rename.js';
-import { renameRequest } from '../rename-policy.js';
-import { ReviewJournal, PathGuard } from '../review.js';
-import { WorkspaceFiles } from '../workspace.js';
+import { nativeReviewedRename } from './rename.integration.js';
 import { nativeReviewedCodeAction } from './code-actions.integration.js';
 import { nativeSessionTools } from './browser-session.integration.js';
 import {
@@ -81,74 +78,6 @@ export async function run(): Promise<void> {
   await nativeChat(extension.exports, root);
   await nativeConcurrentSessions(extension.exports);
   await prepareUXReopen(extension.exports, root);
-}
-
-async function nativeReviewedRename(root: vscode.Uri): Promise<void> {
-  const source = vscode.Uri.joinPath(root, 'rename-source.ts');
-  const usage = vscode.Uri.joinPath(root, 'rename-usage.ts');
-  const before = [
-    'export const rate = 7;\n',
-    'import {rate} from "./rename-source";\nexport const quote = rate * 3;\n',
-  ];
-  const provider = vscode.extensions.getExtension('vscode.typescript-language-features');
-  assert.ok(provider);
-  await provider.activate();
-  const files = new WorkspaceFiles(root);
-  let persisted = '[]';
-  const journal = new ReviewJournal(
-    files,
-    new PathGuard([root.fsPath]),
-    async () => false,
-    async (changes) => {
-      persisted = JSON.stringify(changes);
-    },
-  );
-  try {
-    await vscode.workspace.fs.writeFile(source, Buffer.from(before[0]!));
-    await vscode.workspace.fs.writeFile(usage, Buffer.from(before[1]!));
-    await vscode.window.showTextDocument(source);
-    await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', source);
-    const input = renameRequest.parse({
-      path: source.fsPath,
-      line: 1,
-      column: 14,
-      newName: 'shippingRate',
-      paths: [source.fsPath, usage.fsPath],
-    });
-    const scope = {
-      cwd: root.fsPath,
-      privateRoot: path.join(root.fsPath, '.rename-private'),
-      signal: new AbortController().signal,
-      valid: () => true,
-    };
-    const result = JSON.parse(
-      await renameWorkspace(input, scope, (image) =>
-        journal.write('native-rename', image.path, image.content, scope.signal, image.before, {
-          tool: 'rename',
-        }),
-      ),
-    );
-    assert.equal(result.completed, 2);
-    assert.match((await files.read(source.fsPath))!, /export const shippingRate/);
-    assert.match((await files.read(usage.fsPath))!, /shippingRate \* 3/);
-    const reopened = new ReviewJournal(
-      files,
-      new PathGuard([root.fsPath]),
-      async () => false,
-      async () => {},
-      JSON.parse(persisted),
-    );
-    for (const change of reopened.list()) await reopened.discard(change.id);
-    assert.equal(await files.read(source.fsPath), before[0]);
-    assert.equal(await files.read(usage.fsPath), before[1]);
-    console.log(
-      'PASS: native TypeScript cross-file rename enters durable review and Discard restores both files.',
-    );
-  } finally {
-    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.workspace.fs.delete(source, { recursive: false, useTrash: false });
-    await vscode.workspace.fs.delete(usage, { recursive: false, useTrash: false });
-  }
 }
 
 const nativeNotebookPng = Buffer.from(
