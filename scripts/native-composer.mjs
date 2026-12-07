@@ -88,7 +88,13 @@ export async function driveComposer(page, output, capture) {
   const settled = async () => {
     for (let attempt = 0; attempt < 40; attempt++) {
       const measured = await measure();
-      if (measured.height >= 48 && measured.height <= 160) return measured;
+      if (
+        measured.height >= 48 &&
+        measured.height <= 160 &&
+        measured.scrollHeight > measured.height
+      )
+        return measured;
+      if (attempt === 20) await field.fill(lines);
       await page.waitForTimeout(25);
     }
     return measure();
