@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.4
+
+Patch release for sessions that could look stuck after a completed turn, truthful memory status, and release-gate hardening. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#178](https://github.com/qu-gg/linewise/pull/178) — test(history): align interrupted-turn recovery with the no-boundary contract
+- [#179](https://github.com/qu-gg/linewise/pull/179) — feat(memory): report truthful OMP memory status
+- [#180](https://github.com/qu-gg/linewise/pull/180) — feat(release): preflight, native CI gate and resumable acceptance
+- [#181](https://github.com/qu-gg/linewise/pull/181) — fix(ui): recover sessions that look stuck after a completed turn
+
+### Changes
+
+- Stop marking webview state as delivered when `postMessage` fails: a failed or rejected state post invalidates the patch caches so the next publish resends the full turn, and tool, plan and agent-image updates bump the turn revision so terminal tool statuses always reach the transcript. A completed `read` no longer leaves the session looking busy until a window reload.
+
+- Report the requested and effective OMP memory backend, availability, scope/auto-recall/auto-retain flags and exposed tools from a host-owned presentation; requested `off` is shown as off, and unavailable backends are labelled instead of claiming local memory is enabled.
+
+- Add a sub-minute release preflight, resumable named `release:accept` phases bound to the exact commit and VSIX checksum, bounded native-driver retries with retained evidence, and deterministic VSIX packaging. The required Native Release Gate now runs on every pull request and main push.
+
+- Align the interrupted-history integration test with the no-boundary recovery contract.
+
 ## 0.2.3
 
 Patch release for ACP, terminal, session-transition and storage hardening; workspace-root boundaries for command readers and delegated edits; and review/state-patch performance. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

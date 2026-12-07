@@ -182,6 +182,36 @@ async function scanPrivate(directory, value) {
   return { files, native, outputLogs };
 }
 
+async function restoredFocus(page, frame, directory) {
+  const focused = async () =>
+    frame.waitForFunction(
+      (body) => body.ownerDocument.activeElement?.getAttribute('data-action') === 'terminals',
+      await frame.locator('body').elementHandle(),
+    );
+  try {
+    await focused();
+  } catch {
+    await page.keyboard.press('Escape');
+    try {
+      await focused();
+    } catch (error) {
+      const active = await frame.locator('body').evaluate((body) => {
+        const element = body.ownerDocument.activeElement;
+        return {
+          tag: element?.tagName,
+          id: element?.id,
+          action: element?.getAttribute('data-action'),
+          label: element?.getAttribute('aria-label'),
+        };
+      });
+      await writeFile(path.join(directory, 'focus-before-input.json'), JSON.stringify(active), {
+        mode: 0o600,
+      });
+      throw error;
+    }
+  }
+}
+
 async function inspectControls(page, terminal, directory) {
   const frame = await approvalFrame(page, 'button[aria-label="OMP Terminals"]');
   const button = frame.getByRole('button', { name: 'OMP Terminals', exact: true });
@@ -205,26 +235,7 @@ async function inspectControls(page, terminal, directory) {
   await chmod(path.join(directory, 'controls.png'), 0o600);
   await page.keyboard.press('Escape');
   await picker.waitFor({ state: 'hidden' });
-  await frame
-    .waitForFunction(
-      (body) => body.ownerDocument.activeElement?.getAttribute('data-action') === 'terminals',
-      await frame.locator('body').elementHandle(),
-    )
-    .catch(async (error) => {
-      const focused = await frame.locator('body').evaluate((body) => {
-        const active = body.ownerDocument.activeElement;
-        return {
-          tag: active?.tagName,
-          id: active?.id,
-          action: active?.getAttribute('data-action'),
-          label: active?.getAttribute('aria-label'),
-        };
-      });
-      await writeFile(path.join(directory, 'focus-before-input.json'), JSON.stringify(focused), {
-        mode: 0o600,
-      });
-      throw error;
-    });
+  await restoredFocus(page, frame, directory);
   await writeFile(
     path.join(directory, 'controls.json'),
     JSON.stringify({
