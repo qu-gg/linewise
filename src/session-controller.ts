@@ -23,6 +23,14 @@ import { FollowUps, type QueueRequest } from './follow-ups.js';
 import { SessionGrants } from './session-grants.js';
 import { ContextLimitView } from './context-limit-view.js';
 import type { MemoryPresentation } from './memory-status.js';
+import type { MemoryOperation } from './memory-client.js';
+import type {
+  MemoryFile,
+  MemoryItem,
+  MemoryMutation,
+  MemoryStatus,
+  MemorySuccess,
+} from './memory-protocol.js';
 import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
 import { NativeBudgetNotice } from './native-budget.js';
 import type { PermissionMode } from './terminal-policy.js';
@@ -166,6 +174,67 @@ export class SessionController extends HostOperations {
       running: busy || this.currentTurn?.status === 'running',
       available: !this.operation,
     };
+  }
+
+  get memoryPresentation(): MemoryPresentation | undefined {
+    return this.memory;
+  }
+
+  private memoryClient(): OmpClient {
+    const client = this.client;
+    if (!client?.connected || !client.memoryAvailable)
+      throw new Error('Native memory control is unavailable.');
+    if (!this.memory?.available || this.memory.effective === 'off')
+      throw new Error('Memory is off or unavailable for this session.');
+    return client;
+  }
+
+  private memoryCall(operation: MemoryOperation): Promise<MemorySuccess> {
+    return this.idleOperation('history', () => this.memoryClient().memory(operation));
+  }
+
+  async memoryStatus(): Promise<MemoryStatus> {
+    const result = await this.memoryCall({ action: 'status' });
+    if (result.kind !== 'status') throw new Error('Unexpected memory status response.');
+    return result.status;
+  }
+
+  async memorySearch(query: string, limit = 20): Promise<MemoryItem[]> {
+    const result = await this.memoryCall({ action: 'search', query, limit });
+    if (result.kind !== 'search') throw new Error('Unexpected memory search response.');
+    return result.items;
+  }
+
+  async memoryInspect(memoryId: string): Promise<MemoryItem> {
+    const result = await this.memoryCall({ action: 'inspect', memoryId });
+    if (result.kind !== 'inspect') throw new Error('Unexpected memory row response.');
+    return result.item;
+  }
+
+  async memoryFiles(): Promise<MemoryFile[]> {
+    const result = await this.memoryCall({ action: 'local' });
+    if (result.kind !== 'local') throw new Error('Unexpected local memory response.');
+    return result.files;
+  }
+
+  async memoryForget(memoryId: string): Promise<MemoryMutation> {
+    const result = await this.memoryCall({ action: 'forget', memoryId });
+    if (result.kind !== 'mutation') throw new Error('Unexpected memory mutation response.');
+    return result.mutation;
+  }
+
+  async memoryInvalidate(memoryId: string, replacementId?: string): Promise<MemoryMutation> {
+    const result = await this.memoryCall({
+      action: 'invalidate',
+      memoryId,
+      ...(replacementId ? { replacementId } : {}),
+    });
+    if (result.kind !== 'mutation') throw new Error('Unexpected memory mutation response.');
+    return result.mutation;
+  }
+
+  memoryClear(): Promise<void> {
+    return this.idleOperation('history', () => this.memoryClient().clearMemory());
   }
 
   session(): SavedSession | undefined {

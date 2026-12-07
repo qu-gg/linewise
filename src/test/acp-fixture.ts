@@ -1,6 +1,8 @@
 import type { ContentBlock, SessionConfigOption } from '@agentclientprotocol/sdk';
 import type { ClientHandlers, OmpClient as ActualClient } from '../acp.js';
 import type { HistoryOperation, HistorySnapshot } from '../history.js';
+import type { MemoryOperation } from '../memory-client.js';
+import type { MemoryFile, MemoryItem, MemorySuccess } from '../memory-protocol.js';
 import { OMP_TESTED_VERSION } from '../omp-version.js';
 import { promisify } from 'node:util';
 export { promptBlocks, safeError, selectOptions } from '../acp.js';
@@ -20,6 +22,7 @@ export const transport = {
   modelsError: undefined as Error | undefined,
   nextSessionId: undefined as string | undefined,
   configOptions: undefined as SessionConfigOption[] | undefined,
+  memoryStatus: { searchable: true, active: true },
 };
 
 export const execFile = Object.assign(
@@ -43,9 +46,19 @@ export const execFile = Object.assign(
   },
 );
 
+export const memoryRow: MemoryItem = {
+  id: 'abc123def456',
+  content: 'full memory row',
+  source: 'coding-agent-retain',
+  timestamp: '2026-12-07T00:00:00Z',
+  bank: 'project-bank',
+  store: 'working',
+};
+
 export class OmpClient {
   connected = false;
   historyAvailable = false;
+  memoryAvailable = true;
   started: Parameters<ActualClient['start']>[0] | undefined;
   onPrompt: ((blocks: ContentBlock[]) => Promise<void>) | undefined;
   onCancel: (() => void) | undefined;
@@ -89,6 +102,22 @@ export class OmpClient {
   async setConfig(id: string, value: string) {
     this.configOptions.find((option) => option.id === id)!.currentValue = value;
   }
+  async memory(operation: MemoryOperation): Promise<MemorySuccess> {
+    const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    const status = {
+      backend: 'mnemopi',
+      active: transport.memoryStatus.active,
+      writable: true,
+      searchable: transport.memoryStatus.searchable,
+    };
+    if (operation.action === 'status') return { id, ok: true, kind: 'status', status };
+    if (operation.action === 'search') return { id, ok: true, kind: 'search', items: [memoryRow] };
+    if (operation.action === 'inspect') return { id, ok: true, kind: 'inspect', item: memoryRow };
+    if (operation.action === 'local')
+      return { id, ok: true, kind: 'local', files: [] as MemoryFile[] };
+    return { id, ok: true, kind: 'mutation', mutation: { status: 'deleted' } };
+  }
+  async clearMemory() {}
   async history(
     _operation: HistoryOperation = { action: 'inspect' },
     _sessionId = this.sessionId,

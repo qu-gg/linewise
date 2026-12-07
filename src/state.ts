@@ -371,6 +371,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'keepAll',
       'discardAll',
       'showBrowser',
+      'memories',
       'loadOlder',
     ]),
   }),
