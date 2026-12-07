@@ -44,7 +44,6 @@ export class ChatView {
   private lastBlocks = new Map<string, string[]>();
   private lastChrome = '';
   private lastHidden = 0;
-  private stateDirty = false;
   private readonly attention = new Attention();
   readonly approvals = new Approvals(() => this.publish());
   readonly questions = new Questions(() => this.publish());
@@ -159,9 +158,6 @@ export class ChatView {
       }),
       view.onDidDispose(() => {
         if (this.view === view) this.dispose();
-      }),
-      view.onDidChangeVisibility(() => {
-        if (this.view === view && view.visible !== false && this.stateDirty) this.resync();
       }),
     );
     this.resync();
@@ -285,18 +281,15 @@ export class ChatView {
     if (!changed.length && !hiddenChanged && !chromeChanged) return;
     this.track(turns, hiddenTurns);
     this.lastChrome = chromeKey;
-    const bytes = this.post(
-      {
-        v: 1,
-        type: 'statePatch',
-        state: {
-          turns: changed,
-          ...(chromeChanged ? { chrome } : {}),
-          ...(hiddenChanged ? { hiddenTurns } : {}),
-        },
+    const bytes = this.post({
+      v: 1,
+      type: 'statePatch',
+      state: {
+        turns: changed,
+        ...(chromeChanged ? { chrome } : {}),
+        ...(hiddenChanged ? { hiddenTurns } : {}),
       },
-      true,
-    );
+    });
     return { bytes, state: full };
   }
 
@@ -331,7 +324,7 @@ export class ChatView {
     delete chrome.hiddenTurns;
     delete chrome.changes;
     this.lastChrome = JSON.stringify(chrome);
-    return { bytes: this.post({ v: 1, type: 'state', state }, true), state };
+    return { bytes: this.post({ v: 1, type: 'state', state }), state };
   }
 
   private track(turns: SnapshotTurn[], hiddenTurns: number): void {
@@ -408,7 +401,7 @@ export class ChatView {
     return this.performance?.active() ?? false;
   }
 
-  post(message: unknown, state = false): number {
+  post(message: unknown): number {
     const view = this.view;
     if (!view) return 0;
     const bytes = this.performance?.active() ? Buffer.byteLength(JSON.stringify(message)) : 0;
@@ -424,16 +417,13 @@ export class ChatView {
       if (this.view !== view) return;
       // The webview did not apply this state: never treat it as sent.
       this.invalidate();
-      if (state) this.stateDirty = true;
     };
     void Promise.resolve(view.webview.postMessage(message)).then(
       (delivered) => {
-        if (delivered) {
-          if (state) this.stateDirty = false;
-          return;
+        if (!delivered) {
+          undelivered();
+          failed();
         }
-        undelivered();
-        failed();
       },
       () => {
         undelivered();

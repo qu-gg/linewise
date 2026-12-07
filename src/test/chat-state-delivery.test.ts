@@ -24,11 +24,10 @@ const snapshot = () => ({
   ],
 });
 
-function harness(visible: boolean) {
+function harness() {
   const messages: Message[] = [];
-  let visibility = () => {};
   const view = {
-    visible,
+    visible: true,
     webview: {
       cspSource: 'test',
       options: {},
@@ -41,10 +40,6 @@ function harness(visible: boolean) {
       },
     },
     onDidDispose: () => ({ dispose() {} }),
-    onDidChangeVisibility: (listener: () => void) => {
-      visibility = listener;
-      return { dispose() {} };
-    },
   };
   const chat = new ChatView(
     { subscriptions: [], extensionUri: Uri.file('/workspace') as never },
@@ -53,28 +48,11 @@ function harness(visible: boolean) {
     async () => {},
   );
   chat.resolve(view as never);
-  return { chat, view, messages, show: () => visibility() };
+  return { chat, view, messages };
 }
 
-test('undelivered state is resent when a hidden view becomes visible', async () => {
-  const { chat, view, messages, show } = harness(false);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(messages.length, 1);
-  view.webview.postMessage = async (message: Message) => {
-    messages.push(message);
-    return true;
-  };
-  view.visible = true;
-  show();
-  await new Promise((resolve) => setImmediate(resolve));
-  const last = messages.at(-1);
-  assert.equal(last?.type, 'state');
-  assert.equal(last?.state?.turns?.[0]?.blocks?.[0]?.status, 'completed');
-  chat.dispose();
-});
-
 test('a state post that fails is resent by the next publish', async () => {
-  const { chat, view, messages } = harness(true);
+  const { chat, view, messages } = harness();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(messages.length, 1);
   view.webview.postMessage = async (message: Message) => {
@@ -88,25 +66,8 @@ test('a state post that fails is resent by the next publish', async () => {
   chat.dispose();
 });
 
-test('a delivered state clears the dirty flag so visibility does not resync', async () => {
-  const { chat, view, messages, show } = harness(true);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(messages.length, 1);
-  view.webview.postMessage = async (message: Message) => {
-    messages.push(message);
-    return true;
-  };
-  chat.publish();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(messages.length, 2);
-  show();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(messages.length, 2);
-  chat.dispose();
-});
-
 test('a rejected state post is treated as undelivered', async () => {
-  const { chat, view, messages } = harness(true);
+  const { chat, view, messages } = harness();
   await new Promise((resolve) => setImmediate(resolve));
   view.webview.postMessage = async (message: Message) => {
     messages.push(message);
