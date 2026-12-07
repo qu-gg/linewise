@@ -44,7 +44,7 @@ export class ChatView {
   private lastBlocks = new Map<string, string[]>();
   private lastChrome = '';
   private lastHidden = 0;
-  private stateRetry: ReturnType<typeof setTimeout> | undefined;
+  private stateDirty = false;
   private readonly attention = new Attention();
   readonly approvals = new Approvals(() => this.publish());
   readonly questions = new Questions(() => this.publish());
@@ -161,7 +161,7 @@ export class ChatView {
         if (this.view === view) this.dispose();
       }),
       view.onDidChangeVisibility(() => {
-        if (this.view === view && view.visible !== false) this.resync();
+        if (this.view === view && view.visible !== false && this.stateDirty) this.resync();
       }),
     );
     this.resync();
@@ -424,16 +424,12 @@ export class ChatView {
       if (this.view !== view) return;
       // The webview did not apply this state: never treat it as sent.
       this.invalidate();
-      if (!state || this.stateRetry !== undefined || view.visible === false) return;
-      this.stateRetry = setTimeout(() => {
-        this.stateRetry = undefined;
-        if (this.view === view) this.resync();
-      }, 300);
+      if (state) this.stateDirty = true;
     };
     void Promise.resolve(view.webview.postMessage(message)).then(
       (delivered) => {
         if (delivered) {
-          if (state) this.clearStateRetry();
+          if (state) this.stateDirty = false;
           return;
         }
         undelivered();
@@ -454,17 +450,11 @@ export class ChatView {
     this.lastChrome = '';
   }
 
-  private clearStateRetry(): void {
-    if (this.stateRetry !== undefined) clearTimeout(this.stateRetry);
-    this.stateRetry = undefined;
-  }
-
   dispose(): void {
     this.view = undefined;
     this.focused = false;
     this.approvals.cancel();
     this.questions.cancel();
     this.reset();
-    this.clearStateRetry();
   }
 }

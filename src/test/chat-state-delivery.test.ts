@@ -73,16 +73,7 @@ test('undelivered state is resent when a hidden view becomes visible', async () 
   chat.dispose();
 });
 
-test('a visible state that fails delivery is retried once', async () => {
-  const { chat, messages } = harness(true);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(messages.length, 1);
-  await new Promise((resolve) => setTimeout(resolve, 350));
-  assert.equal(messages.length, 2);
-  chat.dispose();
-});
-
-test('a successful state post cancels the pending retry and resends the missed state', async () => {
+test('a state post that fails is resent by the next publish', async () => {
   const { chat, view, messages } = harness(true);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(messages.length, 1);
@@ -93,7 +84,23 @@ test('a successful state post cancels the pending retry and resends the missed s
   chat.publish();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(messages.length, 2);
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  assert.equal(messages.at(-1)?.type, 'state');
+  chat.dispose();
+});
+
+test('a delivered state clears the dirty flag so visibility does not resync', async () => {
+  const { chat, view, messages, show } = harness(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(messages.length, 1);
+  view.webview.postMessage = async (message: Message) => {
+    messages.push(message);
+    return true;
+  };
+  chat.publish();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(messages.length, 2);
+  show();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(messages.length, 2);
   chat.dispose();
 });
