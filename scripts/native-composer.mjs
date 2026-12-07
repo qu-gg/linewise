@@ -1,16 +1,7 @@
 import assert from 'node:assert/strict';
 import { approvalFrame } from './native-dialogs.mjs';
 
-export async function driveComposer(page, output, capture) {
-  const viewport = page.viewportSize();
-  const frame = await approvalFrame(page, '#prompt');
-  const field = frame.locator('#prompt');
-  const text = 'composer undo';
-  await field.fill('');
-  await field.click();
-  await field.pressSequentially(text);
-  await frame.locator('#context-toggle').click();
-  await field.waitFor({ state: 'visible' });
+async function settledValue(page, field, text) {
   let value = await field.inputValue();
   let attempt = 0;
   while (value !== text && attempt++ < 20) {
@@ -22,16 +13,54 @@ export async function driveComposer(page, output, capture) {
     await field.click();
     await field.pressSequentially(text);
   }
-  assert.equal(await field.inputValue(), text);
-  await frame.locator('[data-action="closeContext"]').click();
+  return field.inputValue();
+}
+
+async function closeContext(page, frame, field) {
+  let closed = false;
+  let attempt = 0;
+  while (!closed && attempt++ < 3) {
+    try {
+      await frame.locator('[data-action="closeContext"]').click({ timeout: 5_000 });
+      closed = true;
+    } catch (error) {
+      if (attempt >= 3 || !/detached/i.test(String(error))) throw error;
+      await page.waitForTimeout(100);
+      frame = await approvalFrame(page, '#prompt');
+      field = frame.locator('#prompt');
+    }
+  }
+  assert.ok(closed, 'Composer context did not close.');
+  return field;
+}
+
+async function focusedField(page, field) {
   let focused = await field.evaluate((element) => element.ownerDocument.activeElement === element);
-  let wait = 0;
-  while (!focused && wait++ < 40) {
+  let attempt = 0;
+  while (!focused && attempt++ < 40) {
     await field.focus();
     await page.waitForTimeout(25);
     focused = await field.evaluate((element) => element.ownerDocument.activeElement === element);
   }
   assert.ok(focused, 'Composer field did not receive focus.');
+}
+
+export async function driveComposer(page, output, capture) {
+  const viewport = page.viewportSize();
+  let frame = await approvalFrame(page, '#prompt');
+  let field = frame.locator('#prompt');
+  const text = 'composer undo';
+  await field.fill('');
+  await field.click();
+  await field.pressSequentially(text);
+  await frame.locator('#context-toggle').click();
+  frame = await approvalFrame(page, '#prompt');
+  field = frame.locator('#prompt');
+  await field.waitFor({ state: 'visible' });
+  await settledValue(page, field, text);
+  assert.equal(await field.inputValue(), text);
+  field = await closeContext(page, frame, field);
+  await focusedField(page, field);
   await field.press('End');
   assert.equal(await field.evaluate((element) => element.selectionStart), text.length);
   await field.press('Home');
