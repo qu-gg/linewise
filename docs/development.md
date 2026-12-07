@@ -79,7 +79,7 @@ The setup downloads/extracts display tools into ignored local storage using exis
 
 Linux native tests default to a private Xvfb/Openbox/D-Bus session. Missing prerequisites fail rather than falling back to the real desktop. This is display/session isolation, **not an OS sandbox**. Only `VS_OMP_TEST_DISPLAY=visible` explicitly requests visible tests, which may interrupt the desktop.
 
-Set `VSCODE_EXECUTABLE` to the public VS Code CLI launcher if it is not in the runner's default location. Set `OMP_EXECUTABLE` for test runners that support an alternate pinned OMP path. Use `omp.executablePath` in the isolated workbench's user settings for ordinary extension setup; do not change shared user settings.
+Set `VSCODE_EXECUTABLE` to the public VS Code path if it is not in the runner's default location. Native drivers launch the Electron binary directly; `bin/code` is only a CLI launcher and detaches. `node scripts/vscode-runtime.mjs` downloads the pinned VS Code build, and `node scripts/omp-runtime.mjs` downloads and checksum-verifies the pinned OMP release. Set `OMP_EXECUTABLE` to that path. Use `omp.executablePath` in the isolated workbench's user settings for ordinary extension setup; do not change shared user settings. `npm run release:preflight` validates both runtimes, the GUI launch, display/D-Bus, and maintainer identity in under a minute.
 
 Required native gates retain installed OMP/parser checks, actual approvals/questions, terminal/browser/task ownership, inline review, and all twelve hard-crash/reopen stages. Scripted fixture generation is separate from real-model acceptance. A virtual display does not certify physical desktop behavior, hardware rendering, OS notifications, or screen readers.
 

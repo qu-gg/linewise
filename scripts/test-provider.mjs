@@ -108,7 +108,7 @@ try {
       .map((key) => [key, undefined]),
   );
   await runTests({
-    vscodeExecutablePath: '/usr/share/code/code',
+    vscodeExecutablePath: process.env.VSCODE_EXECUTABLE || '/usr/share/code/code',
     extensionDevelopmentPath: development,
     extensionTestsPath: path.join(extension, 'test.cjs'),
     extensionTestsEnv: {

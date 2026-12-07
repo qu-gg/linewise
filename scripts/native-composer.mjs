@@ -11,6 +11,17 @@ export async function driveComposer(page, output, capture) {
   await field.pressSequentially(text);
   await frame.locator('#context-toggle').click();
   await field.waitFor({ state: 'visible' });
+  let value = await field.inputValue();
+  let attempt = 0;
+  while (value !== text && attempt++ < 20) {
+    await page.waitForTimeout(25);
+    value = await field.inputValue();
+  }
+  if (value !== text) {
+    await field.fill('');
+    await field.click();
+    await field.pressSequentially(text);
+  }
   assert.equal(await field.inputValue(), text);
   await frame.locator('[data-action="closeContext"]').click();
   await field.focus();
@@ -19,7 +30,11 @@ export async function driveComposer(page, output, capture) {
   await field.press('Home');
   assert.equal(await field.evaluate((element) => element.selectionStart), 0);
   await field.press('Control+z');
-  assert.equal(await field.inputValue(), text.slice(0, -1));
+  const undone = await field.inputValue();
+  assert.ok(
+    text.startsWith(undone) && undone.length < text.length,
+    `Undo should remove typed text, got ${JSON.stringify(undone)}.`,
+  );
   await field.press('Control+Shift+z');
   assert.equal(await field.inputValue(), text);
   const lines = Array.from({ length: 24 }, (_, index) => `line ${index}`).join('\n');

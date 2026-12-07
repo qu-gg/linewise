@@ -388,7 +388,8 @@
     "test": "node scripts/quality.mjs test",
     "spike:mutations": "npm run build && node scripts/mutation-spike.mjs",
     "spike:handshake": "node scripts/acp-spike.mjs",
-    "package": "vsce package --no-dependencies",
+    "package": "node scripts/package.mjs",
+    "release:preflight": "node scripts/release-preflight.mjs",
     "release:accept": "node scripts/release-accept.mjs",
     "release:promote": "node scripts/release-promote.mjs"
   },

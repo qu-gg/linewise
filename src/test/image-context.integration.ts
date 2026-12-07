@@ -20,7 +20,10 @@ async function assertProviderImage(png: Buffer): Promise<void> {
   assert.equal(images[0].mimeType, 'image/png');
   assert.equal(images[0].data, png.toString('base64'));
   const browser = await chromium.launch({
-    executablePath: process.env.VS_OMP_LIVE_BROWSER_PATH || '/opt/brave.com/brave/brave',
+    executablePath:
+      process.env.VS_OMP_LIVE_BROWSER_PATH ||
+      process.env.VS_OMP_BROWSER_EXECUTABLE ||
+      '/opt/brave.com/brave/brave',
     headless: true,
   });
   try {

@@ -259,7 +259,7 @@ test('code actions retain private/capture/range/freshness checks before writes',
   ])
     await assert.rejects(current.invoke(change));
   fixture.commands.set('vscode.executeCodeActionProvider', () => {
-    current.documents[0]!.version++;
+    current.documents[0]!.isDirty = true;
     return [current.action];
   });
   await assert.rejects(current.invoke({ action: 'apply', title: 'Fix rate' }), /stale/);
