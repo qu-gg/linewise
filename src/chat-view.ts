@@ -11,6 +11,7 @@ import { fileApproval } from './approval-prompts.js';
 import { canonicalTempRoot } from './path-guard.js';
 import type { Approval, ApprovalDecision } from './review.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
+import { blockKey, withoutAttachments, type Snapshot, type SnapshotTurn } from './chat-snapshot.js';
 
 export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>): boolean {
   return [
@@ -30,46 +31,6 @@ export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>):
 export function isHousekeepingMessage(message: unknown): boolean {
   const type = (message as { type?: unknown } | null)?.type;
   return type === 'focus' || type === 'ready';
-}
-
-type SnapshotBlock = Record<string, unknown> & { id?: string; kind?: string; text?: string };
-interface SnapshotTurn {
-  id: string;
-  revision?: number;
-  status?: string;
-  blocks?: SnapshotBlock[];
-  blockPatches?: { index: number; block: SnapshotBlock }[];
-  [key: string]: unknown;
-}
-
-function blockKey(block: SnapshotBlock): string {
-  const text = typeof block.text === 'string' ? block.text : '';
-  return [
-    block.id,
-    block.kind,
-    block.status,
-    block.title,
-    text.length,
-    text.slice(-64),
-    block.toolName,
-    typeof block.input === 'string' ? block.input.length : 0,
-    typeof block.command === 'string' ? block.command.length : 0,
-    block.image && typeof block.image === 'object'
-      ? `${(block.image as { mimeType?: unknown }).mimeType}:${String((block.image as { data?: unknown }).data).length}`
-      : '',
-    block.entries ? JSON.stringify(block.entries).length : 0,
-  ].join('|');
-}
-
-function withoutAttachments(turn: SnapshotTurn): SnapshotTurn {
-  const { attachment: _attachment, attachments: _attachments, ...rest } = turn;
-  return rest;
-}
-interface Snapshot {
-  sessionId?: string;
-  turnCount?: number;
-  turns?: SnapshotTurn[];
-  changes?: unknown;
 }
 
 export class ChatView {
@@ -452,10 +413,31 @@ export class ChatView {
       this.questions.cancel();
       this.reset();
     };
-    void Promise.resolve(view.webview.postMessage(message)).then((delivered) => {
-      if (!delivered) failed();
-    }, failed);
+    const undelivered = () => {
+      if (this.view !== view) return;
+      // The webview did not apply this state: never treat it as sent.
+      this.invalidate();
+    };
+    void Promise.resolve(view.webview.postMessage(message)).then(
+      (delivered) => {
+        if (!delivered) {
+          undelivered();
+          failed();
+        }
+      },
+      () => {
+        undelivered();
+        failed();
+      },
+    );
     return bytes;
+  }
+
+  private invalidate(): void {
+    this.lastIds = [];
+    this.lastTurns.clear();
+    this.lastBlocks.clear();
+    this.lastChrome = '';
   }
 
   dispose(): void {
