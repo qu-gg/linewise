@@ -8,11 +8,7 @@ async function settledValue(page, field, text) {
     await page.waitForTimeout(25);
     value = await field.inputValue();
   }
-  if (value !== text) {
-    await field.fill('');
-    await field.click();
-    await field.pressSequentially(text);
-  }
+  if (value !== text) await field.fill(text);
   return field.inputValue();
 }
 
