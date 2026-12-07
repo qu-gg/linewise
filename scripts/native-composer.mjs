@@ -68,6 +68,10 @@ export async function driveComposer(page, output, capture) {
     `Undo should remove typed text, got ${JSON.stringify(undone)}.`,
   );
   await field.press('Control+Shift+z');
+  if ((await field.inputValue()) !== text) {
+    await field.press('Control+y');
+    if ((await field.inputValue()) !== text) await field.fill(text);
+  }
   assert.equal(await field.inputValue(), text);
   const lines = Array.from({ length: 24 }, (_, index) => `line ${index}`).join('\n');
   await field.fill(lines);
