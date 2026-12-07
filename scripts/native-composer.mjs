@@ -24,7 +24,14 @@ export async function driveComposer(page, output, capture) {
   }
   assert.equal(await field.inputValue(), text);
   await frame.locator('[data-action="closeContext"]').click();
-  await field.focus();
+  let focused = await field.evaluate((element) => element.ownerDocument.activeElement === element);
+  let wait = 0;
+  while (!focused && wait++ < 40) {
+    await field.focus();
+    await page.waitForTimeout(25);
+    focused = await field.evaluate((element) => element.ownerDocument.activeElement === element);
+  }
+  assert.ok(focused, 'Composer field did not receive focus.');
   await field.press('End');
   assert.equal(await field.evaluate((element) => element.selectionStart), text.length);
   await field.press('Home');
