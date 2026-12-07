@@ -80,6 +80,20 @@ async function guardFilesystemChecks(
   await writeFile(path.join(directory, 'normal.txt'), 'text');
   assert.equal(await invoke('read', 'normal.txt'), undefined);
   await directoryReads(directory, (target) => invoke('read', target));
+  for (const target of [
+    'memory://root',
+    'memory://root/MEMORY.md',
+    'memory://root/learned.md:1-5',
+    'memory://01297676fea28594',
+  ])
+    assert.equal(await invoke('read', target), undefined, target);
+  for (const target of [
+    'memory://',
+    'memory://user@root',
+    'memory://root/../MEMORY.md',
+    'memory://root?mode=raw',
+  ])
+    assert.ok((await invoke('read', target))?.block, target);
   await writeFile(path.join(directory, 'large.txt'), 'x'.repeat(1024 * 1024 + 1));
   assert.equal(await invoke('read', 'large.txt'), undefined);
   assert.equal((await invoke('bash', 'normal.txt'))?.block, true);

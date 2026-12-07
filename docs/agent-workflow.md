@@ -31,4 +31,6 @@ sed -n '3,173p' src/model-routes.ts
 nl -ba src/model-routes.ts | sed -n '56,90p'
 ```
 
-The `read` tool accepts local regular files and directories, not URLs or internal URIs (`agent://`, `history://`, `proc://`, `omp://`, `xd://`, `file://`). Subagent output is returned by the `task` tool result; do not try to `read` it.
+The `read` tool accepts local regular files and directories. It also accepts the bounded `memory://` forms below; other URLs and internal URIs (`agent://`, `history://`, `proc://`, `omp://`, `xd://`, `file://`) are refused. Subagent output is returned by the `task` tool result; do not try to `read` it.
+
+`memory://<id>` resolves the full Mnemopi row in the active session's scoped banks, and `memory://root[/path]` addresses file-backed memory for the local backend. Read the full row before `memory_edit update`; recall previews are capped at 500 characters, so updating from a preview deletes the unseen tail.
