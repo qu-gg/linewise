@@ -15,7 +15,7 @@ import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import { BrowserView } from './browser-view.js';
 import { MemoryInspector } from './memory-inspector.js';
-import { assertPromptAllowed } from './history.js';
+import type { QueueRequest } from './follow-ups.js';
 import { inspectSession, type SessionRequest } from './sessions.js';
 import { emptyRouteCatalog, routePresentation } from './model-route.js';
 import {
@@ -67,6 +67,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private readonly controllers: SessionController[] = [];
   private readonly permissionModes = new Map<string, PermissionMode>();
   private focusedController: SessionController | undefined;
+  private focusCount = 0;
   private slotSequence = 0;
   private windowError = '';
   private readonly providerCatalog = new OpenRouterRoutes();
@@ -117,7 +118,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       idle: (kind, action) =>
         this.current()?.idle(kind, action) ?? this.idleOperation(kind, action),
       windowIdle: (action) => this.idleOperation('context', action),
-      queue: (request) => this.requireController().queue(request),
+      queue: (request) => this.queueController(request).queue(request),
       busy: () => this.current()?.isBusy ?? false,
       available: () => this.current()?.isAvailable ?? !this.operation,
       windowAvailable: (request) => this.windowAvailable(request),
@@ -207,6 +208,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       permissionMode: saved
         ? this.permissionModes.get(saved.id)
         : this.current()?.effectivePermissionMode,
+      focusVersion: () => this.focusCount,
       focused: (focused) => this.setFocused(focused),
       closed: (closed) => this.removeController(closed),
     });
@@ -215,11 +217,43 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     return controller;
   }
 
+  focusVersion = () => this.focusCount;
+
   private setFocused(controller: SessionController): void {
+    this.focusCount++;
     this.focusedController = controller;
     this.store.data.activeSessionId = controller.sessionId;
     this.browserView.bind(controller);
     this.publish();
+  }
+
+  private promptController(sessionId: string | undefined): SessionController {
+    if (!sessionId) {
+      const current = this.current();
+      if (current) return current;
+      const controller = this.createController(this.view.active());
+      this.setFocused(controller);
+      return controller;
+    }
+    const existing = this.controllerFor(sessionId);
+    if (existing) {
+      if (existing.isLive || this.store.data.activeSessionId === sessionId) return existing;
+      throw new Error('This session is not connected. Reconnect before sending a prompt.');
+    }
+    const saved = this.store.data.sessions.find((session) => session.id === sessionId);
+    if (!saved || this.store.data.activeSessionId !== sessionId)
+      throw new Error('This session is not connected. Reconnect before sending a prompt.');
+    const controller = this.createController(saved);
+    this.setFocused(controller);
+    return controller;
+  }
+
+  private queueController(request: QueueRequest): SessionController {
+    if (!request.sessionId) return this.requireController();
+    const controller = this.controllerFor(request.sessionId);
+    if (!controller?.isLive)
+      throw new Error('This session is not connected. Reconnect before changing its queue.');
+    return controller;
   }
 
   private removeController(controller: SessionController): void {
@@ -280,6 +314,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private async focusSession(id: string): Promise<void> {
     const live = this.controllerFor(id);
     await inspectSession(this.store, id);
+    this.focusCount++;
     if (live) this.focusedController = live;
     this.browserView.bind(this.focusedController);
     this.publish();
@@ -297,8 +332,14 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     else this.removeController(controller);
   }
 
-  private async cancelFocused(): Promise<void> {
-    await this.current()?.cancel();
+  private async cancelSession(sessionId: string | undefined): Promise<void> {
+    if (!sessionId) {
+      await this.current()?.cancel();
+      return;
+    }
+    const controller = this.controllerFor(sessionId);
+    if (!controller?.isBusy) return;
+    await controller.cancel();
   }
 
   manageStorage(action: () => Promise<void>): Promise<void> {
@@ -358,7 +399,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   }
 
   async cancel(): Promise<void> {
-    await this.cancelFocused();
+    await this.cancelSession(undefined);
   }
 
   async cancelAll(): Promise<void> {
@@ -391,18 +432,12 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     disconnect: () => this.disconnectFocused(),
     newSession: () => this.newSession(),
     switchSession: () => this.view.switchSession(),
-    cancel: () => this.cancelFocused(),
+    cancel: (sessionId) => this.cancelSession(sessionId),
     postModelCatalog: () => this.current()?.postModelCatalog(),
     showBrowser: () => this.showBrowser(),
     memories: () => this.showMemories(),
     selectModelRoute: (value) => this.requireController().selectModelRoute(value),
-    prompt: async (text) => {
-      if (this.current()) return this.current()!.prompt(text);
-      assertPromptAllowed(text);
-      const controller = this.createController(this.view.active());
-      this.setFocused(controller);
-      return controller.prompt(text);
-    },
+    prompt: (sessionId, text) => this.promptController(sessionId).prompt(text),
     editPrompt: (id, text) => this.requireController().branchHistory(id, 'before', text, true),
     forkTurn: (id, boundary) => this.requireController().branchHistory(id, boundary),
     retryTurn: (id) => this.requireController().retry(id),

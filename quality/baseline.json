@@ -28,15 +28,15 @@
       }
     },
     "media/main.js": {
-      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint.",
+      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint. SES-03 stamps the current session id on prompt, queue and Stop messages so the host cannot infer a target from mutable focus.",
       "max": {
-        "fileLines": 537
+        "fileLines": 541
       }
     },
     "src/session-controller.ts": {
-      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate.",
+      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate. SES-03 captures the connected identity and focus version so a late connect cannot adopt another session's active id.",
       "max": {
-        "fileLines": 770,
+        "fileLines": 773,
         "halsteadVolume": 33941.935
       }
     },
@@ -64,11 +64,29 @@
         "cyclomatic": 15
       }
     },
-    "src/state.ts": {
-      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript, with a small bounded Halstead increase. MEM-03 adds the memories action to the bounded webview request union.",
+    "src/test/extension-setup.ts::setup#1": {
+      "reason": "SES-03 resets the transport start gate between deterministic session-routing tests.",
       "max": {
-        "fileLines": 659,
-        "halsteadVolume": 35388.88
+        "functionLines": 81
+      }
+    },
+    "src/test/webview.test.ts": {
+      "reason": "SES-03 asserts that composer prompts carry the visible session target.",
+      "max": {
+        "fileLines": 503
+      }
+    },
+    "src/extension.ts": {
+      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus.",
+      "max": {
+        "fileLines": 509
+      }
+    },
+    "src/state.ts": {
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript, with a small bounded Halstead increase. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions.",
+      "max": {
+        "fileLines": 662,
+        "halsteadVolume": 35836.729
       }
     },
     "src/host-view.ts": {
@@ -239,7 +257,7 @@
     },
     "src/extension.ts": {
       "min": 98.6,
-      "reason": "Controller-slot cleanup adds a small covered surface; native and browser coverage remain separate gates."
+      "reason": "Controller-slot cleanup adds a small covered surface; SES-03 adds explicit-target routing with defensive branches; native and browser coverage remain separate gates."
     },
     "src/file-policy.ts": {
       "min": 98.63,

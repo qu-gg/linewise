@@ -7,7 +7,7 @@ import { assertPromptAllowed } from './history.js';
 import type { Attachment, SavedSession, StateStore, Turn } from './state.js';
 import type { HostTools } from './host-tools.js';
 import { setTurnChildren } from './session-children.js';
-import { configureSession, establishConnection } from './session-start.js';
+import { configureSession, establishConnection, type BoundSession } from './session-start.js';
 import { sessionRoots, type SessionRoots, type SessionSlot } from './session-roots.js';
 import { branchSession, type BranchHost, type BranchOutcome } from './conversation.js';
 import { runPrompt, startTurn } from './session-prompt.js';
@@ -51,6 +51,7 @@ export interface SessionControllerHost {
   ) => Promise<{ stdout: string }>;
   slot: SessionSlot;
   permissionMode?: PermissionMode;
+  focusVersion(): number;
   focused(controller: SessionController): void;
   closed(controller: SessionController): void;
 }
@@ -283,18 +284,18 @@ export class SessionController extends HostOperations {
     this.modelRoutes.clearPendingFor(fresh, selected, launch);
     this.activeRoute = undefined;
     this.commands = [];
+    const token = this.host.focusVersion();
     try {
       const permissions = this.connectionPermissionMode();
       const roots = await sessionRoots(this.host.store.directory, this.slot);
       await this.finishTools();
       await this.client?.stop();
-      await this.establish(saved, replace, launch, permissions, roots);
+      const binding = await this.establish(saved, replace, launch, permissions, roots, token);
       this.permissionMode = permissions;
-      this.liveId = this.host.store.data.activeSessionId;
-      this.savedId = this.liveId ?? this.savedId;
+      this.liveId = this.savedId = binding.id;
       this.ending = false;
       if (launch) this.activeRoute = { provider: launch.provider, label: launch.label };
-      this.host.focused(this);
+      if (this.host.focusVersion() === token) this.host.focused(this);
     } catch (error) {
       await this.failedConnection(error);
     } finally {
@@ -323,8 +324,9 @@ export class SessionController extends HostOperations {
     launch: LaunchRoute | undefined,
     permissions: PermissionMode,
     roots: SessionRoots,
-  ): Promise<void> {
-    await establishConnection({
+    token: number,
+  ): Promise<BoundSession> {
+    return establishConnection({
       view: this.host.view,
       store: this.host.store,
       executable: this.executable(),
@@ -340,6 +342,7 @@ export class SessionController extends HostOperations {
       replace,
       launch,
       owner: () => this.owner(),
+      claimFocus: () => this.host.focusVersion() === token,
       roots,
       limits: this.limits,
       grants: this.grants,
@@ -357,9 +360,9 @@ export class SessionController extends HostOperations {
       },
       log: (message) => this.host.output.append(message),
       clearPending: () => this.modelRoutes.clearPending(),
-      refreshRoutes: () => {
-        this.liveId = this.host.store.data.activeSessionId;
-        this.savedId = this.liveId ?? this.savedId;
+      refreshRoutes: (sessionId) => {
+        this.liveId = sessionId;
+        this.savedId = sessionId;
         void this.modelRoutes.refresh();
       },
       setMemory: (memory) => {

@@ -13,6 +13,7 @@ export const transport = {
   started: undefined as Parameters<ActualClient['start']>[0] | undefined,
   launches: [] as { kind: 'exec' | 'spawn'; executable: string; args: string[] }[],
   onPrompt: async (_blocks: ContentBlock[]) => {},
+  onStart: async (_options: Parameters<ActualClient['start']>[0]) => {},
   onCancel: () => {},
   backend: 'local',
   version: OMP_TESTED_VERSION,
@@ -80,6 +81,7 @@ export class OmpClient {
     transport.clients.push(this);
   }
   async start(options: Parameters<ActualClient['start']>[0]) {
+    await transport.onStart(options);
     this.started = options;
     transport.started = options;
     transport.launches.push({

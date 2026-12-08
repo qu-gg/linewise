@@ -6,10 +6,10 @@ export interface RequestHandlers {
   disconnect(): Promise<void>;
   newSession(): Promise<void>;
   switchSession(): Promise<void>;
-  cancel(): Promise<void>;
+  cancel(sessionId?: string): Promise<void>;
   postModelCatalog(): void;
   selectModelRoute(value: string): Promise<void>;
-  prompt(text: string): Promise<void>;
+  prompt(sessionId: string | undefined, text: string): Promise<void>;
   editPrompt(id: string, text: string): Promise<void>;
   forkTurn(id: string, boundary: 'before' | 'after'): Promise<void>;
   retryTurn(id: string): Promise<void>;
@@ -34,7 +34,7 @@ export function routeRequest(request: SidebarRequest, handlers: RequestHandlers)
     case 'sessions':
       return handlers.switchSession();
     case 'cancel':
-      return handlers.cancel();
+      return handlers.cancel(request.sessionId);
     case 'modelCatalog':
       handlers.postModelCatalog();
       return Promise.resolve();
@@ -55,7 +55,7 @@ async function conversationRequest(
 ): Promise<void> {
   switch (request.type) {
     case 'prompt':
-      await handlers.prompt(request.text);
+      await handlers.prompt(request.sessionId, request.text);
       break;
     case 'editPrompt':
       await handlers.editPrompt(request.id, request.text);

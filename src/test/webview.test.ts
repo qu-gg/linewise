@@ -13,6 +13,7 @@ import {
 } from './webview-setup.js';
 
 test('composer preserves text, submits once, and blocks whitespace, busy and connecting sends', () => {
+  update({ sessionId: 'composer-target' });
   input('#prompt', '  a real prompt  ');
   element('#prompt').dispatchEvent(
     new dom.window.KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }),
@@ -25,7 +26,9 @@ test('composer preserves text, submits once, and blocks whitespace, busy and con
   element('#prompt').dispatchEvent(
     new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
   );
-  assert.deepEqual(messages, [{ v: 1, type: 'prompt', text: '  a real prompt  ' }]);
+  assert.deepEqual(messages, [
+    { v: 1, type: 'prompt', text: '  a real prompt  ', sessionId: 'composer-target' },
+  ]);
   assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');
   input('#prompt', '   ');
   assert.equal(element<HTMLButtonElement>('.send').disabled, true);

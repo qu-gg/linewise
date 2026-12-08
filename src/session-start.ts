@@ -62,6 +62,7 @@ export function createConnection(
   return { tools, client };
 }
 export interface BoundSession {
+  id: string;
   recovered: boolean;
   createdId?: string;
   previousOwner?: string;
@@ -77,15 +78,13 @@ function restoreStagedAttachments(
   if (staged.length) attachments?.add('new', staged);
 }
 async function applyConnectionBinding(
-  store: StateStore,
   client: OmpClient,
   existing: SavedSession,
   previousOwner: string | undefined,
   resumed: boolean,
   attachments?: ContextAttachments,
 ): Promise<boolean> {
-  const active = store.data.sessions.find((session) => session.id === store.data.activeSessionId);
-  if (!active) throw new Error('The active session record is unavailable.');
+  const active = existing;
   if (client.historyAvailable) {
     const historyFile = (await client.history()).fileName;
     if (historyFile) active.sessionFile = path.basename(historyFile);
@@ -128,6 +127,7 @@ export async function bindConnectedSession(
   root: { uri: string; name: string },
   saved?: SavedSession,
   attachments?: ContextAttachments,
+  claimFocus?: () => boolean,
 ): Promise<BoundSession> {
   const id = client.sessionId;
   if (!id) throw new Error('OMP did not return a session identifier.');
@@ -137,23 +137,23 @@ export async function bindConnectedSession(
   if (identity.existing.archivedAt !== undefined)
     throw new Error('OMP returned an archived session identity. Restore that session first.');
   const createdId = identity.created ? identity.existing.id : undefined;
-  store.data.activeSessionId = identity.existing.id;
+  const claimed = claimFocus?.() ?? true;
+  if (claimed) store.data.activeSessionId = identity.existing.id;
   try {
     const recovered = await applyConnectionBinding(
-      store,
       client,
       identity.existing,
       previousOwner,
       !identity.created,
       attachments,
     );
-    return { recovered, createdId, previousOwner };
+    return { id: identity.existing.id, recovered, createdId, previousOwner };
   } catch (error) {
     if (createdId) {
       store.data.sessions = store.data.sessions.filter((session) => session.id !== createdId);
       restoreStagedAttachments(attachments, createdId, previousOwner);
     }
-    store.data.activeSessionId = previousOwner;
+    if (claimed) store.data.activeSessionId = previousOwner;
     throw error;
   }
 }
@@ -252,6 +252,7 @@ export interface ConnectionHost {
   replace?: SavedSession;
   launch?: LaunchRoute;
   owner: () => string;
+  claimFocus: () => boolean;
   roots: SessionRoots;
   limits: ContextLimitView;
   grants: SessionGrants;
@@ -263,7 +264,7 @@ export interface ConnectionHost {
   log(message: string): void;
   children(turnId: string, children: ChildEntry[]): void;
   clearPending(): void;
-  refreshRoutes(): void;
+  refreshRoutes(sessionId: string): void;
 }
 
 export async function applyStartupModel(
@@ -318,12 +319,11 @@ async function persistConnectedSession(
       restoreStagedAttachments(view.attachments, binding.createdId, binding.previousOwner);
     }
     if (dropped) store.data.sessions.push(dropped);
-    store.data.activeSessionId = binding.previousOwner;
     throw error;
   }
 }
 
-export async function establishConnection(host: ConnectionHost): Promise<void> {
+export async function establishConnection(host: ConnectionHost): Promise<BoundSession> {
   const { view, store, executable, saved, permissions, replace, launch, roots } = host;
   const root = view.root(saved);
   host.setMemory(undefined);
@@ -390,11 +390,13 @@ export async function establishConnection(host: ConnectionHost): Promise<void> {
     { uri: root.uri.toString(), name: root.name },
     saved,
     view.attachments,
+    host.claimFocus,
   );
   await persistConnectedSession(view, store, host, binding, replace ?? launch?.replace, launch);
   view.assertRoot(root);
   await host.limits.refresh(executable, host.run, store.data.lastModel);
-  host.refreshRoutes();
+  host.refreshRoutes(binding.id);
+  return binding;
 }
 
 export async function selectModel(
