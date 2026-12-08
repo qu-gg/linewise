@@ -8,6 +8,12 @@ import type { Attachment, SavedSession, StateStore, Turn } from './state.js';
 import type { HostTools } from './host-tools.js';
 import { setTurnChildren } from './session-children.js';
 import { configureSession, establishConnection, type BoundSession } from './session-start.js';
+import type {
+  BrowserActionStatus,
+  BrowserFrameListener,
+  BrowserPreview,
+  BrowserUserAction,
+} from './browser-live.js';
 import { sessionRoots, type SessionRoots, type SessionSlot } from './session-roots.js';
 import { branchSession, type BranchHost, type BranchOutcome } from './conversation.js';
 import { runPrompt, startTurn } from './session-prompt.js';
@@ -587,6 +593,16 @@ export class SessionController extends HostOperations {
 
   mirror = () => this.tools?.browsers.mirror() ?? Promise.resolve(undefined);
   onDidChange = (listener: () => void) => this.tools?.browsers.onDidChange(listener) ?? (() => {});
+  onDidAction = (listener: (status: BrowserActionStatus) => void) =>
+    this.tools?.browsers.onDidAction(listener) ?? (() => {});
+  startFrames = (pageId: string, listener: BrowserFrameListener) =>
+    this.tools?.browsers.startFrames(pageId, listener) ?? Promise.resolve(async () => {});
+  interact = (action: BrowserUserAction) =>
+    this.tools?.browsers.interact(action) ??
+    Promise.reject(new Error('No owned browser page is open.'));
+  preview = (action: BrowserUserAction): Promise<BrowserPreview> =>
+    this.tools?.browsers.preview(action) ??
+    Promise.reject(new Error('No owned browser page is open.'));
 
   closeBrowser = () => this.tools?.closeBrowser() ?? Promise.resolve();
 

@@ -40,7 +40,7 @@ const block = z.object({
 const attachment = z
   .object({
     id: z.string().optional(),
-    kind: z.enum(['selection', 'file', 'resource', 'diagnostics', 'image']).optional(),
+    kind: z.enum(['selection', 'file', 'resource', 'diagnostics', 'image', 'browser']).optional(),
     label: z.string(),
     uri: z.string(),
     text: z.string().max(128_000),

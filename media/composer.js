@@ -34,7 +34,7 @@ function contextLimit(state, { escape, working }) {
 
 function attachments(state, { button, itemButton, escape, icon, working }) {
   const snapshots = state.attachments ?? [];
-  const icons = { diagnostics: 'warning', image: 'file-media' };
+  const icons = { diagnostics: 'warning', image: 'file-media', browser: 'globe' };
   const add = button('attachContext', 'add', 'Add Context', working() ? 'disabled' : '');
   const offer = activeEditorOffer(state, { itemButton, escape, icon, working });
   if (!snapshots.length)

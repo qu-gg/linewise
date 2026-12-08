@@ -17,10 +17,19 @@ const html = `<!doctype html><html><head><title>Owned Browser Fixture</title></h
 event.preventDefault();document.getElementById('result').textContent = document.getElementById('name').value + ':' + document.getElementById('mode').value;
 };console.log('owned fixture ready');</script></body></html>`;
 
+const pickHtml = `<!doctype html><title>Pick Fixture</title><button id="pick-target" style="position:fixed;inset:0;width:400px;height:300px" aria-label="Pick target">Pick me</button>`;
+const passwordHtml = `<!doctype html><title>Password Fixture</title><input id="password-target" type="password" style="position:fixed;inset:0;width:400px;height:300px" value="NEVER_EXPOSE_PASSWORD_VALUE">`;
+
 const server = createServer((request, response) => {
   response.setHeader('content-type', 'text/html');
   response.end(
-    request.url === '/second' ? '<!doctype html><title>Second</title><h1>Second page</h1>' : html,
+    request.url === '/second'
+      ? '<!doctype html><title>Second</title><h1>Second page</h1>'
+      : request.url === '/pick'
+        ? pickHtml
+        : request.url === '/password'
+          ? passwordHtml
+          : html,
   );
 });
 server.listen(0, '127.0.0.1');
@@ -71,6 +80,34 @@ try {
     assert.equal(bytes.readUInt32BE(16), width);
     await writeFile(`reports/owned-browser/${width}.png`, bytes, { mode: 0o600 });
   }
+  const frames: Array<{ mimeType: string; width: number; height: number }> = [];
+  const frameStop = await browser.startFrames(pageId, (frame) => {
+    if (!frames.length) frames.push(frame);
+  });
+  for (let attempt = 0; attempt < 100 && !frames.length; attempt++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  await frameStop();
+  assert.ok(frames.length, 'Expected a live screencast frame');
+  const firstFrame = frames[0]!;
+  assert.equal(firstFrame.mimeType, 'image/jpeg');
+  assert.ok(firstFrame.width > 1 && firstFrame.height > 1);
+  await call('navigate', { url: `${url}pick` });
+  const picked = await browser.preview({
+    action: 'pick',
+    pageId,
+    revision: 0,
+    x: 20,
+    y: 20,
+  });
+  assert.equal(picked.selector, '#pick-target');
+  assert.equal(picked.label, 'Pick target');
+  assert.equal(picked.url, `${url}pick`);
+  await call('navigate', { url: `${url}password` });
+  await assert.rejects(
+    browser.preview({ action: 'pick', pageId, revision: 0, x: 20, y: 20 }),
+    /Password/,
+  );
+  await call('navigate', { url });
   await call('click', { selector: '#popup' });
   assert.equal((await invoke({ action: 'pages' })).pages.length, 1);
   await call('navigate', { url: `${url}second` });
