@@ -133,6 +133,8 @@ test('disconnected transport operations fail closed and missing executable does 
   await assert.rejects(current.client.prompt([]), /Start an OMP/);
   await assert.rejects(current.client.setConfig('model', 'value'), /Start an OMP/);
   await assert.rejects(current.client.history(), /unavailable/);
+  await assert.rejects(current.client.memory({ action: 'status' }), /unavailable/);
+  await assert.rejects(current.client.clearMemory(), /Start an OMP/);
   await assert.rejects(current.client.fork(), /unavailable/);
   await current.client.cancel();
   await assert.rejects(
@@ -141,6 +143,31 @@ test('disconnected transport operations fail closed and missing executable does 
   );
   await current.client.stop();
   assert.equal(current.client.connected, false);
+});
+test('real ACP transport routes structured memory through the private control exchange', async (context) => {
+  const current = await fixture(context);
+  await current.client.start(current.options);
+  assert.equal(current.client.memoryAvailable, true);
+  const status = await current.client.memory({ action: 'status' });
+  assert.equal(status.kind, 'status');
+  assert.equal(status.kind === 'status' ? status.status.backend : '', 'mnemopi');
+  const search = await current.client.memory({ action: 'search', query: 'row' });
+  assert.equal(search.kind === 'search' ? search.items[0]?.id : '', 'abc123def456');
+  const inspect = await current.client.memory({ action: 'inspect', memoryId: 'abc123def456' });
+  assert.equal(inspect.kind === 'inspect' ? inspect.item.content : '', 'full memory row');
+  const local = await current.client.memory({ action: 'local' });
+  assert.equal(local.kind === 'local' ? local.files.length : -1, 0);
+  const forget = await current.client.memory({ action: 'forget', memoryId: 'abc123def456' });
+  assert.equal(forget.kind === 'mutation' ? forget.mutation.status : '', 'deleted');
+  await current.client.clearMemory();
+  await current.client.stop();
+  await assert.rejects(current.client.memory({ action: 'status' }), /unavailable/);
+});
+
+test('memory clear refuses a non-end-turn stop reason', async (context) => {
+  const current = await fixture(context, ['--memory-clear-cancelled']);
+  await current.client.start(current.options);
+  await assert.rejects(current.client.clearMemory(), /did not complete/);
 });
 
 test(

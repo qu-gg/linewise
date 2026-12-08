@@ -14,6 +14,7 @@ import { removeSessionRoots } from './session-roots.js';
 import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import { BrowserView } from './browser-view.js';
+import { MemoryInspector } from './memory-inspector.js';
 import type { QueueRequest } from './follow-ups.js';
 import { inspectSession, type SessionRequest } from './sessions.js';
 import { emptyRouteCatalog, routePresentation } from './model-route.js';
@@ -72,6 +73,27 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private readonly providerCatalog = new OpenRouterRoutes();
   private readonly performance: PerformanceDiagnostics;
   private readonly browserView = new BrowserView();
+  private readonly memoryInspector = new MemoryInspector({
+    identity: () => {
+      const controller = this.current();
+      const memory = controller?.memoryPresentation;
+      return {
+        owner: controller?.owner() ?? '',
+        sessionId: controller?.sessionId,
+        backend: memory?.effective,
+        available: memory?.available === true,
+        connected: controller?.status().connected === true,
+      };
+    },
+    status: () => this.requireController().memoryStatus(),
+    search: (query) => this.requireController().memorySearch(query),
+    inspect: (memoryId) => this.requireController().memoryInspect(memoryId),
+    files: () => this.requireController().memoryFiles(),
+    forget: (memoryId) => this.requireController().memoryForget(memoryId),
+    invalidate: (memoryId, replacementId) =>
+      this.requireController().memoryInvalidate(memoryId, replacementId),
+    clear: () => this.requireController().memoryClear(),
+  });
 
   protected operationStarted(_kind: Operation): void {
     this.publish();
@@ -119,6 +141,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => {
       void this.closeBrowser();
       this.browserView.bind(undefined);
+      this.memoryInspector.dispose();
     });
     if (trust) this.context.subscriptions.push(trust);
   }
@@ -366,6 +389,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     return this.browserView.show(controller);
   };
 
+  showMemories = (): Promise<void> => this.memoryInspector.show();
+
   async preflight(): Promise<void> {
     return this.view.preflight(
       vscode.workspace.getConfiguration('omp').get<string>('executablePath', 'omp'),
@@ -389,6 +414,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   async dispose(): Promise<void> {
     this.view.chat.dispose();
     this.performance.dispose();
+    this.memoryInspector.dispose();
     this.browserView.dispose();
     this.operation = { kind: 'shutdown' };
     const results = await Promise.allSettled(
@@ -409,6 +435,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     cancel: (sessionId) => this.cancelSession(sessionId),
     postModelCatalog: () => this.current()?.postModelCatalog(),
     showBrowser: () => this.showBrowser(),
+    memories: () => this.showMemories(),
     selectModelRoute: (value) => this.requireController().selectModelRoute(value),
     prompt: (sessionId, text) => this.promptController(sessionId).prompt(text),
     editPrompt: (id, text) => this.requireController().branchHistory(id, 'before', text, true),
@@ -475,5 +502,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     };
   }
 
-  private publish = () => this.view.chat.publish();
+  private publish = () => {
+    this.memoryInspector.revalidate();
+    this.view.chat.publish();
+  };
 }

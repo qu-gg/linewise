@@ -17,6 +17,10 @@ import path from 'node:path';
 import { z } from 'zod';
 import { exchangeHistory, historyCommand } from './history.js';
 import type { HistoryOperation, HistorySnapshot } from './history.js';
+import { exchangeMemory } from './memory-client.js';
+import type { MemoryOperation } from './memory-client.js';
+import { memoryCommand } from './memory-protocol.js';
+import type { MemorySuccess } from './memory-protocol.js';
 import type { TerminalManager } from './terminal.js';
 import type { ImagePayload } from './image-policy.js';
 import { ompVersionRequirement, supportsOmpVersion } from './omp-version.js';
@@ -167,9 +171,11 @@ export class OmpClient {
   private exit: Promise<void> | undefined;
   private stopping: Promise<void> | undefined;
   private historyDirectory = '';
+  private memoryDirectory = '';
   private running = false;
   private cwd = '';
   historyAvailable = false;
+  memoryAvailable = false;
   sessionId: string | undefined;
   configOptions: SessionConfigOption[] = [];
   info: InitializeResponse | undefined;
@@ -199,6 +205,7 @@ export class OmpClient {
         ...(options.storage ? { VS_OMP_STORAGE_ROOT: options.storage } : {}),
         ...(options.extension ? { VS_OMP_EXTENSION_ROOT: options.extension } : {}),
         VS_OMP_HISTORY_DIR: this.historyDirectory,
+        VS_OMP_MEMORY_DIR: this.memoryDirectory,
       },
     });
     this.child = child;
@@ -211,6 +218,7 @@ export class OmpClient {
       this.connection?.close();
       this.configOptions = [];
       this.historyAvailable = false;
+      this.memoryAvailable = false;
       this.handlers.closed?.();
     });
     child.stderr.on('data', (chunk) => {
@@ -246,7 +254,9 @@ export class OmpClient {
     });
     this.cwd = options.cwd;
     this.historyDirectory = path.join(options.artifacts, 'control');
+    this.memoryDirectory = path.join(options.artifacts, 'control');
     this.historyAvailable = false;
+    this.memoryAvailable = false;
     const child = this.launch(options);
     try {
       await new Promise<void>((resolve, reject) => {
@@ -274,13 +284,16 @@ export class OmpClient {
             this.historyAvailable = update.availableCommands.some(
               (command) => command?.name === historyCommand,
             );
+            this.memoryAvailable = update.availableCommands.some(
+              (command) => command?.name === memoryCommand,
+            );
             advertised();
             notification = {
               ...notification,
               update: {
                 ...update,
                 availableCommands: update.availableCommands.filter(
-                  (command) => command?.name !== historyCommand,
+                  (command) => command?.name !== historyCommand && command?.name !== memoryCommand,
                 ),
               },
             };
@@ -388,6 +401,41 @@ export class OmpClient {
         operation,
       ),
     );
+  }
+
+  async memory(operation: MemoryOperation): Promise<MemorySuccess> {
+    if (!this.connected || !this.sessionId || !this.memoryAvailable)
+      throw new Error('Native memory control is unavailable.');
+    return this.exclusive(() =>
+      exchangeMemory(
+        this.memoryDirectory,
+        (text) =>
+          withDeadline('memory', this.deadlines.history, (deadline) =>
+            this.connection!.agent.request(
+              'session/prompt',
+              { sessionId: this.sessionId!, prompt: [{ type: 'text', text }] },
+              deadline,
+            ),
+          ),
+        this.sessionId!,
+        operation,
+      ),
+    );
+  }
+
+  async clearMemory(): Promise<void> {
+    if (!this.connected || !this.sessionId) throw new Error('Start an OMP session first.');
+    const result = await this.exclusive(() =>
+      withDeadline('memory', this.deadlines.history, (deadline) =>
+        this.connection!.agent.request(
+          'session/prompt',
+          { sessionId: this.sessionId!, prompt: [{ type: 'text', text: '/memory clear' }] },
+          deadline,
+        ),
+      ),
+    );
+    if (z.object({ stopReason: z.string() }).parse(result).stopReason !== 'end_turn')
+      throw new Error('Memory clear did not complete.');
   }
 
   async fork() {

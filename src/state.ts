@@ -371,6 +371,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'keepAll',
       'discardAll',
       'showBrowser',
+      'memories',
       'loadOlder',
     ]),
     sessionId: z.string().min(1).max(200).optional(),

@@ -73,6 +73,7 @@ async function nativeTests() {
   run('scripts/test-provider.mjs');
   run('scripts/terminal-probe.mjs');
   run('scripts/memory-probe.mjs');
+  run('scripts/memory-inspector-probe.mjs');
   await runNativeDriver('scripts/terminal-lifecycle.mjs', [], { env: process.env });
   run('dist/test/browser.integration.js');
   run('scripts/acp-spike.mjs', [], {

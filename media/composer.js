@@ -67,7 +67,7 @@ function sessionStatus(state, { escape, icon }) {
   const label = state.connecting ? 'Connecting' : state.connected ? state.host : 'Disconnected';
   const memory =
     state.connected && state.memory
-      ? `<span class="memory-status" title="${escape(memoryDetail(state.memory))}" aria-label="${escape(memoryDetail(state.memory))}">${icon('database')}${escape(memoryStatus(state.memory))}</span>`
+      ? `<button type="button" class="memory-status" data-action="memories" title="${escape(memoryDetail(state.memory))}" aria-label="${escape(memoryDetail(state.memory))}">${icon('database')}${escape(memoryStatus(state.memory))}</button>`
       : '';
   return `<span class="host-status">${icon('vm')}${escape(label)}</span>${memory}`;
 }

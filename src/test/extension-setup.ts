@@ -34,6 +34,7 @@ export async function setup(context: TestContext, remote?: RemoteSetup, seed?: u
   transport.modelsError = undefined;
   transport.nextSessionId = undefined;
   transport.configOptions = undefined;
+  transport.memoryStatus = { searchable: true, active: true };
   transport.launches.length = 0;
   transport.onPrompt = async () => {};
   transport.onStart = async () => {};

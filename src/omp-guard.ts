@@ -8,6 +8,8 @@ import installHistory from './history.js';
 import type { HistoryApi } from './history.js';
 import { checkedPath, checkedReadPath, pathReason, readTarget } from './file-policy.js';
 import { memoryReadRequest } from './memory-read.js';
+import installMemoryBridge from './memory-bridge.js';
+import type { MemoryBridgeApi } from './memory-bridge.js';
 import { installNativeEdit } from './native-edit.js';
 import type { NativeEditApi } from './native-edit.js';
 import { installNativeShell } from './native-shell.js';
@@ -438,6 +440,7 @@ export default async function installGuard(
 ): Promise<void> {
   await initialize(api);
   installHistory(api);
+  installMemoryBridge(api as unknown as MemoryBridgeApi);
   api.on('before_agent_start', (event, context) => {
     if (context?.agent?.kind === 'sub') {
       if (event.systemPrompt.includes(childCapabilities)) return;

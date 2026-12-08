@@ -19,6 +19,7 @@ export interface RequestHandlers {
   config(id: 'model' | 'thinking', value: string): Promise<void>;
   contextLimit(tokens: number): Promise<void>;
   showBrowser(): Promise<void>;
+  memories(): Promise<void> | undefined;
   sessionCommand(command: 'compact' | 'context'): Promise<void>;
 }
 
@@ -39,6 +40,8 @@ export function routeRequest(request: SidebarRequest, handlers: RequestHandlers)
       return Promise.resolve();
     case 'showBrowser':
       return handlers.showBrowser();
+    case 'memories':
+      return handlers.memories() ?? Promise.resolve();
     case 'modelRoute':
       return handlers.selectModelRoute(request.value);
     default:
