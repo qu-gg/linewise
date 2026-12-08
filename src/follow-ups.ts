@@ -4,10 +4,10 @@ import type { Attachment, Turn } from './state.js';
 
 export type QueuedPrompt = { id: string; text: string; attachments: Attachment[] };
 export type QueueRequest =
-  | { type: 'queuePrompt'; text: string }
-  | { type: 'removeQueued'; id: string }
-  | { type: 'clearQueue' }
-  | { type: 'resumeQueue' };
+  | { type: 'queuePrompt'; text: string; sessionId?: string }
+  | { type: 'removeQueued'; id: string; sessionId?: string }
+  | { type: 'clearQueue'; sessionId?: string }
+  | { type: 'resumeQueue'; sessionId?: string };
 
 export function isQueueRequest(request: { type: string }): request is QueueRequest {
   return ['queuePrompt', 'removeQueued', 'clearQueue', 'resumeQueue'].includes(request.type);

@@ -373,6 +373,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'showBrowser',
       'loadOlder',
     ]),
+    sessionId: z.string().min(1).max(200).optional(),
   }),
   z
     .object({
@@ -385,6 +386,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
     v: z.literal(1),
     type: z.enum(['prompt', 'queuePrompt']),
     text: z.string().trim().min(1).max(128_000),
+    sessionId: z.string().min(1).max(200).optional(),
   }),
   z
     .object({
@@ -428,6 +430,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
     ]),
     id: z.string().min(1).max(100),
     text: z.string().max(1_048_576).optional(),
+    sessionId: z.string().min(1).max(200).optional(),
   }),
   z
     .object({

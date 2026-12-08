@@ -161,7 +161,7 @@ test('composer selection, direction and scroll survive a full rerender', () => {
 });
 
 test('undo is bounded and submitting clears the composer history', () => {
-  update({ turns: [turn()] });
+  update({ sessionId: 'composer-session', turns: [turn()] });
   for (let index = 1; index <= 105; index += 1) edit('x'.repeat(index));
   const field = element<HTMLTextAreaElement>('#prompt');
   for (let index = 0; index < 105; index += 1) key('z', { ctrlKey: true });
@@ -175,7 +175,12 @@ test('undo is bounded and submitting clears the composer history', () => {
       cancelable: true,
     }),
   );
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'prompt', text: 'send me' });
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'prompt',
+    text: 'send me',
+    sessionId: 'composer-session',
+  });
   assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');
   assert.equal(key('z', { ctrlKey: true }), false);
   assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');

@@ -4,12 +4,19 @@ import { dom, messages, update, element, click, input, turn } from './webview-se
 
 test('running composer exposes distinct Queue and Stop controls and queued items are escaped, collapsible and removable', async () => {
   update({
+    sessionId: 'target-session',
     busy: true,
     cancellable: true,
     queued: [{ id: 'queued', text: '<script>follow-up</script>' }],
     queuePaused: false,
   });
   assert.equal(element('[data-action="cancel"]').getAttribute('aria-label'), 'Stop');
+  click('cancel');
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'cancel',
+    sessionId: 'target-session',
+  });
   assert.equal(element('.send').getAttribute('aria-label'), 'Queue Follow-up');
   assert.equal(element('.follow-ups').tagName, 'DETAILS');
   assert.match(element('.follow-ups summary').textContent!, /Queued Prompts \(1\)/);
@@ -23,15 +30,33 @@ test('running composer exposes distinct Queue and Stop controls and queued items
   element('#prompt').dispatchEvent(
     new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
   );
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'queuePrompt', text: 'next' });
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'queuePrompt',
+    text: 'next',
+    sessionId: 'target-session',
+  });
   assert.equal(dom.window.document.querySelector('.follow-ups script'), null);
   click('removeQueued');
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'removeQueued', id: 'queued' });
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'removeQueued',
+    id: 'queued',
+    sessionId: 'target-session',
+  });
   update({ busy: false, queuePaused: true });
   click('resumeQueue');
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'resumeQueue' });
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'resumeQueue',
+    sessionId: 'target-session',
+  });
   click('clearQueue');
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'clearQueue' });
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'clearQueue',
+    sessionId: 'target-session',
+  });
   update({
     busy: true,
     cancellable: true,

@@ -77,6 +77,7 @@ function button(action, name, label, extra = '') {
   return `<button type="button" class="icon-button" data-action="${action}" aria-label="${escape(label)}" title="${escape(label)}" ${blocked ? 'disabled' : ''} ${extra}>${icon(name)}</button>`;
 }
 const send = (type, extra = {}) => vscode.postMessage({ v: 1, type, ...extra });
+const sessionTarget = () => (state.sessionId ? { sessionId: state.sessionId } : {});
 const composerEditor = bindComposerEditor(app, {
   owner: () => draftSession,
   change: (value, persist = true) => {
@@ -201,7 +202,7 @@ watchLayout(render, remember);
 function submit() {
   if (!canSubmit(state, draft)) return;
   notice = '';
-  send(state.busy ? 'queuePrompt' : 'prompt', { text: draft });
+  send(state.busy ? 'queuePrompt' : 'prompt', { text: draft, ...sessionTarget() });
   promptRecall.reset();
   composerEditor.clear();
   draft = '';
@@ -330,6 +331,7 @@ function escapeOffer(event) {
   offerAction('dismissOffer', state.contextOffer.id);
 }
 
+const sessionActions = new Set(['cancel', 'removeQueued', 'clearQueue', 'resumeQueue']);
 function buttonAction(target) {
   const actions = {
     edit: () => beginEdit(target.dataset.id),
@@ -353,7 +355,11 @@ function buttonAction(target) {
   };
   const handler = actions[target.dataset.action];
   if (handler) handler();
-  else send(target.dataset.action, reviewRequest(target));
+  else
+    send(target.dataset.action, {
+      ...reviewRequest(target),
+      ...(sessionActions.has(target.dataset.action) ? sessionTarget() : {}),
+    });
 }
 
 app.addEventListener('click', (event) => {
