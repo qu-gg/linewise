@@ -77,9 +77,9 @@
       }
     },
     "src/extension.ts": {
-      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus.",
+      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host.",
       "max": {
-        "fileLines": 509
+        "fileLines": 522
       }
     },
     "src/state.ts": {
@@ -90,9 +90,9 @@
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard. UX-OS injects the system notifier without coupling attention policy to process creation.",
       "max": {
-        "fileLines": 591
+        "fileLines": 594
       }
     },
     "src/host-tools.ts": {
@@ -256,8 +256,8 @@
       "reason": "New production code requires at least eighty percent deterministic line coverage."
     },
     "src/extension.ts": {
-      "min": 98.6,
-      "reason": "Controller-slot cleanup adds a small covered surface; SES-03 adds explicit-target routing with defensive branches; native and browser coverage remain separate gates."
+      "min": 98.4,
+      "reason": "Controller-slot cleanup adds a small covered surface; SES-03 adds explicit-target routing with defensive branches; the UX-OS process adapter is integration-only while its dispatcher is unit-tested; native and browser coverage remain separate gates."
     },
     "src/file-policy.ts": {
       "min": 98.63,

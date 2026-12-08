@@ -47,6 +47,10 @@ export const execFile = Object.assign(
   },
 );
 
+export const spawn = () => {
+  throw new Error('Tests must not launch external processes.');
+};
+
 export const memoryRow: MemoryItem = {
   id: 'abc123def456',
   content: 'full memory row',

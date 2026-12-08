@@ -11,6 +11,7 @@ import { fileApproval } from './approval-prompts.js';
 import { canonicalTempRoot } from './path-guard.js';
 import type { Approval, ApprovalDecision } from './review.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
+import { systemPayload, type SystemNotifier } from './system-notifications.js';
 import { blockKey, withoutAttachments, type Snapshot, type SnapshotTurn } from './chat-snapshot.js';
 
 export function isChatRequest(request: ReturnType<typeof webviewMessage.parse>): boolean {
@@ -57,6 +58,7 @@ export class ChatView {
     private readonly tempRoot: () => string | undefined = canonicalTempRoot,
     private readonly currentOwner: () => string = () => 'new',
     private readonly performance?: PerformanceDiagnostics,
+    private readonly systemNotify?: SystemNotifier,
   ) {}
 
   requestFileFor(
@@ -364,6 +366,13 @@ export class ChatView {
   }
 
   private async notify(event: AttentionEvent): Promise<void> {
+    const delivery = vscode.workspace
+      .getConfiguration('omp')
+      .get<string>('notifications.delivery', 'workbench');
+    if (delivery === 'system' && this.systemNotify) {
+      if (await this.systemNotify(systemPayload(event.kind))) return;
+      this.output.appendLine('OMP notification could not be displayed.');
+    }
     const messages = {
       approval: ['Linewise: Need approval', 'Review Approval'],
       questions: ['Linewise: Has questions', 'Answer Questions'],
