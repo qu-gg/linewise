@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.5
+
+Minor release for session-targeted prompts and Stop, scoped memory inspection and configuration, Linux attention notifications, and an interactive owned-browser surface with its own session grant. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#184](https://github.com/qu-gg/linewise/pull/184) — feat(memory): support full-row memory:// reads
+- [#185](https://github.com/qu-gg/linewise/pull/185) — feat(memory): add scoped memory inspector
+- [#189](https://github.com/qu-gg/linewise/pull/189) — fix(session): route prompts and Stop to their owning session
+- [#190](https://github.com/qu-gg/linewise/pull/190) — feat(notifications): deliver attention through Linux notify-send
+- [#192](https://github.com/qu-gg/linewise/pull/192) — feat(browser): add live interactive owned-browser surface
+- [#193](https://github.com/qu-gg/linewise/pull/193) — feat(browser): complete canvas input, clipboard, find and accessibility
+- [#194](https://github.com/qu-gg/linewise/pull/194) — feat(memory): resolve workspace backend policy and true off
+- [#195](https://github.com/qu-gg/linewise/pull/195) — feat(browser): add a browser session grant and YOLO consent bypass
+- [#196](https://github.com/qu-gg/linewise/pull/196) — feat(memory): add workspace memory configuration UI
+
+### Changes
+
+- Bind prompts, Stop and queued-message cancellation to the session that owns the prompt. A response that arrives after focus moved is ignored, and an explicit message rejects a prompt for a session that is not connected instead of mutating the newly focused one.
+
+- Read complete Mnemopi rows through `memory://`, then add a scoped inspector that previews the active session's memory and opens a read-only detail panel. Memory policy is workspace-scoped and can be inherited, off, local, or resolve to an unsupported backend; `off` is a true disabled state, and the configuration UI applies policy, auto-recall and auto-retain without writing OMP's global configuration.
+
+- Deliver attention through Linux `notify-send` only when the window is unfocused or the backend reports unavailable, while keeping the existing in-window attention state.
+
+- Add a live interactive owned-browser surface with canvas input, clipboard, find and accessibility support. A separate `browser-session` grant uses its own second in-card confirmation and never widens command, file, temp-root or read grants; YOLO can bypass the optional browser grant, and disconnect, window reload, permissions reset or history rollback revokes it.
+
 ## 0.2.4
 
 Patch release for sessions that could look stuck after a completed turn, truthful memory status, and release-gate hardening. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
