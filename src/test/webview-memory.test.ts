@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { click, dom, element, update } from './webview-setup.js';
+import { click, dom, element, messages, update } from './webview-setup.js';
 
 const tools = { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false };
 
@@ -29,6 +29,9 @@ test('memory status reports requested backend, scope and availability without a 
   assert.equal(element('.memory-status').textContent, 'Memory: Local');
   update({ memory: { requested: 'mnemopi', effective: 'mnemopi', available: true, tools } });
   assert.equal(element('.memory-status').textContent, 'Memory: Mnemopi');
+  messages.length = 0;
+  click('memories');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'memories' });
   update({
     memory: {
       requested: 'custom',

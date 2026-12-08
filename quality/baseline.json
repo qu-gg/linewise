@@ -34,10 +34,10 @@
       }
     },
     "src/session-controller.ts": {
-      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close.",
+      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate.",
       "max": {
-        "fileLines": 701,
-        "halsteadVolume": 30859.394
+        "fileLines": 770,
+        "halsteadVolume": 33941.935
       }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
@@ -65,10 +65,10 @@
       }
     },
     "src/state.ts": {
-      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript, with a small bounded Halstead increase.",
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript, with a small bounded Halstead increase. MEM-03 adds the memories action to the bounded webview request union.",
       "max": {
-        "fileLines": 658,
-        "halsteadVolume": 35358.095
+        "fileLines": 659,
+        "halsteadVolume": 35388.88
       }
     },
     "src/host-view.ts": {
@@ -90,9 +90,9 @@
       }
     },
     "src/test/vscode-fixture.ts": {
-      "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; no production test branch is introduced.",
+      "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test. No production test branch is introduced.",
       "max": {
-        "fileLines": 635
+        "fileLines": 644
       }
     },
     "src/host-view.ts::HostView.dispatch#1": {
@@ -108,9 +108,9 @@
       }
     },
     "src/acp.ts::OmpClient.start#1": {
-      "reason": "Start now installs bounded stdio failure handlers and rejects malformed session-update notifications before forwarding them.",
+      "reason": "MEM-03 marks the private memory command available during startup beside the history command; bounded stdio failure handling and malformed-session-update rejection remain in the same startup path.",
       "max": {
-        "functionLines": 93
+        "functionLines": 98
       }
     },
     "src/session-presentation.ts::applyNotification#1": {
@@ -147,6 +147,36 @@
       "reason": "PERF-01-4 decides per session whether older turns page to a transcript file, stay as a bounded window, or are cleared after hydration without deleting unreadable data.",
       "max": {
         "cyclomatic": 15
+      }
+    },
+    "src/acp.ts": {
+      "reason": "MEM-03 adds bounded private memory exchange and clear operations to the existing ACP transport while keeping memory-command ownership, deadlines and response validation beside the history/protocol transport.",
+      "max": {
+        "fileLines": 528
+      }
+    },
+    "src/omp-guard.ts": {
+      "reason": "MEM-03 registers the host memory bridge beside the existing history/read guard so full-row memory reads and control exchanges share the same session-scoped guard surface.",
+      "max": {
+        "fileLines": 501
+      }
+    },
+    "media/dock.css": {
+      "reason": "MEM-03 makes the active memory status chip an accessible button without changing the dock layout.",
+      "max": {
+        "fileLines": 511
+      }
+    },
+    "src/request-router.ts::routeRequest#1": {
+      "reason": "MEM-03 routes the memory-inspector action through the existing focused-session request switch.",
+      "max": {
+        "cyclomatic": 11
+      }
+    },
+    "src/test/acp-agent.ts::<onRequest callback>#4": {
+      "reason": "MEM-03 exercises status, search, inspect, local and mutation memory responses in the deterministic ACP agent fixture.",
+      "max": {
+        "cyclomatic": 12
       }
     }
   },

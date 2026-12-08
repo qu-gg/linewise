@@ -6,10 +6,13 @@ import {
 } from '@agentclientprotocol/sdk/unstable';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { Readable, Writable } from 'node:stream';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import installHistory, { historyCommand } from '../history.js';
 import type { HistoryApi } from '../history.js';
+import { writeMemoryResponse } from '../memory-client.js';
+import { memoryCommand } from '../memory-protocol.js';
 import { OMP_TESTED_VERSION } from '../omp-version.js';
 
 let history!: Parameters<HistoryApi['registerCommand']>[1]['handler'];
@@ -20,6 +23,37 @@ installHistory({
   appendEntry: () => {},
 });
 let release = () => {};
+const memoryRow = {
+  id: 'abc123def456',
+  content: 'full memory row',
+  source: 'coding-agent-retain',
+  timestamp: '2026-12-07T00:00:00Z',
+  importance: 0.75,
+  veracity: 'tool',
+  memoryType: 'fact',
+  sessionId: 'native',
+  bank: 'project-bank',
+  store: 'working',
+} as const;
+async function answerMemory(text: string): Promise<void> {
+  const id = text.split(' ')[1]!;
+  const directory = process.env.VS_OMP_MEMORY_DIR!;
+  const request = JSON.parse(
+    await readFile(path.join(directory, `memory-request-${id}.json`), 'utf8'),
+  ) as { action: string };
+  const status = { backend: 'mnemopi', active: true, writable: true, searchable: true };
+  const body =
+    request.action === 'status'
+      ? { id, ok: true, kind: 'status', status }
+      : request.action === 'search'
+        ? { id, ok: true, kind: 'search', items: [memoryRow] }
+        : request.action === 'inspect'
+          ? { id, ok: true, kind: 'inspect', item: memoryRow }
+          : request.action === 'local'
+            ? { id, ok: true, kind: 'local', files: [] }
+            : { id, ok: true, kind: 'mutation', mutation: { status: 'deleted' } };
+  await writeMemoryResponse(directory, id, body);
+}
 const options: SessionConfigOption[] = [
   {
     id: 'model',
@@ -58,6 +92,7 @@ const app = new AgentApp()
         sessionUpdate: 'available_commands_update',
         availableCommands: [
           { name: historyCommand, description: 'Private history' },
+          { name: memoryCommand, description: 'Private memory' },
           { name: 'context', description: 'Context' },
         ],
       },
@@ -71,7 +106,10 @@ const app = new AgentApp()
       sessionId: params.sessionId,
       update: {
         sessionUpdate: 'available_commands_update',
-        availableCommands: [{ name: historyCommand, description: 'Private history' }],
+        availableCommands: [
+          { name: historyCommand, description: 'Private history' },
+          { name: memoryCommand, description: 'Private memory' },
+        ],
       },
     });
     return { configOptions: options };
@@ -94,6 +132,10 @@ const app = new AgentApp()
           getSessionFile: () => path.join(process.env.VS_OMP_ARTIFACTS_ROOT!, 'fixture.jsonl'),
         },
       });
+    } else if (text.startsWith(`/${memoryCommand} `)) {
+      await answerMemory(text);
+    } else if (text === '/memory clear') {
+      if (process.argv.includes('--memory-clear-cancelled')) return { stopReason: 'cancelled' };
     } else if (text === 'wait') {
       const waiting = new Promise<void>((resolve) => {
         release = resolve;

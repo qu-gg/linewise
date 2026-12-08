@@ -132,6 +132,11 @@
         "icon": "$(globe)"
       },
       {
+        "command": "omp.showMemories",
+        "title": "Linewise: Show Memories",
+        "icon": "$(database)"
+      },
+      {
         "command": "omp.inspectStorage",
         "title": "Linewise: Inspect Storage"
       },

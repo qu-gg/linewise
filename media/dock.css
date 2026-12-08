@@ -287,6 +287,17 @@ select option {
   gap: 5px;
   white-space: nowrap;
 }
+button.memory-status {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.memory-status:hover {
+  text-decoration: underline;
+}
 .host-status .codicon,
 .memory-status .codicon {
   font-size: 12px;

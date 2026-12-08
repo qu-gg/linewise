@@ -207,6 +207,7 @@ export const fixture = {
   listeners: [] as (() => void)[],
   rootListeners: [] as (() => Promise<void>)[],
   editorListeners: [] as (() => void)[],
+  trustListeners: [] as (() => void)[],
   messageListener: undefined as ((message: unknown) => void) | undefined,
   viewDisposed: undefined as (() => void) | undefined,
   delivery: true as boolean | 'reject',
@@ -247,9 +248,14 @@ export function reset() {
   fixture.listeners.length = 0;
   fixture.rootListeners.length = 0;
   fixture.editorListeners.length = 0;
+  fixture.trustListeners.length = 0;
   fixture.messageListener = undefined;
   fixture.viewDisposed = undefined;
   fixture.delivery = true;
+}
+
+export function grantTrust(): void {
+  for (const listener of fixture.trustListeners) listener();
 }
 export function seedFile(target: string, text: string | Uint8Array, type = FileType.File) {
   fixture.disk.set(target, {
@@ -368,6 +374,10 @@ function existing(uri: Uri) {
 }
 export const workspace = {
   onDidChangeConfiguration: (_listener: unknown) => disposable(),
+  onDidGrantWorkspaceTrust: (listener: () => void) => {
+    fixture.trustListeners.push(listener);
+    return disposable();
+  },
   onDidChangeWorkspaceFolders: (listener: () => Promise<void>) => {
     fixture.rootListeners.push(listener);
     return disposable();
@@ -587,6 +597,7 @@ export const window = {
     return fixture.onWarning ? fixture.onWarning() : fixture.approval;
   },
   showInformationMessage: async (..._args: unknown[]): Promise<string | undefined> => undefined,
+  showErrorMessage: async (..._args: unknown[]): Promise<string | undefined> => undefined,
   createTerminal: (_options: unknown): unknown => {
     throw new Error('No terminal fixture installed.');
   },
