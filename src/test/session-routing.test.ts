@@ -191,3 +191,36 @@ test('a late connect completion does not steal focus or rewrite the active sessi
   assert.equal(turns(host, 'one').length, 0);
   assert.equal(host.status()!.sessionId, 'one');
 });
+
+test('a disconnected non-focused controller refuses a prompt instead of reconnecting', async (context) => {
+  const { host, two } = await twoSessions(context);
+  await host.request({ type: 'disconnect' });
+  await host.request({ type: 'resumeSession', id: 'one' });
+  transport.configError = new Error('connect refused');
+  await assert.rejects(host.request({ type: 'resumeSession', id: 'two' }), /connect refused/);
+  transport.configError = undefined;
+  await host.request({ type: 'resumeSession', id: 'one' });
+  await assert.rejects(
+    host.request({ type: 'prompt', sessionId: 'two', text: 'stale controller' }),
+    /not connected/,
+  );
+  assert.equal(two.connected, false);
+  assert.equal(turns(host, 'two').length, 0);
+});
+
+test('a prompt for the active saved session without a controller connects that identity', async (context) => {
+  const { host, two } = await twoSessions(context);
+  await host.request({ type: 'disconnect' });
+  await host.request({ type: 'resumeSession', id: 'one' });
+  transport.nextSessionId = 'three';
+  await host.request({ type: 'new' });
+  assert.notEqual(host.status()!.sessionId, 'two');
+  await host.request({ type: 'openSession', id: 'two' });
+  transport.nextSessionId = 'two';
+  await host.request({ type: 'prompt', sessionId: 'two', text: 'resume saved' });
+  assert.equal(turns(host, 'two')[0]!.prompt, 'resume saved');
+  const resumed = transport.clients.filter((client) => client.sessionId === 'two').at(-1)!;
+  assert.notEqual(resumed, two);
+  assert.equal(resumed.connected, true);
+  assert.equal(host.status()!.sessionId, 'two');
+});

@@ -360,6 +360,7 @@
     "vscode": "^1.147.0"
   },
   "scripts": {
+    "run:bounded": "node scripts/bounded-run.mjs",
     "build:pty": "node scripts/pty-runtime.mjs rebuild",
     "build": "node node_modules/typescript-compiler/bin/tsc -p . && node scripts/build.mjs",
     "vscode:prepublish": "npm run build",

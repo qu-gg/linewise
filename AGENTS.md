@@ -12,6 +12,17 @@ ELECTRON_RUN_AS_NODE=1 "$LINEWISE_NODE" scripts/quality.mjs check
 
 The setting affects agent command tools only; the user's integrated terminal is unchanged.
 
+## Bounded Commands
+
+Never pipe `npm`, `node --test`, or `scripts/quality.mjs` output into `head`, `tail`, or `grep` from an agent shell. Terminal fixtures under `src/test` deliberately spawn detached children that inherit stdio; a pipe reader can wait forever for EOF after the runner exits, and agent commands have no default deadline. Redirect output to a file and read it, or use the bounded runner:
+
+```sh
+node scripts/bounded-run.mjs --timeout 180 -- npm run check
+node scripts/bounded-run.mjs --timeout 60 -- node --test dist/test/extension.test.js
+```
+
+The runner captures child output in a private temp file, kills the child process group at the deadline, then prints a bounded tail. Use it for builds, quality gates, test runs, and any command that spawns terminals, servers, or child processes.
+
 ## Reading Ranges
 
 Use a whole-file read for small files. If the `read` tool rejects a `path:line` selector, do not retry the same selector. Use a bounded shell fallback or the `editor` tool instead:
