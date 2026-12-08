@@ -98,6 +98,7 @@ test('generic write grants cover outside paths and upgrade temp grants', () => {
     tempWriteSession: false,
     writeSession: true,
     commandsSession: false,
+    browserSession: false,
     tempRoot: null,
   });
 });
@@ -109,6 +110,7 @@ test('presentation exposes active grants only while bound', () => {
     tempWriteSession: false,
     writeSession: false,
     commandsSession: false,
+    browserSession: false,
     tempRoot: null,
   });
   grants.bind('session', 'owner');
@@ -119,6 +121,7 @@ test('presentation exposes active grants only while bound', () => {
     tempWriteSession: true,
     writeSession: false,
     commandsSession: false,
+    browserSession: false,
     tempRoot: '/tmp',
   });
   grants.clear();
@@ -127,6 +130,7 @@ test('presentation exposes active grants only while bound', () => {
     tempWriteSession: false,
     writeSession: false,
     commandsSession: false,
+    browserSession: false,
     tempRoot: null,
   });
 });
@@ -152,4 +156,29 @@ test('command grants are session-bound, independent and cleared with identity', 
   grants.bind('session', 'owner');
   grants.grantCommands();
   assert.equal(grants.presentation().commandsSession, true);
+});
+
+test('browser grants are session-bound, independent and revocable', () => {
+  const grants = new SessionGrants();
+  grants.grantBrowser();
+  assert.equal(grants.browserAllowed(), false);
+  grants.bind('session', 'owner');
+  assert.equal(grants.browserAllowed(), false);
+  grants.grantRead();
+  grants.grantBrowser();
+  assert.equal(grants.browserAllowed(), true);
+  assert.equal(grants.readAllowed(), true);
+  assert.equal(grants.commandsAllowed(), false);
+  assert.equal(grants.writeAllowed('/tmp/file', '/tmp'), false);
+  assert.equal(grants.presentation().browserSession, true);
+  grants.revokeBrowser();
+  assert.equal(grants.browserAllowed(), false);
+  assert.equal(grants.readAllowed(), true);
+  assert.equal(grants.presentation().browserSession, false);
+  grants.grantBrowser();
+  grants.bind('other', 'owner');
+  assert.equal(grants.browserAllowed(), false);
+  grants.grantBrowser();
+  grants.clear();
+  assert.equal(grants.browserAllowed(), false);
 });

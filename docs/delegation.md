@@ -130,7 +130,8 @@ permission mode, not a general child-authority grant. In this slice:
 - the child receives no terminal, fetch, browser, memory, rename, notebook, or
   other mutation approval route;
 - outside-workspace file consent, web fetch consent, browser consent, and
-  session grants remain separate and bound to the parent owner/session.
+  session grants remain separate and bound to the parent owner/session; a
+  browser-session grant never propagates to a child.
 
 Parent-reviewed child `write` and `edit` are the only mutation routes. Every
 other write-capable child request refuses rather than blocking forever, so the

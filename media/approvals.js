@@ -40,18 +40,23 @@ function fileGrantItems(pending, id, icon, escape) {
 
 function commandGrantItems(pending, id, icon) {
   const offered = new Set(Array.isArray(pending.grants) ? pending.grants : []);
-  return offered.has('commands-session')
-    ? [
-        menuItem('allow-once', 'check', 'Allow Once', id, icon),
-        menuItem('commands-session', 'terminal', 'Allow All Commands in This Session', id, icon),
-      ]
-    : [];
+  const items = [];
+  if (offered.has('commands-session'))
+    items.push(
+      menuItem('commands-session', 'terminal', 'Allow All Commands in This Session', id, icon),
+    );
+  if (offered.has('browser-session'))
+    items.push(
+      menuItem('browser-session', 'globe', 'Allow All Browser Actions in This Session', id, icon),
+    );
+  return items.length ? [menuItem('allow-once', 'check', 'Allow Once', id, icon), ...items] : [];
 }
 
 function approvalOptions(pending, id, icon, escape) {
+  const browserPrompt = Array.isArray(pending.grants) && pending.grants.includes('browser-session');
   const command = [
     ...commandGrantItems(pending, id, icon),
-    ...(pending.configurable
+    ...(pending.configurable && !browserPrompt
       ? [menuItem('settings', 'settings-gear', 'Configure Command Rules...', id, icon)]
       : []),
   ];
@@ -73,16 +78,32 @@ function approvalHeader(state, id, icon) {
 
 function grantConfirm(pending, id) {
   const granted = Array.isArray(pending.grants) ? pending.grants : [];
-  const commands = pending.kind === 'command' && granted.includes('commands-session');
-  const files = pending.kind === 'file' && granted.includes('write-session');
-  if (!commands && !files) return '';
-  const title = commands
-    ? 'Allow all commands in this session?'
-    : 'Allow all file changes outside the workspace for this session?';
-  const detail = commands
-    ? 'Commands run unsandboxed with host permissions. Explicit deny and ask rules and the YOLO safety denylist still apply. This does not allow outside-workspace file changes, browser actions or credentials.'
-    : 'This covers creating, editing, deleting and moving every outside path until this session ends.';
-  const action = commands ? 'Allow All Commands' : 'Allow All Outside Changes';
+  const variants = [
+    {
+      match: pending.kind === 'command' && granted.includes('commands-session'),
+      title: 'Allow all commands in this session?',
+      detail:
+        'Commands run unsandboxed with host permissions. Explicit deny and ask rules and the YOLO safety denylist still apply. This does not allow outside-workspace file changes, browser actions or credentials.',
+      action: 'Allow All Commands',
+    },
+    {
+      match: pending.kind === 'command' && granted.includes('browser-session'),
+      title: 'Allow all browser actions in this session?',
+      detail:
+        'Browser actions are not an OS or network sandbox. Click, fill, press and select can submit forms, trigger purchases or transactions, send data or authenticate to a site. This grant lasts only for this session and owner. Stop, disconnect, reload, workspace-trust or session change, history rollback and Close Owned Browser revoke it. Server-side effects are not undone by Stop or rewind.',
+      action: 'Allow All Browser Actions',
+    },
+    {
+      match: pending.kind === 'file' && granted.includes('write-session'),
+      title: 'Allow all file changes outside the workspace for this session?',
+      detail:
+        'This covers creating, editing, deleting and moving every outside path until this session ends.',
+      action: 'Allow All Outside Changes',
+    },
+  ];
+  const variant = variants.find((entry) => entry.match);
+  if (!variant) return '';
+  const { title, detail, action } = variant;
   return `<div class="approval-confirm" role="alertdialog" aria-labelledby="approval-confirm-title-${id}" aria-describedby="approval-confirm-detail-${id}"${display.confirm ? '' : ' hidden'}><p class="approval-confirm-title" id="approval-confirm-title-${id}">${title}</p><p class="approval-confirm-detail" id="approval-confirm-detail-${id}">${detail}</p><div class="approval-confirm-actions"><button type="button" class="approval-confirm-allow" id="approval-confirm-grant-${id}" data-approval="confirm-grant">${action}</button><button type="button" class="approval-confirm-cancel" id="approval-cancel-grant-${id}" data-approval="cancel-grant" aria-label="Cancel allowing all changes">Cancel</button></div></div>`;
 }
 
@@ -191,6 +212,9 @@ function clickApproval(event, send) {
     'temp-write-session': () => decision(card, 'allow', send, 'temp-write-session'),
     'commands-session': () => {
       if (!display.confirm) setConfirm(card, true, true, 'commands-session');
+    },
+    'browser-session': () => {
+      if (!display.confirm) setConfirm(card, true, true, 'browser-session');
     },
     'write-session': () => {
       if (!display.confirm) setConfirm(card, true, true, 'write-session');

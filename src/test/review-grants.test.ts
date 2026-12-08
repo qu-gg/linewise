@@ -70,6 +70,7 @@ test('write decisions apply temp and generic grants only to eligible paths', asy
     tempWriteSession: true,
     writeSession: false,
     commandsSession: false,
+    browserSession: false,
     tempRoot: '/tmp',
   });
 
@@ -309,6 +310,7 @@ test('temp write grants cover create, edit and delete but not paths outside the 
     tempWriteSession: true,
     writeSession: false,
     commandsSession: false,
+    browserSession: false,
     tempRoot,
   });
   const generic = path.join(os.tmpdir(), `omp-review-generic-${process.pid}.txt`);

@@ -4,7 +4,8 @@ import { diffLines } from 'diff';
 
 export type FileGrant = 'read-session' | 'temp-write-session' | 'write-session';
 export type CommandGrant = 'commands-session';
-export type ApprovalGrant = FileGrant | CommandGrant;
+export type BrowserGrant = 'browser-session';
+export type ApprovalGrant = FileGrant | CommandGrant | BrowserGrant;
 
 export type WriteGrant = 'temp' | 'all';
 
@@ -16,6 +17,9 @@ export interface SessionGrantsPolicy {
   grantWrite(grant: WriteGrant, tempRoot?: string): void;
   commandsAllowed(): boolean;
   grantCommands(): void;
+  browserAllowed(): boolean;
+  grantBrowser(): void;
+  revokeBrowser(): void;
 }
 
 export interface TextFiles {
