@@ -197,6 +197,8 @@ export const fixture = {
   clipboard: '',
   outputShown: false,
   approval: undefined as string | undefined,
+  information: undefined as string | undefined,
+  quickPicks: [] as string[],
   quickPick: undefined as string | undefined,
   openFiles: [] as Uri[],
   saveFile: undefined as Uri | undefined,
@@ -238,6 +240,8 @@ export function reset() {
   fixture.clipboard = '';
   fixture.outputShown = false;
   fixture.approval = undefined;
+  fixture.information = undefined;
+  fixture.quickPicks.length = 0;
   fixture.quickPick = undefined;
   fixture.openFiles = [];
   fixture.saveFile = undefined;
@@ -591,13 +595,14 @@ export const window = {
   },
   showWarningMessage: async (
     message: string,
-    options: { detail?: string },
+    options?: { detail?: string },
     ...choices: string[]
   ) => {
-    fixture.warnings.push({ message, detail: options.detail, choices });
+    fixture.warnings.push({ message, detail: options?.detail, choices });
     return fixture.onWarning ? fixture.onWarning() : fixture.approval;
   },
-  showInformationMessage: async (..._args: unknown[]): Promise<string | undefined> => undefined,
+  showInformationMessage: async (..._args: unknown[]): Promise<string | undefined> =>
+    fixture.information,
   showErrorMessage: async (..._args: unknown[]): Promise<string | undefined> => undefined,
   createTerminal: (_options: unknown): unknown => {
     throw new Error('No terminal fixture installed.');
@@ -606,10 +611,12 @@ export const window = {
   showQuickPick: async (
     items: { value?: string; label?: string }[],
     options?: { canPickMany?: boolean },
-  ) =>
-    options?.canPickMany
-      ? items.filter((item) => fixture.resourcePicks.includes(item.label ?? ''))
-      : items.find((item) => item.value === fixture.quickPick),
+  ) => {
+    if (options?.canPickMany)
+      return items.filter((item) => fixture.resourcePicks.includes(item.label ?? ''));
+    const value = fixture.quickPicks.shift() ?? fixture.quickPick;
+    return items.find((item) => item.value === value);
+  },
   showOpenDialog: async () => fixture.openFiles,
   showSaveDialog: async () => fixture.saveFile,
   showTextDocument: async () => undefined,
