@@ -4,6 +4,7 @@ const scopeNames = {
   'per-project': 'per-project',
   'per-project-tagged': 'per-project tagged',
 };
+const sourceNames = { omp: 'OMP config', workspace: 'workspace policy', default: 'default' };
 
 function backendName(value) {
   return backendNames[value] ?? value;
@@ -31,7 +32,9 @@ function autoParts(memory) {
 }
 
 export function memoryLabel(memory) {
-  return memory?.available ? (backendNames[memory.requested] ?? 'Unknown') : 'Unavailable';
+  if (!memory) return 'Unavailable';
+  if (memory.effective === 'off') return 'Off';
+  return memory.available ? (backendName(memory.effective) ?? 'Unknown') : 'Unavailable';
 }
 
 export function memoryStatus(memory) {
@@ -39,11 +42,15 @@ export function memoryStatus(memory) {
 }
 
 export function memoryDetail(memory) {
-  if (!memory?.available) return 'OMP memory is unavailable for this session';
-  return [
-    memoryStatus(memory),
+  if (!memory) return 'OMP memory is unavailable for this session';
+  const parts = [
     ...backendParts(memory),
+    `source ${sourceNames[memory.source] ?? memory.source}`,
     ...scopeParts(memory),
     ...autoParts(memory),
-  ].join(' · ');
+  ];
+  if (memory.effective === 'off') return ['Memory is off for this session', ...parts].join(' · ');
+  if (!memory.available)
+    return ['OMP memory is unavailable for this session', ...parts].join(' · ');
+  return [memoryStatus(memory), ...parts].join(' · ');
 }

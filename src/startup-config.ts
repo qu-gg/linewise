@@ -3,11 +3,28 @@ import path from 'node:path';
 import { toolConfiguration } from './host-tools.js';
 import { EXTENSION_HANDLER_TIMEOUT_MS } from './extension-timeout.js';
 import { compactionPolicyConfig, type CompactionPolicy } from './compaction-settings.js';
-import { isMemoryBackend, memoryPresentation, type MemoryPresentation } from './memory-status.js';
+import { resolveMemoryPolicy, type InheritedMemory, type MemorySettings } from './memory-policy.js';
+import {
+  memoryBackendError,
+  memoryPresentation,
+  type MemoryPresentation,
+  type MemorySource,
+  type MemoryScope,
+} from './memory-status.js';
 
 export interface StartupConfiguration {
   config: string;
   memory: MemoryPresentation;
+}
+
+interface StartupMemory {
+  requested: string;
+  effective: string;
+  source: MemorySource;
+  scope?: MemoryScope;
+  autoRecall?: boolean;
+  autoRetain?: boolean;
+  mnemopi?: Record<string, unknown>;
 }
 
 function offlineMnemopi(directory: string, fixture?: string) {
@@ -25,24 +42,64 @@ function offlineMnemopi(directory: string, fixture?: string) {
   };
 }
 
+function mnemopiOverlay(
+  directory: string,
+  fixture: string | undefined,
+  effective: string,
+  scope: MemoryScope | undefined,
+  autoRecall: boolean | undefined,
+  autoRetain: boolean | undefined,
+) {
+  if (!fixture && effective !== 'mnemopi') return undefined;
+  return {
+    ...(fixture ? offlineMnemopi(directory, fixture) : {}),
+    ...(scope ? { scoping: scope } : {}),
+    ...(autoRecall === undefined ? {} : { autoRecall }),
+    ...(autoRetain === undefined ? {} : { autoRetain }),
+  };
+}
+
+function resolveStartupMemory(
+  directory: string,
+  inherited: InheritedMemory,
+  fixture: string | undefined,
+  settings: MemorySettings | undefined,
+): StartupMemory {
+  const requested = String(inherited.backend ?? '');
+  const unsupported = memoryBackendError(requested);
+  if (unsupported) throw unsupported;
+  const fixtureMode = Boolean(fixture);
+  const resolved = resolveMemoryPolicy(inherited, settings);
+  const effective = fixtureMode ? 'mnemopi' : resolved.backend;
+  const scope = fixtureMode ? 'per-project' : resolved.scope;
+  const autoRecall = fixtureMode ? true : resolved.autoRecall;
+  const autoRetain = fixtureMode ? true : resolved.autoRetain;
+  return {
+    requested,
+    effective,
+    source: fixtureMode ? 'default' : resolved.source,
+    scope,
+    autoRecall,
+    autoRetain,
+    mnemopi: mnemopiOverlay(directory, fixture, effective, scope, autoRecall, autoRetain),
+  };
+}
+
 export async function startupConfig(
   directory: string,
-  backend: unknown,
+  inherited: InheritedMemory,
   fixture?: string,
   compaction?: CompactionPolicy,
+  settings?: MemorySettings,
 ): Promise<StartupConfiguration> {
-  const requested = String(backend);
-  if (!isMemoryBackend(requested))
-    throw new Error('This build supports local or Mnemopi memory, not remote memory services.');
-  const offline = Boolean(fixture) || requested === 'off';
-  const effective = offline ? 'mnemopi' : requested;
+  const memory = resolveStartupMemory(directory, inherited, fixture, settings);
   const config = path.join(directory, 'session-config.json');
   await writeFile(
     config,
     JSON.stringify({
-      memory: { backend: effective },
+      memory: { backend: memory.effective },
       ...(compaction ? compactionPolicyConfig(compaction) : {}),
-      ...(offline ? { mnemopi: offlineMnemopi(directory, fixture) } : {}),
+      ...(memory.mnemopi ? { mnemopi: memory.mnemopi } : {}),
       ...toolConfiguration,
       extensionHandlers: { toolCallTimeoutMs: EXTENSION_HANDLER_TIMEOUT_MS },
     }),
@@ -50,11 +107,12 @@ export async function startupConfig(
   );
   return {
     config,
-    memory: memoryPresentation(requested, {
-      effective,
-      scope: offline ? 'per-project' : undefined,
-      autoRecall: fixture ? true : undefined,
-      autoRetain: fixture ? true : undefined,
+    memory: memoryPresentation(memory.requested, {
+      effective: memory.effective,
+      source: memory.source,
+      scope: memory.effective === 'mnemopi' ? memory.scope : undefined,
+      autoRecall: memory.effective === 'mnemopi' ? memory.autoRecall : undefined,
+      autoRetain: memory.effective === 'mnemopi' ? memory.autoRetain : undefined,
     }),
   };
 }

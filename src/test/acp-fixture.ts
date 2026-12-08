@@ -16,6 +16,9 @@ export const transport = {
   onStart: async (_options: Parameters<ActualClient['start']>[0]) => {},
   onCancel: () => {},
   backend: 'local',
+  scope: 'per-project' as const,
+  autoRecall: true,
+  autoRetain: true,
   version: OMP_TESTED_VERSION,
   versionError: undefined as Error | undefined,
   configError: undefined as Error | undefined,
@@ -42,7 +45,17 @@ export const execFile = Object.assign(
         return { stdout: transport.models ?? JSON.stringify({ models: [] }), stderr: '' };
       }
       if (transport.configError) throw transport.configError;
-      return { stdout: JSON.stringify({ value: transport.backend }), stderr: '' };
+      const key =
+        args[0] === 'config' && args[1] === 'get'
+          ? (args[2] ?? 'memory.backend')
+          : 'memory.backend';
+      const values: Record<string, unknown> = {
+        'mnemopi.scoping': transport.scope,
+        'mnemopi.autoRecall': transport.autoRecall,
+        'mnemopi.autoRetain': transport.autoRetain,
+      };
+      const value = Object.hasOwn(values, key) ? values[key] : transport.backend;
+      return { stdout: JSON.stringify({ value }), stderr: '' };
     },
   },
 );

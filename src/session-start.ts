@@ -22,6 +22,8 @@ import type { ContextLimitView } from './context-limit-view.js';
 import type { SessionGrants } from './session-grants.js';
 import { existingSessionFile, type SessionRoots } from './session-roots.js';
 import type { MemoryPresentation } from './memory-status.js';
+import { workspaceMemorySettings } from './memory-settings.js';
+import { readOmpMemory } from './memory-discovery.js';
 import { startupConfig } from './startup-config.js';
 export function createConnection(
   files: ConstructorParameters<typeof HostTools>[0],
@@ -185,6 +187,7 @@ export function startupArguments(
   fixture?: string,
   instructions?: string,
   model?: string,
+  memoryAvailable = true,
 ) {
   return [
     ...(model ? ['--model', model] : []),
@@ -196,7 +199,7 @@ export function startupArguments(
     guard,
     ...(fixture ? ['--extension', fixture] : []),
     '--tools',
-    'read,write,todo,retain,recall,memory_edit,edit,bash,task,grep,glob',
+    `read,write,todo${memoryAvailable ? ',retain,recall,memory_edit' : ''},edit,bash,task,grep,glob`,
     '--no-lsp',
     '--no-title',
     '--session-dir',
@@ -215,10 +218,12 @@ export async function startSessionClient(
     guard: string;
     fixture?: string;
     model?: string;
+    memoryAvailable?: boolean;
   },
   read: (target: string) => Promise<string | null>,
 ): Promise<void> {
-  const { storage, config, sessionDirectory, guard, fixture, model, ...start } = options;
+  const { storage, config, sessionDirectory, guard, fixture, model, memoryAvailable, ...start } =
+    options;
   const instructions = await workspaceInstructions(start.cwd, async (target) =>
     read(await checkedReadPath(target, start.cwd, storage)),
   );
@@ -227,7 +232,15 @@ export async function startSessionClient(
       ...start,
       storage,
       sessionDirectory,
-      args: startupArguments(config, guard, sessionDirectory, fixture, snapshot, model),
+      args: startupArguments(
+        config,
+        guard,
+        sessionDirectory,
+        fixture,
+        snapshot,
+        model,
+        memoryAvailable,
+      ),
     }),
   );
   if (!client.sessionId) throw new Error('OMP did not return a session identifier.');
@@ -328,20 +341,15 @@ export async function establishConnection(host: ConnectionHost): Promise<BoundSe
   const root = view.root(saved);
   host.setMemory(undefined);
   const sessionFile = await resumeArtifact(roots.sessions, saved);
-  const backend = await host
-    .run(executable, ['config', 'get', 'memory.backend', '--json'], {
-      cwd: root.uri.fsPath,
-      timeout: 15_000,
-      maxBuffer: 65536,
-    })
-    .catch((error) => {
-      throw remoteFailure(view, 'OMP discovery failed', error);
-    });
+  const inherited = await readOmpMemory(host.run, executable, root.uri.fsPath).catch((error) => {
+    throw remoteFailure(view, 'OMP discovery failed', error);
+  });
   const startup = await startupConfig(
     roots.config,
-    JSON.parse(backend.stdout).value,
+    inherited,
     host.fixture,
     host.limits.begin(),
+    workspaceMemorySettings(),
   );
   const config = startup.config;
   view.assertRoot(root);
@@ -376,6 +384,7 @@ export async function establishConnection(host: ConnectionHost): Promise<BoundSe
       guard: host.guard,
       fixture: host.fixture,
       model: launch?.selector,
+      memoryAvailable: startup.memory.available,
     },
     (target) => view.journal.inspect(target),
   ).catch((error) => {
