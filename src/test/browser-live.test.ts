@@ -56,6 +56,65 @@ test('user input reaches the owned page without agent consent', async (context) 
   );
 });
 
+test('user text, drag and find reach the owned page', async (context) => {
+  const { browser, page, state } = await opened(context);
+  await browser.interactUser({
+    action: 'text',
+    pageId: page.pageId,
+    revision: 0,
+    text: 'typed text',
+  });
+  await browser.interactUser({
+    action: 'drag',
+    pageId: page.pageId,
+    revision: 0,
+    x1: 1,
+    y1: 2,
+    x2: 30,
+    y2: 40,
+  });
+  await browser.interactUser({
+    action: 'find',
+    pageId: page.pageId,
+    revision: 0,
+    query: 'fixture',
+    direction: 'first',
+  });
+  await browser.interactUser({
+    action: 'find',
+    pageId: page.pageId,
+    revision: 0,
+    query: '',
+    direction: 'stop',
+  });
+  assert.deepEqual(state.actions, [
+    'insert:typed text',
+    'move:1,2',
+    'down',
+    'move:30,40',
+    'up',
+    'find:fixture',
+    'find:stop',
+  ]);
+});
+
+test('selection, accessibility and find fallback stay bounded to the page', async (context) => {
+  const { browser, page, state } = await opened(context);
+  assert.equal(await browser.selection(page.pageId), 'fixture selection');
+  const tree = await browser.accessibility(page.pageId);
+  assert.equal(tree.text, 'button: Save');
+  assert.equal(tree.nodes, 1);
+  state.failFind = true;
+  await browser.interactUser({
+    action: 'find',
+    pageId: page.pageId,
+    revision: 0,
+    query: 'fallback',
+    direction: 'first',
+  });
+  assert.ok(state.actions.includes('find-fallback'));
+});
+
 test('agent actions publish bounded status with target bounds', async (context) => {
   const { browser, page, statuses } = await opened(context);
   await browser.execute({ action: 'click', pageId: page.pageId, selector: '#save' });

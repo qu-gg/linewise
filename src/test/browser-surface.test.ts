@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { register } from 'node:module';
 
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
+const { fixture } = await import('./vscode-fixture.js');
 const { BrowserView } = await import('../browser-surface.js');
 const vscode = await import('vscode');
 const { installPanels, panels } = await import('./panel-harness.js');
@@ -80,6 +81,12 @@ function source(initial: BrowserMirror | undefined, sessionId = 'session-a') {
     async preview(action: BrowserUserAction) {
       actions.push(action);
       return preview;
+    },
+    async selection() {
+      return 'Selected page text';
+    },
+    async accessibility(pageId: string) {
+      return { pageId, text: 'button: Save', nodes: 1, revision: 3, untrusted: true as const };
     },
     set(value: BrowserMirror | undefined) {
       current = value;
@@ -191,6 +198,73 @@ test('owned browser surface exposes a scripted canvas, frames, input and pick-to
   panel.change(false);
   await settle();
   assert.equal(browser.stopped, 1);
+});
+
+test('owned browser surface routes text, clipboard, find and accessibility', async (context) => {
+  const browser = source(mirror('page-1', 'Fixture', 'https://example.com/'));
+  installPanels(context, vscode);
+  const view = new BrowserView();
+  context.after(() => view.dispose());
+  await view.show(browser);
+  const panel = panels.at(-1)!;
+  assert.match(panel.webview.html, /id="findbar"/);
+  assert.match(panel.webview.html, /id="ax"/);
+  assert.match(panel.webview.html, /id="ime"/);
+  assert.match(panel.webview.html, /compositionend/);
+  panel.receive({ type: 'text', text: 'typed text', revision: 3 });
+  panel.receive({ type: 'drag', x1: 1, y1: 2, x2: 30, y2: 40, revision: 3 });
+  panel.receive({ type: 'find', query: 'fixture', direction: 'first', revision: 3 });
+  await settle();
+  assert.deepEqual(
+    browser.actions.map((action) => action.action),
+    ['text', 'drag', 'find'],
+  );
+  fixture.clipboard = 'pasted text';
+  panel.receive({ type: 'paste', revision: 3 });
+  await settle();
+  assert.deepEqual(browser.actions.at(-1), {
+    action: 'text',
+    pageId: 'page-1',
+    revision: 3,
+    text: 'pasted text',
+  });
+  panel.receive({ type: 'copySelection', revision: 3 });
+  await settle();
+  assert.equal(fixture.clipboard, 'Selected page text');
+  panel.receive({ type: 'accessibility', revision: 3 });
+  await settle();
+  assert.ok(messages(panel).some((message) => message.type === 'accessibility'));
+  fixture.clipboard = 'stale';
+  panel.receive({ type: 'copySelection', revision: 2 });
+  await settle();
+  assert.equal(fixture.clipboard, 'stale');
+  assert.ok(
+    messages(panel).some(
+      (message) =>
+        message.type === 'notice' &&
+        message.message === 'The browser page changed; retry from the current frame.',
+    ),
+  );
+  browser.selection = async () => '';
+  fixture.clipboard = 'kept';
+  panel.receive({ type: 'copySelection', revision: 3 });
+  await settle();
+  assert.equal(fixture.clipboard, 'kept');
+  assert.ok(
+    messages(panel).some(
+      (message) => message.type === 'notice' && message.message === 'No page text is selected.',
+    ),
+  );
+  fixture.clipboard = '';
+  const beforeEmptyPaste = browser.actions.length;
+  panel.receive({ type: 'paste', revision: 3 });
+  await settle();
+  assert.equal(browser.actions.length, beforeEmptyPaste);
+  assert.ok(
+    messages(panel).some(
+      (message) => message.type === 'notice' && message.message === 'The clipboard is empty.',
+    ),
+  );
 });
 
 test('owned browser surface clears on revocation and escapes reported problems', async (context) => {

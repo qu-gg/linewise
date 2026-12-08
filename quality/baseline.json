@@ -36,8 +36,8 @@
     "src/session-controller.ts": {
       "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate. SES-03 captures the connected identity and focus version so a late connect cannot adopt another session's active id.",
       "max": {
-        "fileLines": 789,
-        "halsteadVolume": 35643.668
+        "fileLines": 796,
+        "halsteadVolume": 36540.611
       }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
@@ -110,7 +110,19 @@
     "src/test/vscode-fixture.ts": {
       "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test. No production test branch is introduced.",
       "max": {
-        "fileLines": 644
+        "fileLines": 645
+      }
+    },
+    "src/test/browser-fixture.ts::fakePage#1": {
+      "reason": "WEB-07 adds bounded text insertion, drag, find fallback and accessibility nodes to the single fake Playwright page used by deterministic browser tests.",
+      "max": {
+        "functionLines": 109
+      }
+    },
+    "src/test/browser-fixture.ts::fakePage.send#1": {
+      "reason": "WEB-07 records find and accessibility CDP calls beside the existing screencast methods in the fake session.",
+      "max": {
+        "cyclomatic": 12
       }
     },
     "src/host-view.ts::HostView.dispatch#1": {
@@ -217,8 +229,8 @@
         "cyclomatic": 14
       }
     },
-    "src/browser.ts::OwnedBrowser.startFrames.<on callback>.<call callback>#1": {
-      "reason": "WEB-06 acknowledges or drops screencast frames under one-in-flight backpressure and converts the bounded frame metadata.",
+    "src/browser-capture.ts::startPageFrames.<on callback>.<call callback>#1": {
+      "reason": "WEB-07 acknowledges or drops screencast frames under one-in-flight backpressure and converts bounded frame metadata.",
       "max": {
         "cyclomatic": 11
       }
@@ -248,16 +260,10 @@
         "cyclomatic": 29
       }
     },
-    "src/browser-surface.ts::BrowserView.handle#1": {
-      "reason": "WEB-06 validates and routes user input, frame acknowledgements, pick previews and explicit chat attachment without exposing page data.",
-      "max": {
-        "cyclomatic": 19
-      }
-    },
     "src/browser-view-html.ts::browserViewHtml#1": {
-      "reason": "WEB-06 keeps the CSP-scoped canvas, toolbar, status and pick preview in one self-contained webview document.",
+      "reason": "WEB-06/WEB-07 keep the CSP-scoped canvas, toolbar, find bar, accessibility panel, IME bridge and pick preview in one self-contained webview document.",
       "max": {
-        "functionLines": 167
+        "functionLines": 256
       }
     },
     "src/context.ts::validatedSnapshot#1": {

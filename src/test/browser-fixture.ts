@@ -40,15 +40,27 @@ function browserDocument(context: TestContext) {
   return dom;
 }
 
-function fakePage(state: { image: Buffer; actions: string[] }) {
+function fakePage(state: { image: Buffer; actions: string[]; failFind?: boolean }) {
   let url = 'about:blank';
   let closed = false;
   const listeners = new Map<string, (...args: never[]) => void>();
   const cdpListeners = new Map<string, (event: unknown) => void>();
   const cdp = {
-    send: async (method: string) => {
+    send: async (method: string, params?: { query?: string; direction?: string }) => {
       if (method === 'Page.startScreencast') state.actions.push('screencast-start');
       if (method === 'Page.stopScreencast') state.actions.push('screencast-stop');
+      if (method === 'FindInPage.findFirst') state.actions.push(`find:${params?.query ?? ''}`);
+      if (method === 'FindInPage.findNext') state.actions.push('find:next');
+      if (method === 'FindInPage.findPrev') state.actions.push('find:prev');
+      if (method === 'FindInPage.stop') state.actions.push('find:stop');
+      if (state.failFind && method.startsWith('FindInPage.')) throw new Error('Find unavailable');
+      if (method === 'Accessibility.getFullAXTree')
+        return {
+          nodes: [
+            { role: { value: 'button' }, name: { value: 'Save' } },
+            { ignored: true, role: { value: 'ignored' } },
+          ],
+        };
     },
     on: (event: string, handler: (event: unknown) => void) => cdpListeners.set(event, handler),
     detach: async () => {},
@@ -68,7 +80,24 @@ function fakePage(state: { image: Buffer; actions: string[] }) {
       if (target.endsWith('/fail')) throw new Error('Navigation failure');
       url = target;
     },
-    evaluate: async (callback: () => unknown) => callback(),
+    evaluate: async (callback: (argument?: unknown) => unknown, argument?: unknown) => {
+      const pageWindow = {
+        getSelection: () => ({ toString: () => 'fixture selection', removeAllRanges: () => {} }),
+        find: () => {
+          state.actions.push('find-fallback');
+          return true;
+        },
+      };
+      Object.defineProperty(globalThis, 'window', {
+        value: pageWindow,
+        configurable: true,
+      });
+      try {
+        return callback(argument);
+      } finally {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+    },
     screenshot: async () => state.image,
     goBack: async () => {
       state.actions.push('back');
@@ -107,9 +136,12 @@ function fakePage(state: { image: Buffer; actions: string[] }) {
       click: async (x: number, y: number) => state.actions.push(`click:${x},${y}`),
       move: async (x: number, y: number) => state.actions.push(`move:${x},${y}`),
       wheel: async (x: number, y: number) => state.actions.push(`wheel:${x},${y}`),
+      down: async () => state.actions.push('down'),
+      up: async () => state.actions.push('up'),
     },
     keyboard: {
       type: async (text: string) => state.actions.push(`type:${text}`),
+      insertText: async (text: string) => state.actions.push(`insert:${text}`),
       press: async (key: string) => state.actions.push(`press:${key}`),
     },
     cdp,
@@ -127,6 +159,7 @@ export function engine(context: TestContext) {
     actions: [] as string[],
     routes: [] as Array<(route: unknown) => Promise<void>>,
     pages: [] as ReturnType<typeof fakePage>[],
+    failFind: false as boolean | undefined,
   };
   const fakeContext = () => {
     const pages: ReturnType<typeof fakePage>[] = [];

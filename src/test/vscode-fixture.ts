@@ -556,6 +556,7 @@ export const env = {
     writeText: async (text: string) => {
       fixture.clipboard = text;
     },
+    readText: async () => fixture.clipboard,
   },
   openExternal: async (uri: Uri) => {
     fixture.commandCalls.push({ id: 'external', args: [uri] });

@@ -38,6 +38,34 @@ export const browserUserAction = z.discriminatedUnion('action', [
       shiftKey: z.boolean(),
     })
     .strict(),
+  z
+    .object({
+      action: z.literal('text'),
+      pageId: z.uuid(),
+      revision,
+      text: z.string().min(1).max(16_000),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('drag'),
+      pageId: z.uuid(),
+      revision,
+      x1: coordinate,
+      y1: coordinate,
+      x2: coordinate,
+      y2: coordinate,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('find'),
+      pageId: z.uuid(),
+      revision,
+      query: z.string().max(256),
+      direction: z.enum(['first', 'next', 'prev', 'stop']),
+    })
+    .strict(),
   z.object({ action: z.literal('back'), pageId: z.uuid(), revision }).strict(),
   z.object({ action: z.literal('forward'), pageId: z.uuid(), revision }).strict(),
   z.object({ action: z.literal('reload'), pageId: z.uuid(), revision }).strict(),
@@ -90,5 +118,20 @@ export interface BrowserActionStatus {
   message?: string;
 }
 
+export interface BrowserAccessibility {
+  pageId: string;
+  text: string;
+  nodes: number;
+  revision: number;
+  untrusted: true;
+}
+
+export interface BrowserFindResult {
+  pageId: string;
+  query: string;
+  direction: 'first' | 'next' | 'prev' | 'stop';
+  revision: number;
+  untrusted: true;
+}
 export type BrowserFrameListener = (frame: BrowserFrame) => void | Promise<void>;
 export type BrowserActionListener = (status: BrowserActionStatus) => void;
