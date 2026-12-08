@@ -107,6 +107,12 @@
         "cyclomatic": 16
       }
     },
+    "src/test/acp-fixture.ts::<computed>#1": {
+      "reason": "MEM-04a returns the requested OMP memory keys from the deterministic exec fixture while preserving the existing failure and model branches.",
+      "max": {
+        "cyclomatic": 12
+      }
+    },
     "src/test/vscode-fixture.ts": {
       "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test. No production test branch is introduced.",
       "max": {

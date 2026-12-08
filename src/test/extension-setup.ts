@@ -27,9 +27,9 @@ export async function setup(context: TestContext, remote?: RemoteSetup, seed?: u
   transport.client = undefined;
   transport.clients.length = 0;
   transport.backend = 'local';
+  Object.assign(transport, { scope: 'per-project', autoRecall: true, autoRetain: true });
   transport.version = OMP_TESTED_VERSION;
-  transport.versionError = undefined;
-  transport.configError = undefined;
+  transport.versionError = transport.configError = undefined;
   transport.models = undefined;
   transport.modelsError = undefined;
   transport.nextSessionId = undefined;

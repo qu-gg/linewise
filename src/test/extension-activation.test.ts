@@ -68,26 +68,41 @@ test('host refuses untrusted, missing and unsupported workspace roots without re
   assert.equal(transport.started!.cwd, host.root);
 });
 
-test('host rejects remote memory backends and recovers for a safe local session', async (context) => {
+test('host rejects unsupported memory backends with accurate errors', async (context) => {
   const host = await setup(context);
   transport.backend = 'remote-service';
-  await assert.rejects(host.request({ type: 'connect' }), /not remote memory/);
+  await assert.rejects(host.request({ type: 'connect' }), /Unsupported memory backend/);
   assert.equal(host.status()!.connecting, false);
   assert.equal(host.status()!.memory, undefined);
+  transport.backend = 'hindsight';
+  await assert.rejects(host.request({ type: 'connect' }), /Hindsight/);
+  transport.backend = 'sharpshooter';
+  await assert.rejects(host.request({ type: 'connect' }), /Sharpshooter/);
+});
+
+test('off is a true disabled state and Linewise never writes OMP configuration', async (context) => {
+  const host = await setup(context);
   transport.backend = 'off';
   await host.request({ type: 'connect' });
   const configuration = JSON.parse(
     await readFile(path.join(host.storage, 'session-config.json'), 'utf8'),
   );
-  assert.equal(configuration.memory.backend, 'mnemopi');
-  assert.equal(configuration.mnemopi.llmMode, 'none');
+  assert.equal(configuration.memory.backend, 'off');
+  assert.equal(configuration.mnemopi, undefined);
   assert.deepEqual(host.status()!.memory, {
     requested: 'off',
-    effective: 'mnemopi',
-    available: true,
-    scope: 'per-project',
-    tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+    effective: 'off',
+    source: 'omp',
+    available: false,
+    tools: { retain: false, recall: false, memoryEdit: false, reflect: false, learn: false },
   });
+  const tools = transport.started!.args[transport.started!.args.indexOf('--tools') + 1];
+  assert.equal(tools, 'read,write,todo,edit,bash,task,grep,glob');
+  assert.equal(
+    transport.launches.filter((launch) => launch.args[0] === 'config' && launch.args[1] !== 'get')
+      .length,
+    0,
+  );
 });
 
 for (const backend of ['local', 'mnemopi'] as const) {
@@ -98,13 +113,63 @@ for (const backend of ['local', 'mnemopi'] as const) {
     assert.deepEqual(host.status()!.memory, {
       requested: backend,
       effective: backend,
+      source: 'omp',
       available: true,
+      ...(backend === 'mnemopi'
+        ? { scope: 'per-project', autoRecall: true, autoRetain: true }
+        : {}),
       tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
     });
     await host.request({ type: 'disconnect' });
     assert.equal(host.status()!.memory, undefined);
   });
 }
+
+test('workspace policy overrides inherited backend, scope and auto flags', async (context) => {
+  const host = await setup(context);
+  transport.backend = 'off';
+  fixture.configuration.set('omp.memory.policy', 'project-shared');
+  fixture.configuration.set('omp.memory.autoRecall', false);
+  await host.request({ type: 'connect' });
+  const configuration = JSON.parse(
+    await readFile(path.join(host.storage, 'session-config.json'), 'utf8'),
+  );
+  assert.equal(configuration.memory.backend, 'mnemopi');
+  assert.equal(configuration.mnemopi.scoping, 'per-project-tagged');
+  assert.equal(configuration.mnemopi.autoRecall, false);
+  assert.equal(configuration.mnemopi.autoRetain, true);
+  assert.equal(configuration.mnemopi.dbPath, undefined);
+  assert.equal(configuration.mnemopi.bank, undefined);
+  assert.deepEqual(host.status()!.memory, {
+    requested: 'off',
+    effective: 'mnemopi',
+    source: 'workspace',
+    available: true,
+    scope: 'per-project-tagged',
+    autoRecall: false,
+    autoRetain: true,
+    tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+  });
+});
+
+test('local-files policy is explicit and does not claim workspace isolation', async (context) => {
+  const host = await setup(context);
+  transport.backend = 'mnemopi';
+  fixture.configuration.set('omp.memory.policy', 'local-files');
+  await host.request({ type: 'connect' });
+  const configuration = JSON.parse(
+    await readFile(path.join(host.storage, 'session-config.json'), 'utf8'),
+  );
+  assert.equal(configuration.memory.backend, 'local');
+  assert.equal(configuration.mnemopi, undefined);
+  assert.deepEqual(host.status()!.memory, {
+    requested: 'mnemopi',
+    effective: 'local',
+    source: 'workspace',
+    available: true,
+    tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+  });
+});
 
 test('host recovers from startup without an available model before accepting commands', async (context) => {
   const host = await setup(context);

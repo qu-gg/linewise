@@ -250,6 +250,48 @@
           "scope": "machine",
           "description": "Append bounded per-chunk update, snapshot, review, save, postMessage and webview frame timings to the Linewise output channel. Disabled by default."
         },
+        "omp.memory.policy": {
+          "type": "string",
+          "enum": [
+            "inherit",
+            "off",
+            "project",
+            "project-shared",
+            "profile-shared",
+            "local-files"
+          ],
+          "default": "inherit",
+          "scope": "resource",
+          "markdownDescription": "Workspace memory policy for new or reconnected sessions. `inherit` uses OMP configuration; `project` is isolated Mnemopi storage; `project-shared` writes project-local and recalls tagged global memory; `profile-shared` shares the profile Mnemopi bank; `local-files` uses OMP's file-backed local backend (shared across the profile, not workspace-isolated); `off` disables memory. Linewise writes only the per-session overlay and never rewrites OMP configuration."
+        },
+        "omp.memory.autoRecall": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "enum": [
+            "inherit",
+            true,
+            false
+          ],
+          "default": "inherit",
+          "scope": "resource",
+          "description": "Override Mnemopi automatic recall for this workspace. Applies only to Mnemopi-backed sessions and takes effect on a new or reconnected session."
+        },
+        "omp.memory.autoRetain": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "enum": [
+            "inherit",
+            true,
+            false
+          ],
+          "default": "inherit",
+          "scope": "resource",
+          "description": "Override Mnemopi automatic retain for this workspace. Applies only to Mnemopi-backed sessions and takes effect on a new or reconnected session."
+        },
         "omp.context.activeEditorOffer": {
           "type": "boolean",
           "default": true,

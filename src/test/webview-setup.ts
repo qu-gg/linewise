@@ -127,6 +127,7 @@ beforeEach(() => {
     memory: {
       requested: 'local',
       effective: 'local',
+      source: 'omp',
       available: true,
       tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
     },
