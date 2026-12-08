@@ -23,6 +23,7 @@ import { assertWorkspaceRoot, savedWorkspaceRoot } from './host-root.js';
 import { workspaceHost } from './storage-view.js';
 import { ChangesCache } from './review-cache.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
+import type { SystemNotifier } from './system-notifications.js';
 import {
   OMP_TESTED_VERSION,
   ompVersionRequirement,
@@ -83,6 +84,7 @@ interface ViewActions {
   liveCount: () => number;
   grantsFor: (owner: string) => SessionGrants | undefined;
   clearGrants: (owner: string) => void;
+  notifySystem?: SystemNotifier;
   performance?: PerformanceDiagnostics;
 }
 
@@ -133,6 +135,7 @@ export class HostView {
       () => this.journal.tempWriteRoot(),
       () => this.owner(),
       actions.performance,
+      actions.notifySystem,
     );
     this.files = new WorkspaceFiles(
       vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/'),

@@ -67,6 +67,10 @@ Browser pages are explicitly owned Playwright sessions, not your existing browse
 
 **Linewise: Show Memories** (or the memory chip in the status bar while a backend is active) searches the focused session's scoped memory. It does not start an agent turn or mutate memory merely by opening. Mnemopi results show a preview and open a read-only detail panel with the full row; the `local` backend lists its file-backed artifacts instead because it has no structured search. `Forget` and `Invalidate` require a modal confirmation (`Invalidate with replacement` also accepts an optional replacement id). `Clear Active Memory` names the backend and scope and deletes only the active scoped memory after an explicit destructive confirmation. The inspector closes when the session, owner, trust, history, or backend changes, and it never opens SQLite or a second memory store. Treat memory text as untrusted: it is displayed as text and links are never executed.
 
+## Notifications
+
+Attention notifications cover approvals, questions and successful completion. `omp.notifications.enabled`, the per-kind toggles and `omp.notifications.focus` decide admission; `omp.notifications.delivery` chooses only the transport. `workbench` keeps VS Code toasts. `system` uses the desktop notification service on Linux when `notify-send` is on `PATH`; macOS and Windows deliberately fall back to the workbench toast, and no notifier dependency is bundled. System notifications contain only fixed generic text (`Linewise` plus `Need approval`, `Has questions` or `Session finished`), never prompts, commands, questions, paths, model output, errors or host names. They are informational and cannot approve, answer, resume or start work. OS Do Not Disturb, notification permissions and notification-center policy still apply; on failure Linewise logs one generic line and falls back to the workbench toast.
+
 ## Storage
 
 **Linewise: Inspect Storage** reports bounded current state/native artifact ownership without reading out transcript bodies or starting OMP. Reports can still expose labels and host paths.

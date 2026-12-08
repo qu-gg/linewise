@@ -209,7 +209,16 @@
         "omp.notifications.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Show native workbench notifications for OMP attention and successful workflow completion."
+          "description": "Show attention and workflow-completion notifications for OMP. Delivery is chosen by omp.notifications.delivery."
+        },
+        "omp.notifications.delivery": {
+          "type": "string",
+          "enum": [
+            "workbench",
+            "system"
+          ],
+          "default": "workbench",
+          "description": "Deliver attention notifications as VS Code workbench toasts or through the desktop notification service. System delivery is supported on Linux when notify-send is available; macOS and Windows fall back to the workbench toast. OS Do Not Disturb, permission and notification-center settings still apply."
         },
         "omp.notifications.approval": {
           "type": "boolean",
@@ -233,7 +242,7 @@
             "always"
           ],
           "default": "background",
-          "description": "Notify only while OMP chat or its window is in the background, or regardless of focus. Workbench notification suppression still applies."
+          "description": "Notify only while OMP chat or its window is in the background, or regardless of focus. OS and workbench notification suppression still apply."
         },
         "omp.diagnostics.performance": {
           "type": "boolean",

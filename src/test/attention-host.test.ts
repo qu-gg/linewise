@@ -9,7 +9,7 @@ const vscode = await import('vscode');
 const { ChatView } = await import('../chat-view.js');
 beforeEach(reset);
 
-function create() {
+function create(systemNotify?: (payload: { title: string; body: string }) => Promise<boolean>) {
   const state = {
     sessionId: 'owner',
     turns: [] as { id: string; status: string }[],
@@ -23,10 +23,67 @@ function create() {
     output,
     () => state,
     async () => {},
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    systemNotify,
   );
   chat.resolve({ ...view, show: () => {} } as never);
   return { chat, state, output };
 }
+
+test('system delivery sends one fixed OS notification without a workbench toast', async (context) => {
+  fixture.configuration.set('omp.notifications.delivery', 'system');
+  const shown: string[][] = [];
+  context.mock.method(window, 'showInformationMessage', async (text: string, action: string) => {
+    shown.push([text, action]);
+    return action;
+  });
+  const notes: { title: string; body: string }[] = [];
+  const { chat, state } = create(async (payload) => {
+    notes.push(payload);
+    return true;
+  });
+  state.approval = { id: 'approval' };
+  chat.publish();
+  await tick();
+  assert.deepEqual(notes, [{ title: 'Linewise', body: 'Need approval' }]);
+  assert.deepEqual(shown, []);
+  chat.dispose();
+});
+
+test('a failed system delivery logs once and falls back to the workbench toast', async (context) => {
+  fixture.configuration.set('omp.notifications.delivery', 'system');
+  const shown: string[][] = [];
+  context.mock.method(window, 'showInformationMessage', async (text: string, action: string) => {
+    shown.push([text, action]);
+    return undefined;
+  });
+  const { chat, state, output } = create(async () => false);
+  const logs: string[] = [];
+  context.mock.method(output, 'appendLine', (text: string) => logs.push(text));
+  state.question = { id: 'question' };
+  chat.publish();
+  await tick();
+  assert.deepEqual(logs, ['OMP notification could not be displayed.']);
+  assert.deepEqual(shown, [['Linewise: Has questions', 'Answer Questions']]);
+  chat.dispose();
+});
+
+test('workbench delivery never invokes the system notifier', async (context) => {
+  context.mock.method(window, 'showInformationMessage', async () => undefined);
+  let called = false;
+  const { chat, state } = create(async () => {
+    called = true;
+    return true;
+  });
+  state.question = { id: 'question' };
+  chat.publish();
+  await tick();
+  assert.equal(called, false);
+  chat.dispose();
+});
 
 test('native notification actions focus the exact pending request without deciding it or starting a prompt', async (context) => {
   const shown: string[][] = [];

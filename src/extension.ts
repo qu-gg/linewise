@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { safeError } from './acp.js';
@@ -16,6 +16,11 @@ import { openIntegratedBrowser } from './integrated-browser.js';
 import { BrowserView } from './browser-view.js';
 import { MemoryInspector } from './memory-inspector.js';
 import type { QueueRequest } from './follow-ups.js';
+import {
+  deliverSystemNotification,
+  type NotificationProcess,
+  type NotificationSpawn,
+} from './system-notifications.js';
 import { inspectSession, type SessionRequest } from './sessions.js';
 import { emptyRouteCatalog, routePresentation } from './model-route.js';
 import {
@@ -27,6 +32,12 @@ import type { Attachment, SavedSession, StateStore } from './state.js';
 import type { PermissionMode } from './terminal-policy.js';
 
 const execute = promisify(execFile);
+const spawnNotification: NotificationSpawn = (command, args) =>
+  spawn(command, args, {
+    shell: false,
+    stdio: 'ignore',
+    windowsHide: true,
+  }) as unknown as NotificationProcess;
 let application: OmpView | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
@@ -135,6 +146,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       liveCount: () => this.liveSessionIds().length,
       grantsFor: (owner) => this.controllerFor(owner)?.sessionGrants,
       clearGrants: (owner) => this.controllerFor(owner)?.clearOwnedGrants(),
+      notifySystem: (payload) =>
+        deliverSystemNotification(spawnNotification, process.platform, payload),
       performance,
     });
     this.performance = performance;
