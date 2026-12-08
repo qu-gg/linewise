@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { commandApproval, fileApproval, visible } from '../approval-prompts.js';
+import { browserApproval, commandApproval, fileApproval, visible } from '../approval-prompts.js';
 import { canonicalTempRoot } from '../path-guard.js';
 
 test('command cards show shell scripts without changing exact execution details', () => {
@@ -144,4 +144,20 @@ test('once-only file notices remain explicit when no session grant is offered', 
     fileApproval({ kind: 'write', path: '/var/file', after: 'x' }, { grants: [] }).notice,
     /Allow applies once/,
   );
+});
+
+test('browser cards offer only the browser session grant and state the sandbox limits', () => {
+  const card = browserApproval({
+    action: 'click',
+    pageId: '00000000-0000-4000-8000-000000000000',
+    selector: '#save',
+  });
+  assert.equal(card.kind, 'command');
+  assert.deepEqual(card.grants, ['browser-session']);
+  assert.equal(card.configurable, false);
+  assert.match(card.notice, /Allow Once approves this action only/);
+  assert.match(card.notice, /does not approve commands, fetch, reads or file changes/);
+  assert.match(card.notice, /not an OS or network sandbox/);
+  assert.match(card.notice, /submit forms/);
+  assert.match(card.notice, /Close Owned Browser/);
 });

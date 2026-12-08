@@ -14,6 +14,7 @@ export const approvalGrants = [
   'temp-write-session',
   'write-session',
   'commands-session',
+  'browser-session',
 ] as const;
 export type CommandDecision = 'allow' | 'ask' | 'deny';
 

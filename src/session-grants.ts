@@ -7,6 +7,7 @@ export interface SessionGrantsPresentation {
   tempWriteSession: boolean;
   writeSession: boolean;
   commandsSession: boolean;
+  browserSession: boolean;
   tempRoot: string | null;
 }
 
@@ -42,6 +43,18 @@ export class ActiveGrants implements SessionGrantsPolicy {
     this.current()?.grantCommands();
   }
 
+  browserAllowed(): boolean {
+    return this.current()?.browserAllowed() ?? false;
+  }
+
+  grantBrowser(): void {
+    this.current()?.grantBrowser();
+  }
+
+  revokeBrowser(): void {
+    this.current()?.revokeBrowser();
+  }
+
   presentation(): SessionGrantsPresentation {
     return (
       this.current()?.presentation() ?? {
@@ -49,6 +62,7 @@ export class ActiveGrants implements SessionGrantsPolicy {
         tempWriteSession: false,
         writeSession: false,
         commandsSession: false,
+        browserSession: false,
         tempRoot: null,
       }
     );
@@ -66,6 +80,7 @@ export class SessionGrants implements SessionGrantsPolicy {
   private write: WriteGrant | null = null;
   private root: string | null = null;
   private commands = false;
+  private browser = false;
 
   bind(sessionId: string, owner: string): void {
     if (!sessionId || !owner) {
@@ -125,6 +140,18 @@ export class SessionGrants implements SessionGrantsPolicy {
     if (this.bound()) this.commands = true;
   }
 
+  browserAllowed(): boolean {
+    return this.bound() && this.browser;
+  }
+
+  grantBrowser(): void {
+    if (this.bound()) this.browser = true;
+  }
+
+  revokeBrowser(): void {
+    this.browser = false;
+  }
+
   presentation(): SessionGrantsPresentation {
     const active = this.bound();
     return {
@@ -132,6 +159,7 @@ export class SessionGrants implements SessionGrantsPolicy {
       tempWriteSession: active && this.write === 'temp',
       writeSession: active && this.write === 'all',
       commandsSession: active && this.commands,
+      browserSession: active && this.browser,
       tempRoot: active && this.write === 'temp' ? this.root : null,
     };
   }
@@ -145,5 +173,6 @@ export class SessionGrants implements SessionGrantsPolicy {
     this.write = null;
     this.root = null;
     this.commands = false;
+    this.browser = false;
   }
 }

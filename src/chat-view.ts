@@ -87,7 +87,14 @@ export class ChatView {
         () => this.view === view && vscode.workspace.isTrusted && valid(),
         owner,
       );
-      return decision === 'commands-session' ? decision : decision === 'allow';
+      switch (decision) {
+        case 'allow':
+          return true;
+        case 'skip':
+          return false;
+        default:
+          return decision;
+      }
     };
   }
 

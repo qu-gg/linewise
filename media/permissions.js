@@ -36,7 +36,7 @@ const warnings = {
   yolo: {
     title: 'Enable YOLO?',
     action: 'Enable YOLO',
-    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. Web `fetch` reads are auto-approved. File review, outside-file approvals, browser consent, tool restrictions and Stop stay unchanged. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
+    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. Web `fetch` reads are auto-approved. File review, outside-file approvals, tool restrictions and Stop stay unchanged. Mutating browser actions skip their per-action card, but browser schema, page ownership, the four-page cap, password refusal and revocation still apply. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
   },
 };
 
@@ -81,7 +81,7 @@ function popover(state, icon) {
   const current = state.permissions ?? 'rules';
   const body = display.pending
     ? warningPanel(display.pending)
-    : `<div class="permission-modes" role="radiogroup" aria-label="Command permission mode">${modes.map((entry) => modeButton(entry, current, icon)).join('')}</div><p class="permission-notice">Not an OS sandbox. Outside-workspace file and browser consent stay independent.</p><button type="button" class="permission-settings" id="permission-settings" data-permission="settings">${icon('settings-gear')}Edit User Command Rules...</button>`;
+    : `<div class="permission-modes" role="radiogroup" aria-label="Command permission mode">${modes.map((entry) => modeButton(entry, current, icon)).join('')}</div><p class="permission-notice">Not an OS sandbox. Outside-workspace file, browser and command grants stay independent.</p><button type="button" class="permission-settings" id="permission-settings" data-permission="settings">${icon('settings-gear')}Edit User Command Rules...</button>`;
   return `<section class="permission-popover" role="dialog" aria-labelledby="permission-title" tabindex="-1"><header><h2 id="permission-title">Command Permissions</h2><button type="button" class="icon-button" id="permission-close" data-permission="close" aria-label="Close Command Permissions" title="Close">${icon('close')}</button></header>${body}</section>`;
 }
 

@@ -334,7 +334,6 @@ export class HostTools {
     scope.reads.add(target);
     return null;
   }
-
   private browser(scope: ActiveScope, request: BrowserRequest): Promise<string> {
     const config = vscode.workspace
       .getConfiguration('omp')
@@ -350,18 +349,19 @@ export class HostTools {
         executablePath,
         approve: async (request: BrowserRequest, signal) => {
           this.assertCurrent(scope);
+          if (this.permissions === 'yolo' || this.grants?.browserAllowed()) return true;
           const approved = await this.requestApproval(
             browserApproval(request, executablePath),
             signal,
             () => this.current(scope.sessionId) === scope,
           );
           this.assertCurrent(scope);
-          return approved === true || approved === 'allow';
+          if (approved === 'browser-session') this.grants?.grantBrowser();
+          return approved === 'browser-session' || approved === true || approved === 'allow';
         },
       },
     );
   }
-
   private async applyDestructive(
     scope: ActiveScope,
     mutation: Extract<Mutation, { op: 'delete' | 'move' }>,
@@ -476,8 +476,8 @@ export class HostTools {
   browserUrl(): string | undefined {
     return this.browsers.currentUrl();
   }
-
   closeBrowser(): Promise<void> {
+    this.grants?.revokeBrowser();
     return this.browsers.revoke();
   }
 

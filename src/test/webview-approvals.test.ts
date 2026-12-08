@@ -333,3 +333,55 @@ test('command session grants need confirmation and send the grant once', () => {
     decision: 'allow',
   });
 });
+
+test('browser session grants need confirmation and never send on cancel or escape', () => {
+  const browser = {
+    ...command,
+    id: 'browser-request',
+    title: 'Allow Owned Browser Action?',
+    summary: 'Browser: click',
+    grants: ['browser-session'],
+  };
+  update({ busy: true, approval: browser });
+  choose('menu');
+  assert.deepEqual(
+    [...dom.window.document.querySelectorAll('.approval-menu [role="menuitem"]')].map(
+      (item) => item.textContent,
+    ),
+    ['Allow Once', 'Allow All Browser Actions in This Session'],
+  );
+  choose('browser-session');
+  const confirm = element<HTMLElement>('.approval-confirm');
+  assert.equal(messages.length, 0);
+  assert.equal(confirm.hidden, false);
+  assert.match(confirm.textContent!, /Allow all browser actions in this session/);
+  assert.match(confirm.textContent!, /not an OS or network sandbox/);
+  assert.match(confirm.textContent!, /purchases or transactions/);
+  assert.match(confirm.textContent!, /Close Owned Browser revoke/);
+  assert.equal(element('[data-approval="confirm-grant"]').textContent, 'Allow All Browser Actions');
+  choose('cancel-grant');
+  assert.equal(messages.length, 0);
+  choose('menu');
+  choose('browser-session');
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  );
+  assert.equal(messages.length, 0);
+  assert.equal(confirm.hidden, true);
+  choose('menu');
+  choose('browser-session');
+  choose('confirm-grant');
+  assert.deepEqual(messages, [
+    {
+      v: 1,
+      type: 'approval',
+      id: 'browser-request',
+      decision: 'allow',
+      grant: 'browser-session',
+    },
+  ]);
+  choose('confirm-grant');
+  choose('browser-session');
+  choose('menu');
+  assert.equal(messages.length, 1);
+});

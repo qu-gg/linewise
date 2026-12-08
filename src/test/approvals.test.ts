@@ -193,3 +193,37 @@ test('command session grants resolve only when the captured prompt offers them',
   approvals.decide(approvals.snapshot().approval!.id, 'allow');
   assert.equal(await once, 'allow');
 });
+
+test('browser session grants resolve only on prompts that offer them', async () => {
+  const approvals = new Approvals(() => {});
+  const command = (grants?: ApprovalPrompt['grants']): ApprovalPrompt => ({
+    kind: 'command',
+    title: 'Owned browser action?',
+    summary: 'click',
+    details: 'click',
+    notice: 'Not sandboxed',
+    grants,
+  });
+  const granted = approvals.requestDecision(
+    command(['browser-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow', 'browser-session');
+  assert.equal(await granted, 'browser-session');
+  const forged = approvals.requestDecision(
+    command(['commands-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow', 'browser-session');
+  assert.equal(await forged, 'skip');
+  assert.equal(approvals.snapshot().approvalCount, 0);
+  const crossGrant = approvals.requestDecision(
+    command(['browser-session']),
+    new AbortController().signal,
+    () => true,
+  );
+  approvals.decide(approvals.snapshot().approval!.id, 'allow', 'commands-session');
+  assert.equal(await crossGrant, 'skip');
+});

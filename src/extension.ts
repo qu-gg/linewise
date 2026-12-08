@@ -171,7 +171,6 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     });
     if (trust) this.context.subscriptions.push(trust);
   }
-
   initialize = () => this.view.initialize();
 
   resolveWebviewView = (view: vscode.WebviewView) => this.view.chat.resolve(view);
@@ -518,6 +517,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
         tempWriteSession: false,
         writeSession: false,
         commandsSession: false,
+        browserSession: false,
         tempRoot: null,
       },
       queued: [],
