@@ -72,6 +72,7 @@ function itemContent(item: MemoryItem): MemoryPanelContent {
     metadata: itemMetadata(item),
     content: item.content,
     actions: [
+      { id: 'configure', label: 'Configure Memory…' },
       { id: 'forget', label: 'Forget…', destructive: true },
       { id: 'invalidate', label: 'Invalidate…' },
       { id: 'invalidate-replacement', label: 'Invalidate with replacement…' },
@@ -89,7 +90,10 @@ function fileContent(file: MemoryFile): MemoryPanelContent {
       ['Bytes', String(file.bytes)],
     ],
     content: file.content,
-    actions: [{ id: 'clear', label: 'Clear Active Memory…', destructive: true }],
+    actions: [
+      { id: 'configure', label: 'Configure Memory…' },
+      { id: 'clear', label: 'Clear Active Memory…', destructive: true },
+    ],
   };
 }
 
@@ -110,17 +114,23 @@ export class MemoryInspector {
       return;
     }
     if (!identity.available || identity.backend === 'off') {
-      await vscode.window.showInformationMessage(
+      const configure = await vscode.window.showInformationMessage(
         'Linewise memory is off or unavailable for this session.',
+        'Configure Memory',
       );
+      if (configure === 'Configure Memory')
+        await vscode.commands.executeCommand('omp.configureMemory');
       return;
     }
     this.identity = identity;
     const status = await this.control.status();
     if (!status.active) {
-      await vscode.window.showInformationMessage(
+      const configure = await vscode.window.showInformationMessage(
         status.message ?? 'Memory is off or unavailable for this session.',
+        'Configure Memory',
       );
+      if (configure === 'Configure Memory')
+        await vscode.commands.executeCommand('omp.configureMemory');
       return;
     }
     if (status.searchable) return this.search();
@@ -211,6 +221,8 @@ export class MemoryInspector {
     if (this.running) return;
     this.running = true;
     try {
+      if (action === 'configure')
+        return await vscode.commands.executeCommand('omp.configureMemory');
       if (action === 'clear') return await this.clear();
       const current = this.current;
       if (current?.kind !== 'item') return;

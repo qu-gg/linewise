@@ -137,6 +137,11 @@
         "icon": "$(database)"
       },
       {
+        "command": "omp.configureMemory",
+        "title": "Linewise: Configure Memory",
+        "icon": "$(settings-gear)"
+      },
+      {
         "command": "omp.inspectStorage",
         "title": "Linewise: Inspect Storage"
       },

@@ -14,6 +14,7 @@ test('host activation publishes a CSP-protected view and rejects untrusted sideb
   assert.doesNotMatch(view.webview.html, /img-src[^;]*(?:https?:|blob:|\*)/);
   assert.match(view.webview.html, /script-src 'nonce-/);
   assert.equal(host.status()!.connected, false);
+  assert.equal(typeof fixture.commands.get('omp.configureMemory'), 'function');
   await assert.rejects(
     host.request({ type: 'prompt', text: '/vs-omp-history unsafe' }),
     /sidebar session/,

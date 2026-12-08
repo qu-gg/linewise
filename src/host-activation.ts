@@ -13,6 +13,7 @@ interface Application {
   openInBrowser(url?: string): Promise<void>;
   showBrowser(): Promise<void>;
   showMemories(): Promise<void>;
+  configureMemory(): Promise<void>;
   dispatch(message: unknown): Promise<void>;
 }
 
@@ -66,6 +67,9 @@ export function registerHostCommands(
     ),
     vscode.commands.registerCommand('omp.showMemories', () =>
       application.perform(() => application.showMemories()),
+    ),
+    vscode.commands.registerCommand('omp.configureMemory', () =>
+      application.perform(() => application.configureMemory()),
     ),
   );
 }
