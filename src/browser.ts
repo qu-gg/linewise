@@ -4,10 +4,14 @@ import { chromium } from 'playwright-core';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { browserRequest } from './browser-policy.js';
 import type { BrowserRequest } from './browser-policy.js';
+import { findInPage, pageAccessibility, pageSelection } from './browser-inspect.js';
+import { startPageFrames } from './browser-capture.js';
 import {
   browserUserAction,
+  type BrowserAccessibility,
   type BrowserActionListener,
   type BrowserActionStatus,
+  type BrowserFindResult,
   type BrowserFrameListener,
   type BrowserPreview,
   type BrowserUserAction,
@@ -398,74 +402,19 @@ export class OwnedBrowser {
     const page = this.page(pageId);
     const previous = this.frameStreams.get(pageId);
     if (previous) await previous();
-    const cdp = await page.context().newCDPSession(page);
-    let stopped = false;
-    let pending = false;
-    const stop = async () => {
-      if (stopped) return;
-      stopped = true;
-      await cdp.send('Page.stopScreencast').catch(() => {});
-      await cdp.detach().catch(() => {});
-      if (this.frameStreams.get(pageId) === stop) this.frameStreams.delete(pageId);
-    };
+    let stop: () => Promise<void>;
+    stop = await startPageFrames(
+      page,
+      pageId,
+      { url: () => safePageUrl(page.url()), title: () => this.title(pageId, page) },
+      listener,
+      () => {
+        if (this.frameStreams.get(pageId) === stop) this.frameStreams.delete(pageId);
+      },
+    );
     this.frameStreams.set(pageId, stop);
-    cdp.on('Page.screencastFrame', (event) => {
-      const frame = event as {
-        data: string;
-        sessionId: number;
-        metadata?: {
-          deviceWidth?: number;
-          deviceHeight?: number;
-          pageScaleFactor?: number;
-        };
-      };
-      if (stopped || pending || frame.data.length > 700_000) {
-        void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
-        return;
-      }
-      pending = true;
-      void (async () => {
-        try {
-          const scale = frame.metadata?.pageScaleFactor || 1;
-          const viewport = page.viewportSize();
-          await listener({
-            pageId,
-            url: safePageUrl(page.url()),
-            title: await this.title(pageId, page),
-            data: frame.data,
-            mimeType: 'image/jpeg',
-            width: Math.max(
-              1,
-              Math.round((frame.metadata?.deviceWidth || viewport?.width || 1100) / scale),
-            ),
-            height: Math.max(
-              1,
-              Math.round((frame.metadata?.deviceHeight || viewport?.height || 800) / scale),
-            ),
-            revision: 0,
-            untrusted: true,
-          });
-        } finally {
-          pending = false;
-          await cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
-        }
-      })().catch(() => {});
-    });
-    try {
-      await cdp.send('Page.startScreencast', {
-        format: 'jpeg',
-        quality: 55,
-        maxWidth: 1100,
-        maxHeight: 800,
-        everyNthFrame: 1,
-      });
-    } catch (error) {
-      await stop();
-      throw error;
-    }
     return stop;
   }
-
   async preview(value: unknown): Promise<BrowserPreview> {
     this.assertCurrent();
     const input = browserUserAction.parse(value);
@@ -504,12 +453,54 @@ export class OwnedBrowser {
         case 'viewport':
           await page.setViewportSize({ width: input.width, height: input.height });
           break;
-        case 'pick':
-          throw new Error('Pick requests are handled by the preview path.');
+        default:
+          await this.interactRich(
+            page,
+            input as Extract<BrowserUserAction, { action: 'text' | 'drag' | 'find' }>,
+          );
       }
     } finally {
       this.options.changed?.();
     }
+  }
+
+  private async interactRich(
+    page: Page,
+    input: Extract<BrowserUserAction, { action: 'text' | 'drag' | 'find' }>,
+  ): Promise<void> {
+    switch (input.action) {
+      case 'text':
+        await page.keyboard.insertText(input.text);
+        return;
+      case 'drag':
+        await page.mouse.move(input.x1, input.y1);
+        await page.mouse.down();
+        await page.mouse.move(input.x2, input.y2);
+        await page.mouse.up();
+        return;
+      case 'find':
+        await this.find(page, input);
+        return;
+      default:
+        throw new Error('Pick requests are handled by the preview path.');
+    }
+  }
+
+  async selection(pageId: string): Promise<string> {
+    this.assertCurrent();
+    return pageSelection(this.page(pageId));
+  }
+
+  async accessibility(pageId: string): Promise<BrowserAccessibility> {
+    this.assertCurrent();
+    return pageAccessibility(this.page(pageId), pageId);
+  }
+
+  private async find(
+    page: Page,
+    input: Extract<BrowserUserAction, { action: 'find' }>,
+  ): Promise<BrowserFindResult> {
+    return findInPage(page, input);
   }
 
   private async change(page: Page, input: BrowserRequest): Promise<void> {
@@ -655,6 +646,14 @@ export class SessionBrowser {
     if (input.revision !== this.revisionValue)
       throw new Error('The browser page changed; retry from the current frame.');
     return this.current.browser.preview(input);
+  }
+  async selection(pageId: string): Promise<string> {
+    if (!this.current) throw new Error('No owned browser page is open.');
+    return this.current.browser.selection(pageId);
+  }
+  async accessibility(pageId: string): Promise<BrowserAccessibility> {
+    if (!this.current) throw new Error('No owned browser page is open.');
+    return this.current.browser.accessibility(pageId);
   }
   async mirror(): Promise<BrowserMirror | undefined> {
     const current = this.current;

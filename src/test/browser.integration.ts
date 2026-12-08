@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { OwnedBrowser } from '../browser.js';
 
 const html = `<!doctype html><html><head><title>Owned Browser Fixture</title></head><body>
-<h1>Owned browser fixture</h1><form id="form"><label>Name <input id="name"></label>
+<h1>Owned browser fixture</h1><div id="editor" contenteditable="true">Editable text</div><form id="form"><label>Name <input id="name"></label>
 <select id="mode"><option value="one">One</option><option value="two">Two</option></select>
 <button id="submit">Record</button></form><p id="result">Waiting</p>
 <input id="password" type="password" value="NEVER_EXPOSE_PASSWORD_VALUE">
@@ -57,6 +57,32 @@ try {
   assert.ok(initial.text.includes('Owned browser fixture'));
   assert.ok(!JSON.stringify(initial).includes('NEVER_EXPOSE_PASSWORD_VALUE'));
   assert.equal((await invoke({ action: 'pages' })).pages.length, 1);
+  await call('click', { selector: '#editor' });
+  await browser.interactUser({
+    action: 'text',
+    pageId,
+    revision: 0,
+    text: 'typed by user',
+  });
+  assert.ok((await call('read')).text.includes('typed by user'));
+  const accessibility = await browser.accessibility(pageId);
+  assert.match(accessibility.text, /button|Name/);
+  assert.ok(!accessibility.text.includes('NEVER_EXPOSE_PASSWORD_VALUE'));
+  await browser.interactUser({
+    action: 'find',
+    pageId,
+    revision: 0,
+    query: 'Owned browser fixture',
+    direction: 'first',
+  });
+  await browser.interactUser({
+    action: 'find',
+    pageId,
+    revision: 0,
+    query: '',
+    direction: 'stop',
+  });
+  assert.equal(typeof (await browser.selection(pageId)), 'string');
   await call('fill', { selector: '#name', text: 'Exact owned answer' });
   await call('select', { selector: '#mode', values: ['two'] });
   await call('hover', { selector: '#submit' });

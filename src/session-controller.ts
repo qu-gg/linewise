@@ -10,6 +10,7 @@ import { setTurnChildren } from './session-children.js';
 import { configureSession, establishConnection, type BoundSession } from './session-start.js';
 import type {
   BrowserActionStatus,
+  BrowserAccessibility,
   BrowserFrameListener,
   BrowserPreview,
   BrowserUserAction,
@@ -602,6 +603,12 @@ export class SessionController extends HostOperations {
     Promise.reject(new Error('No owned browser page is open.'));
   preview = (action: BrowserUserAction): Promise<BrowserPreview> =>
     this.tools?.browsers.preview(action) ??
+    Promise.reject(new Error('No owned browser page is open.'));
+  selection = (pageId: string) =>
+    this.tools?.browsers.selection(pageId) ??
+    Promise.reject(new Error('No owned browser page is open.'));
+  accessibility = (pageId: string): Promise<BrowserAccessibility> =>
+    this.tools?.browsers.accessibility(pageId) ??
     Promise.reject(new Error('No owned browser page is open.'));
 
   closeBrowser = () => this.tools?.closeBrowser() ?? Promise.resolve();

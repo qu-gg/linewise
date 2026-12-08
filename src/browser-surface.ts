@@ -14,14 +14,12 @@ import type { Attachment } from './state.js';
 import { browserViewHtml } from './browser-view-html.js';
 import { browserViewMessage } from './browser-view-policy.js';
 
-function userAction(
-  request: Exclude<
-    import('./browser-view-policy.js').BrowserViewMessage,
-    { type: 'ready' | 'addToChat' | 'frameAck' }
-  >,
-  pageId: string,
-  revision: number,
-): BrowserUserAction {
+type ViewAction = Exclude<
+  import('./browser-view-policy.js').BrowserViewMessage,
+  { type: 'ready' | 'addToChat' | 'frameAck' | 'copySelection' | 'paste' | 'accessibility' }
+>;
+
+function userAction(request: ViewAction, pageId: string, revision: number): BrowserUserAction {
   switch (request.type) {
     case 'back':
     case 'forward':
@@ -35,6 +33,16 @@ function userAction(
         width: request.width,
         height: request.height,
       };
+  }
+  return interactionAction(request, pageId, revision);
+}
+
+function interactionAction(
+  request: Exclude<ViewAction, { type: 'back' | 'forward' | 'reload' | 'viewport' }>,
+  pageId: string,
+  revision: number,
+): BrowserUserAction {
+  switch (request.type) {
     case 'click':
       return { action: 'click', pageId, revision, x: request.x, y: request.y };
     case 'scroll':
@@ -58,6 +66,26 @@ function userAction(
         altKey: request.altKey,
         shiftKey: request.shiftKey,
       };
+    case 'text':
+      return { action: 'text', pageId, revision, text: request.text };
+    case 'drag':
+      return {
+        action: 'drag',
+        pageId,
+        revision,
+        x1: request.x1,
+        y1: request.y1,
+        x2: request.x2,
+        y2: request.y2,
+      };
+    case 'find':
+      return {
+        action: 'find',
+        pageId,
+        revision,
+        query: request.query,
+        direction: request.direction,
+      };
     case 'pick':
       return { action: 'pick', pageId, revision, x: request.x, y: request.y };
   }
@@ -70,6 +98,8 @@ export interface BrowserSource {
   onDidAction?(listener: (status: BrowserActionStatus) => void): () => void;
   interact?(action: BrowserUserAction): Promise<void>;
   preview?(action: BrowserUserAction): Promise<BrowserPreview>;
+  selection?(pageId: string): Promise<string>;
+  accessibility?(pageId: string): Promise<import('./browser-live.js').BrowserAccessibility>;
 }
 
 export interface BrowserViewOptions {
@@ -316,38 +346,19 @@ export class BrowserView implements vscode.Disposable {
     const parsed = browserViewMessage.safeParse(message);
     if (!parsed.success) return;
     const request = parsed.data;
-    if (request.type === 'ready') {
-      await this.refresh();
-      return;
-    }
-    if (request.type === 'frameAck') {
-      this.acknowledgeFrame(request.sequence);
-      return;
-    }
-    if (request.type === 'addToChat') {
-      const preview = this.previews.get(request.token);
-      if (
-        !preview ||
-        !this.mirror ||
-        preview.pageId !== this.mirror.pageId ||
-        preview.revision !== this.mirror.revision
-      ) {
-        this.previews.clear();
-        await this.post({ type: 'notice', message: 'That element is stale; pick it again.' });
+    switch (request.type) {
+      case 'ready':
+        await this.refresh();
         return;
-      }
-      try {
-        await this.options.attach?.(browserContextSnapshot(preview));
-        this.previews.clear();
-        await this.post({ type: 'previewCleared' });
-        await this.options.focusChat?.();
-      } catch (error) {
-        await this.post({ type: 'notice', message: safeError(error) });
-      }
-      return;
+      case 'frameAck':
+        this.acknowledgeFrame(request.sequence);
+        return;
+      case 'addToChat':
+        await this.addToChat(request.token);
+        return;
     }
     const mirror = this.mirror;
-    if (!mirror || !this.source?.interact) return;
+    if (!mirror) return;
     if (request.revision !== mirror.revision) {
       await this.post({
         type: 'notice',
@@ -355,6 +366,94 @@ export class BrowserView implements vscode.Disposable {
       });
       return;
     }
+    switch (request.type) {
+      case 'copySelection':
+        await this.copySelection(mirror);
+        return;
+      case 'paste':
+        await this.paste(mirror);
+        return;
+      case 'accessibility':
+        await this.showAccessibility(mirror);
+        return;
+    }
+    await this.perform(request, mirror);
+  }
+
+  private async addToChat(token: string): Promise<void> {
+    const preview = this.previews.get(token);
+    if (
+      !preview ||
+      !this.mirror ||
+      preview.pageId !== this.mirror.pageId ||
+      preview.revision !== this.mirror.revision
+    ) {
+      this.previews.clear();
+      await this.post({ type: 'notice', message: 'That element is stale; pick it again.' });
+      return;
+    }
+    try {
+      await this.options.attach?.(browserContextSnapshot(preview));
+      this.previews.clear();
+      await this.post({ type: 'previewCleared' });
+      await this.options.focusChat?.();
+    } catch (error) {
+      await this.post({ type: 'notice', message: safeError(error) });
+    }
+  }
+
+  private async copySelection(mirror: BrowserMirror): Promise<void> {
+    try {
+      const text = (await this.source?.selection?.(mirror.pageId)) ?? '';
+      if (!text) {
+        await this.post({ type: 'notice', message: 'No page text is selected.' });
+        return;
+      }
+      await vscode.env.clipboard.writeText(text);
+      await this.post({
+        type: 'status',
+        action: 'copy',
+        phase: 'end',
+        message: 'Copied selected page text.',
+      });
+    } catch (error) {
+      await this.post({ type: 'notice', message: safeError(error) });
+    }
+  }
+
+  private async paste(mirror: BrowserMirror): Promise<void> {
+    try {
+      const text = (await vscode.env.clipboard.readText()).slice(0, 16_000);
+      if (!text) {
+        await this.post({ type: 'notice', message: 'The clipboard is empty.' });
+        return;
+      }
+      await this.source?.interact?.({
+        action: 'text',
+        pageId: mirror.pageId,
+        revision: mirror.revision,
+        text,
+      });
+    } catch (error) {
+      await this.post({ type: 'notice', message: safeError(error) });
+    }
+  }
+
+  private async showAccessibility(mirror: BrowserMirror): Promise<void> {
+    try {
+      const tree = await this.source?.accessibility?.(mirror.pageId);
+      await this.post({
+        type: 'accessibility',
+        text: tree?.text ?? 'No accessibility nodes were reported.',
+        nodes: tree?.nodes ?? 0,
+      });
+    } catch (error) {
+      await this.post({ type: 'notice', message: safeError(error) });
+    }
+  }
+
+  private async perform(request: ViewAction, mirror: BrowserMirror): Promise<void> {
+    if (!this.source?.interact) return;
     const action = userAction(request, mirror.pageId, mirror.revision);
     try {
       if (request.type === 'pick') {
@@ -378,7 +477,6 @@ export class BrowserView implements vscode.Disposable {
       await this.post({ type: 'notice', message: safeError(error) });
     }
   }
-
   private close(): void {
     this.stopFrames();
     this.unsubscribeSource?.();
