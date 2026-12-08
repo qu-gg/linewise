@@ -5,12 +5,18 @@ export interface PanelFixture {
   title: string;
   active: boolean;
   visible: boolean;
-  webview: { html: string };
+  webview: {
+    html: string;
+    sent: unknown[];
+    postMessage(message: unknown): Promise<boolean>;
+    onDidReceiveMessage(listener: (message: unknown) => void): { dispose(): void };
+  };
   reveal(): void;
   onDidDispose(listener: () => void): { dispose(): void };
   onDidChangeViewState(listener: () => void): { dispose(): void };
   dispose(): void;
   change(visible?: boolean): void;
+  receive(message: unknown): void;
 }
 
 export const panels: PanelFixture[] = [];
@@ -25,12 +31,24 @@ export function installPanels(
   context.mock.method(vscode.window, 'createWebviewPanel', (viewType: string, title: string) => {
     const disposed = new Set<() => void>();
     const changed = new Set<() => void>();
+    const messages = new Set<(message: unknown) => void>();
     const panel: PanelFixture = {
       viewType,
       title,
       active: true,
       visible: true,
-      webview: { html: '' },
+      webview: {
+        html: '',
+        sent: [],
+        async postMessage(message) {
+          panel.webview.sent.push(message);
+          return true;
+        },
+        onDidReceiveMessage(listener) {
+          messages.add(listener);
+          return { dispose: () => messages.delete(listener) };
+        },
+      },
       reveal() {
         panel.active = true;
         panel.visible = true;
@@ -49,6 +67,9 @@ export function installPanels(
       change(visible = true) {
         panel.visible = visible;
         for (const listener of changed) listener();
+      },
+      receive(message) {
+        for (const listener of messages) listener(message);
       },
     };
     panels.push(panel);

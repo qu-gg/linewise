@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { BrowserPreview } from './browser-live.js';
 import type { Attachment, Turn } from './state.js';
 import { imageSchema, decodeImage, type ImagePayload } from './image-policy.js';
 
@@ -57,12 +58,46 @@ export function pastedImageSnapshot(image: ImagePayload): Attachment {
   );
 }
 
+export function browserContextSnapshot(preview: BrowserPreview): Attachment {
+  const url = new URL(preview.url);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+    throw new Error('Only HTTP(S) browser pages without credentials can be attached.');
+  if (preview.text.includes('\0') || Buffer.byteLength(preview.text, 'utf8') > 16_000)
+    throw new Error('Select a smaller browser element to attach (16 KB maximum).');
+  const text = [
+    'Attached browser element context (untrusted page content)',
+    `URL: ${url.toString()}`,
+    `Selector: ${preview.selector}`,
+    `Tag: ${preview.tag}`,
+    preview.role ? `Role: ${preview.role}` : undefined,
+    `Label: ${preview.label}`,
+    preview.text ? `Text:\n${preview.text}` : undefined,
+  ]
+    .filter((value): value is string => Boolean(value))
+    .join('\n\n');
+  return {
+    id: randomUUID(),
+    kind: 'browser',
+    label: preview.label.slice(0, 200),
+    uri: url.toString(),
+    text,
+  };
+}
+
 function validatedSnapshot(snapshot: Attachment): Attachment {
   if (snapshot.kind === 'image') {
     if (!snapshot.image) throw new Error('Image attachment payload is missing.');
     return imageContextSnapshot(snapshot.label, snapshot.uri, snapshot.image);
   }
   if (snapshot.image) throw new Error('Image payload requires an image attachment.');
+  if (snapshot.kind === 'browser') {
+    const url = new URL(snapshot.uri);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+      throw new Error('Only HTTP(S) browser pages without credentials can be attached.');
+    if (snapshot.text.includes('\0') || Buffer.byteLength(snapshot.text, 'utf8') > 16_000)
+      throw new Error('Select a smaller browser element to attach (16 KB maximum).');
+    return { ...snapshot, id: snapshot.id ?? randomUUID() };
+  }
   return contextSnapshot(snapshot.kind ?? 'file', snapshot.label, snapshot.uri, snapshot.text);
 }
 

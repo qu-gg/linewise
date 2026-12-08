@@ -4,6 +4,14 @@ import { chromium } from 'playwright-core';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { browserRequest } from './browser-policy.js';
 import type { BrowserRequest } from './browser-policy.js';
+import {
+  browserUserAction,
+  type BrowserActionListener,
+  type BrowserActionStatus,
+  type BrowserFrameListener,
+  type BrowserPreview,
+  type BrowserUserAction,
+} from './browser-live.js';
 
 type LaunchOptions = Parameters<typeof chromium.launch>[0];
 type Launch = (options: LaunchOptions) => Promise<Browser>;
@@ -16,6 +24,7 @@ export interface BrowserOptions {
   exists?: (target: string) => boolean;
   approve(request: BrowserRequest, signal: AbortSignal): Promise<boolean>;
   changed?: () => void;
+  action?: BrowserActionListener;
 }
 
 export interface BrowserMirror {
@@ -27,7 +36,6 @@ export interface BrowserMirror {
   revision: number;
   untrusted: true;
 }
-
 const SYSTEM_BROWSERS = [
   process.env.CHROME_PATH,
   process.env.BRAVE_PATH,
@@ -119,11 +127,124 @@ async function interact(page: Page, input: BrowserRequest): Promise<void> {
   }
 }
 
+function safePageUrl(value: string): string {
+  const url = new URL(value);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+    throw new Error('The page URL is not a safe HTTP(S) address.');
+  url.username = '';
+  url.password = '';
+  return url.toString();
+}
+
+async function selectorRect(
+  page: Page,
+  selector: string | undefined,
+): Promise<BrowserActionStatus['rect']> {
+  if (!selector) return;
+  try {
+    const locator = page.locator(selector);
+    if ((await locator.count()) !== 1) return;
+    return (await locator.boundingBox()) ?? undefined;
+  } catch {
+    return;
+  }
+}
+
+function userKeyChord(input: Extract<BrowserUserAction, { action: 'key' }>): string {
+  const modifiers = [
+    input.ctrlKey ? 'Control' : undefined,
+    input.metaKey ? 'Meta' : undefined,
+    input.altKey ? 'Alt' : undefined,
+    input.shiftKey ? 'Shift' : undefined,
+  ].filter((value): value is string => Boolean(value));
+  return [...modifiers, input.key === ' ' ? 'Space' : input.key].join('+');
+}
+
+async function pickPreview(
+  page: Page,
+  pageId: string,
+  revision: number,
+  x: number,
+  y: number,
+): Promise<BrowserPreview> {
+  const result = await page.evaluate(
+    ({ x, y }) => {
+      const element = document.elementFromPoint(x, y);
+      if (!element) return { error: 'No element is visible at that point.' };
+      const type = element.getAttribute('type')?.toLowerCase();
+      if (element.tagName === 'INPUT' && (type === 'password' || type === 'file'))
+        return { error: 'Password and file fields cannot be attached to chat.' };
+      const selectorFor = (target: Element): string => {
+        if (target.id) {
+          const withId = `#${CSS.escape(target.id)}`;
+          if (document.querySelectorAll(withId).length === 1) return withId;
+        }
+        const path: string[] = [];
+        let current: Element | null = target;
+        while (current && current.nodeType === Node.ELEMENT_NODE && path.length < 8) {
+          let part = current.tagName.toLowerCase();
+          if (current.id) {
+            part += `#${CSS.escape(current.id)}`;
+            path.unshift(part);
+            break;
+          }
+          const parent: Element | null = current.parentElement;
+          if (parent) {
+            const sameTag = [...parent.children].filter(
+              (child) => child.tagName === current!.tagName,
+            );
+            if (sameTag.length > 1) part += `:nth-of-type(${sameTag.indexOf(current) + 1})`;
+          }
+          path.unshift(part);
+          current = parent;
+        }
+        return path.join(' > ');
+      };
+      const selector = selectorFor(element);
+      const role = element.getAttribute('role')?.slice(0, 80);
+      const text = (
+        element.getAttribute('aria-label') ||
+        element.textContent ||
+        element.getAttribute('placeholder') ||
+        element.getAttribute('name') ||
+        ''
+      )
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 8192);
+      return {
+        selector,
+        tag: element.tagName.toLowerCase(),
+        role,
+        label: text.slice(0, 200) || element.tagName.toLowerCase(),
+        text,
+        unique: document.querySelectorAll(selector).length === 1,
+      };
+    },
+    { x, y },
+  );
+  if ('error' in result) throw new Error(result.error);
+  if (!result.unique) throw new Error('The selected element does not have a stable selector.');
+  return {
+    pageId,
+    url: safePageUrl(page.url()),
+    selector: result.selector,
+    role: result.role,
+    label: result.label,
+    tag: result.tag,
+    text: result.text,
+    revision,
+    untrusted: true,
+  };
+}
+
 export class OwnedBrowser {
   private context?: BrowserContext;
   private launching?: Promise<Browser>;
   private readonly pages = new Map<string, Page>();
   private readonly messages = new Map<string, string[]>();
+  private readonly frameStreams = new Map<string, () => Promise<void>>();
+  private readonly titles = new Map<string, { url: string; title: string }>();
   private disposed = false;
   private busy = false;
   private closing?: Promise<void>;
@@ -263,6 +384,134 @@ export class OwnedBrowser {
     };
   }
 
+  private async title(pageId: string, page: Page): Promise<string> {
+    const url = page.url();
+    const cached = this.titles.get(pageId);
+    if (cached?.url === url) return cached.title;
+    const title = (await page.title()).slice(0, 1000);
+    this.titles.set(pageId, { url, title });
+    return title;
+  }
+
+  async startFrames(pageId: string, listener: BrowserFrameListener): Promise<() => Promise<void>> {
+    this.assertCurrent();
+    const page = this.page(pageId);
+    const previous = this.frameStreams.get(pageId);
+    if (previous) await previous();
+    const cdp = await page.context().newCDPSession(page);
+    let stopped = false;
+    let pending = false;
+    const stop = async () => {
+      if (stopped) return;
+      stopped = true;
+      await cdp.send('Page.stopScreencast').catch(() => {});
+      await cdp.detach().catch(() => {});
+      if (this.frameStreams.get(pageId) === stop) this.frameStreams.delete(pageId);
+    };
+    this.frameStreams.set(pageId, stop);
+    cdp.on('Page.screencastFrame', (event) => {
+      const frame = event as {
+        data: string;
+        sessionId: number;
+        metadata?: {
+          deviceWidth?: number;
+          deviceHeight?: number;
+          pageScaleFactor?: number;
+        };
+      };
+      if (stopped || pending || frame.data.length > 700_000) {
+        void cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
+        return;
+      }
+      pending = true;
+      void (async () => {
+        try {
+          const scale = frame.metadata?.pageScaleFactor || 1;
+          const viewport = page.viewportSize();
+          await listener({
+            pageId,
+            url: safePageUrl(page.url()),
+            title: await this.title(pageId, page),
+            data: frame.data,
+            mimeType: 'image/jpeg',
+            width: Math.max(
+              1,
+              Math.round((frame.metadata?.deviceWidth || viewport?.width || 1100) / scale),
+            ),
+            height: Math.max(
+              1,
+              Math.round((frame.metadata?.deviceHeight || viewport?.height || 800) / scale),
+            ),
+            revision: 0,
+            untrusted: true,
+          });
+        } finally {
+          pending = false;
+          await cdp.send('Page.screencastFrameAck', { sessionId: frame.sessionId }).catch(() => {});
+        }
+      })().catch(() => {});
+    });
+    try {
+      await cdp.send('Page.startScreencast', {
+        format: 'jpeg',
+        quality: 55,
+        maxWidth: 1100,
+        maxHeight: 800,
+        everyNthFrame: 1,
+      });
+    } catch (error) {
+      await stop();
+      throw error;
+    }
+    return stop;
+  }
+
+  async preview(value: unknown): Promise<BrowserPreview> {
+    this.assertCurrent();
+    const input = browserUserAction.parse(value);
+    if (input.action !== 'pick') throw new Error('The browser pick request is invalid.');
+    const page = this.page(input.pageId);
+    return pickPreview(page, input.pageId, input.revision, input.x, input.y);
+  }
+
+  async interactUser(value: unknown): Promise<void> {
+    this.assertCurrent();
+    const input = browserUserAction.parse(value);
+    const page = this.page(input.pageId);
+    try {
+      switch (input.action) {
+        case 'click':
+          await page.mouse.click(input.x, input.y);
+          break;
+        case 'scroll':
+          await page.mouse.move(input.x, input.y);
+          await page.mouse.wheel(input.deltaX, input.deltaY);
+          break;
+        case 'key':
+          if (input.key.length === 1 && !input.ctrlKey && !input.metaKey && !input.altKey)
+            await page.keyboard.type(input.key);
+          else await page.keyboard.press(userKeyChord(input));
+          break;
+        case 'back':
+          await page.goBack({ waitUntil: 'domcontentloaded' });
+          break;
+        case 'forward':
+          await page.goForward({ waitUntil: 'domcontentloaded' });
+          break;
+        case 'reload':
+          await page.reload({ waitUntil: 'domcontentloaded' });
+          break;
+        case 'viewport':
+          await page.setViewportSize({ width: input.width, height: input.height });
+          break;
+        case 'pick':
+          throw new Error('Pick requests are handled by the preview path.');
+      }
+    } finally {
+      this.options.changed?.();
+    }
+  }
+
   private async change(page: Page, input: BrowserRequest): Promise<void> {
     switch (input.action) {
       case 'navigate':
@@ -303,6 +552,7 @@ export class OwnedBrowser {
       void this.dispose().catch(() => {});
     };
     signal.addEventListener('abort', abort, { once: true });
+    let status: BrowserActionStatus | undefined;
     try {
       if (input.action === 'pages')
         return JSON.stringify({
@@ -317,13 +567,31 @@ export class OwnedBrowser {
         throw new Error('Owned-browser action was not approved.');
       signal.throwIfAborted();
       this.assertCurrent();
+      const selector = 'selector' in input ? input.selector : undefined;
+      status = {
+        pageId: page && 'pageId' in input ? input.pageId : undefined,
+        action: input.action,
+        phase: 'start',
+        selector,
+        rect: page ? await selectorRect(page, selector) : undefined,
+      };
+      this.options.action?.(status);
       const result =
         input.action === 'open'
           ? await this.open(input.url)
           : JSON.stringify(await this.inspect(page!, input));
       signal.throwIfAborted();
       this.assertCurrent();
+      this.options.action?.({ ...status, phase: 'end' });
       return result;
+    } catch (error) {
+      if (status)
+        this.options.action?.({
+          ...status,
+          phase: 'error',
+          message: error instanceof Error ? error.message : String(error),
+        });
+      throw error;
     } finally {
       this.busy = false;
       signal.removeEventListener('abort', abort);
@@ -333,10 +601,13 @@ export class OwnedBrowser {
   dispose(): Promise<void> {
     this.disposed = true;
     this.closing ??= (async () => {
+      await Promise.all([...this.frameStreams.values()].map((stop) => stop())).catch(() => {});
+      this.frameStreams.clear();
       const browser = await this.launching?.catch(() => undefined);
       await browser?.close();
       this.pages.clear();
       this.messages.clear();
+      this.titles.clear();
       this.options.changed?.();
     })();
     return this.closing;
@@ -349,6 +620,7 @@ export class SessionBrowser {
   private busy = false;
   private revisionValue = 0;
   private readonly observers = new Set<() => void>();
+  private readonly actionObservers = new Set<BrowserActionListener>();
 
   currentUrl(): string | undefined {
     return this.current?.browser.currentUrl();
@@ -358,6 +630,31 @@ export class SessionBrowser {
     return () => {
       this.observers.delete(listener);
     };
+  }
+  onDidAction(listener: BrowserActionListener): () => void {
+    this.actionObservers.add(listener);
+    return () => {
+      this.actionObservers.delete(listener);
+    };
+  }
+  async startFrames(pageId: string, listener: BrowserFrameListener): Promise<() => Promise<void>> {
+    const current = this.current;
+    if (!current) return async () => {};
+    return current.browser.startFrames(pageId, listener);
+  }
+  async interact(value: unknown): Promise<void> {
+    const input = browserUserAction.parse(value);
+    if (!this.current) throw new Error('No owned browser page is open.');
+    if (input.revision !== this.revisionValue)
+      throw new Error('The browser page changed; retry from the current frame.');
+    await this.current.browser.interactUser(input);
+  }
+  async preview(value: unknown): Promise<BrowserPreview> {
+    const input = browserUserAction.parse(value);
+    if (!this.current) throw new Error('No owned browser page is open.');
+    if (input.revision !== this.revisionValue)
+      throw new Error('The browser page changed; retry from the current frame.');
+    return this.current.browser.preview(input);
   }
   async mirror(): Promise<BrowserMirror | undefined> {
     const current = this.current;
@@ -389,6 +686,9 @@ export class SessionBrowser {
             headless: options.headless,
             approve: async () => false,
             changed: this.changed,
+            action: (status) => {
+              for (const listener of this.actionObservers) listener(status);
+            },
           }),
         };
       }

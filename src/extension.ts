@@ -13,7 +13,7 @@ import { SessionController } from './session-controller.js';
 import { removeSessionRoots } from './session-roots.js';
 import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
-import { BrowserView } from './browser-view.js';
+import { BrowserView } from './browser-surface.js';
 import { MemoryInspector } from './memory-inspector.js';
 import type { QueueRequest } from './follow-ups.js';
 import {
@@ -83,7 +83,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   private windowError = '';
   private readonly providerCatalog = new OpenRouterRoutes();
   private readonly performance: PerformanceDiagnostics;
-  private readonly browserView = new BrowserView();
+  private readonly browserView: BrowserView;
   private readonly memoryInspector = new MemoryInspector({
     identity: () => {
       const controller = this.current();
@@ -149,6 +149,12 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       notifySystem: (payload) =>
         deliverSystemNotification(spawnNotification, process.platform, payload),
       performance,
+    });
+    this.browserView = new BrowserView({
+      attach: async (snapshot) => {
+        await this.view.addSnapshots([snapshot]);
+        await vscode.commands.executeCommand('omp.chat.focus');
+      },
     });
     this.performance = performance;
     const trust = vscode.workspace.onDidGrantWorkspaceTrust?.(() => {

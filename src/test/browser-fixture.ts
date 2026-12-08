@@ -44,7 +44,18 @@ function fakePage(state: { image: Buffer; actions: string[] }) {
   let url = 'about:blank';
   let closed = false;
   const listeners = new Map<string, (...args: never[]) => void>();
+  const cdpListeners = new Map<string, (event: unknown) => void>();
+  const cdp = {
+    send: async (method: string) => {
+      if (method === 'Page.startScreencast') state.actions.push('screencast-start');
+      if (method === 'Page.stopScreencast') state.actions.push('screencast-stop');
+    },
+    on: (event: string, handler: (event: unknown) => void) => cdpListeners.set(event, handler),
+    detach: async () => {},
+    emit: (event: string, value: unknown) => cdpListeners.get(event)?.(value),
+  };
   const current = {
+    viewportSize: () => ({ width: 1100, height: 800 }),
     url: () => url,
     title: async () => 'Fixture',
     isClosed: () => closed,
@@ -74,6 +85,7 @@ function fakePage(state: { image: Buffer; actions: string[] }) {
     locator: (selector: string) => ({
       count: async () => (selector === '.ambiguous' ? 2 : 1),
       getAttribute: async () => (selector === '#password' ? 'password' : ''),
+      boundingBox: async () => ({ x: 1, y: 2, width: 30, height: 40 }),
       click: async () => {
         state.actions.push('click');
       },
@@ -90,6 +102,17 @@ function fakePage(state: { image: Buffer; actions: string[] }) {
         state.actions.push('select');
       },
     }),
+    context: () => ({ newCDPSession: async () => cdp }),
+    mouse: {
+      click: async (x: number, y: number) => state.actions.push(`click:${x},${y}`),
+      move: async (x: number, y: number) => state.actions.push(`move:${x},${y}`),
+      wheel: async (x: number, y: number) => state.actions.push(`wheel:${x},${y}`),
+    },
+    keyboard: {
+      type: async (text: string) => state.actions.push(`type:${text}`),
+      press: async (key: string) => state.actions.push(`press:${key}`),
+    },
+    cdp,
     emit: (event: string, value: unknown) => listeners.get(event)?.(value as never),
   };
   return current;

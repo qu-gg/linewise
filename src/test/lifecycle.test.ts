@@ -10,7 +10,7 @@ const { StateStore } = await import('../state.js');
 const { MutationBroker } = await import('../mutations.js');
 const { HostTools } = await import('../host-tools.js');
 const vscode = await import('vscode');
-const { installPanels, panels } = await import('./panel-fixture.js');
+const { installPanels, panels } = await import('./panel-harness.js');
 
 test('Close Owned Browser command revokes an idle connection without disconnecting', async (context) => {
   const host = await setup(context);
