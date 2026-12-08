@@ -79,7 +79,7 @@
     "src/extension.ts": {
       "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host.",
       "max": {
-        "fileLines": 528
+        "fileLines": 537
       }
     },
     "src/state.ts": {
@@ -116,7 +116,7 @@
     "src/test/vscode-fixture.ts": {
       "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test. No production test branch is introduced.",
       "max": {
-        "fileLines": 645
+        "fileLines": 652
       }
     },
     "src/test/browser-fixture.ts::fakePage#1": {

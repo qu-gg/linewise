@@ -15,6 +15,7 @@ import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
 import { BrowserView } from './browser-surface.js';
 import { MemoryInspector } from './memory-inspector.js';
+import { MemoryConfigurator } from './memory-config.js';
 import type { QueueRequest } from './follow-ups.js';
 import {
   deliverSystemNotification,
@@ -104,6 +105,12 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     invalidate: (memoryId, replacementId) =>
       this.requireController().memoryInvalidate(memoryId, replacementId),
     clear: () => this.requireController().memoryClear(),
+  });
+
+  private readonly memoryConfigurator = new MemoryConfigurator({
+    presentation: () => this.current()?.memoryPresentation,
+    connected: () => this.current()?.status().connected === true,
+    reconnect: () => this.connect(false),
   });
 
   protected operationStarted(_kind: Operation): void {
@@ -409,6 +416,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   };
 
   showMemories = (): Promise<void> => this.memoryInspector.show();
+
+  configureMemory = (): Promise<void> => this.memoryConfigurator.show();
 
   async preflight(): Promise<void> {
     return this.view.preflight(
