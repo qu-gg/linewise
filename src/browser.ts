@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { browserRequest } from './browser-policy.js';
-import type { BrowserRequest } from './browser-policy.js';
+import type { BrowserPageRequest, BrowserRequest } from './browser-policy.js';
 import { findInPage, pageAccessibility, pageSelection } from './browser-inspect.js';
 import { startPageFrames } from './browser-capture.js';
 import {
@@ -533,7 +533,7 @@ export class OwnedBrowser {
     value: unknown,
     operation: Pick<BrowserOptions, 'signal' | 'approve'> = this.options,
   ): Promise<string> {
-    const input = browserRequest.parse(value);
+    const input = browserRequest.parse(value) as BrowserPageRequest;
     const signal = AbortSignal.any([this.options.signal, operation.signal]);
     signal.throwIfAborted();
     this.assertCurrent();

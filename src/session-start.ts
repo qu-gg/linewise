@@ -38,6 +38,7 @@ export function createConnection(
     questions?: ConstructorParameters<typeof HostTools>[4];
     children?: ConstructorParameters<typeof HostTools>[6];
     memory?: MemoryPresentation;
+    showBrowser?: () => Promise<void>;
   },
   grants?: ConstructorParameters<typeof HostTools>[5],
 ) {
@@ -50,6 +51,7 @@ export function createConnection(
     grants,
     handlers.children,
     handlers.memory,
+    handlers.showBrowser,
   );
   tools.setPermissions(permissions, true);
   const client = new OmpClient(
@@ -278,6 +280,7 @@ export interface ConnectionHost {
   setError(message: string): void;
   log(message: string): void;
   children(turnId: string, children: ChildEntry[]): void;
+  showBrowser(): Promise<void>;
   clearPending(): void;
   refreshRoutes(sessionId: string): void;
 }
@@ -369,6 +372,7 @@ export async function establishConnection(host: ConnectionHost): Promise<BoundSe
         view.chat.requestQuestionsFor(host.owner())(request, signal, valid, toolCallId),
       children: host.children,
       memory: startup.memory,
+      showBrowser: () => host.showBrowser(),
     },
     host.grants,
   );

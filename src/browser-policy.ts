@@ -16,6 +16,7 @@ const address = z
 
 export const browserRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('pages') }).strict(),
+  z.object({ action: z.literal('show') }).strict(),
   z.object({ action: z.literal('open'), url: address }).strict(),
   z.object({ action: z.literal('navigate'), pageId, url: address }).strict(),
   z.object({ action: z.literal('read'), pageId }).strict(),
@@ -52,6 +53,7 @@ export const browserRequest = z.discriminatedUnion('action', [
 ]);
 
 export type BrowserRequest = z.infer<typeof browserRequest>;
+export type BrowserPageRequest = Exclude<BrowserRequest, { action: 'show' }>;
 
 export function browserReason(input: unknown): string | undefined {
   return browserRequest.safeParse(input).success

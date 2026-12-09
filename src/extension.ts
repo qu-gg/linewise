@@ -239,6 +239,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       focusVersion: () => this.focusCount,
       focused: (focused) => this.setFocused(focused),
       closed: (closed) => this.removeController(closed),
+      showBrowser: (controller) => this.browserView.show(controller),
     });
     controller.select(saved);
     this.controllers.push(controller);

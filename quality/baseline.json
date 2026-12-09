@@ -34,10 +34,10 @@
       }
     },
     "src/session-controller.ts": {
-      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate. SES-03 captures the connected identity and focus version so a late connect cannot adopt another session's active id.",
+      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate. SES-03 captures the connected identity and focus version so a late connect cannot adopt another session's active id. WEB-09 passes the session-local owned-browser view callback through the session host so agent show can reveal that session's panel.",
       "max": {
-        "fileLines": 796,
-        "halsteadVolume": 36540.611
+        "fileLines": 798,
+        "halsteadVolume": 36642.237
       }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
@@ -71,9 +71,9 @@
       }
     },
     "src/extension.ts": {
-      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring.",
+      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring. WEB-09 wires the agent show callback to the existing owned-browser panel.",
       "max": {
-        "fileLines": 542
+        "fileLines": 543
       }
     },
     "src/state.ts": {
@@ -90,9 +90,9 @@
       }
     },
     "src/host-tools.ts": {
-      "reason": "Rules-mode reader approvals need the trusted workspace root; the host tool surface remains the single approval and dispatch owner. MEM-06 passes the active permission mode into memory approval so confirmed YOLO sessions skip the per-write card.",
+      "reason": "Rules-mode reader approvals need the trusted workspace root; the host tool surface remains the single approval and dispatch owner. MEM-06 passes the active permission mode into memory approval so confirmed YOLO sessions skip the per-write card. WEB-09 routes the non-mutating show action to the session-owned browser panel before browser launch or consent.",
       "max": {
-        "fileLines": 506
+        "fileLines": 516
       }
     },
     "src/chat-view.ts::ChatView.localAction#1": {

@@ -21,6 +21,7 @@ test('owned browser accepts bounded HTTP actions but no existing sessions or scr
     { action: 'open', url: 'http://127.0.0.1:8080/' },
     { action: 'read', pageId },
     { action: 'click', pageId, selector: 'button[type=submit]' },
+    { action: 'show' },
     { action: 'viewport', pageId, width: 420, height: 900 },
   ])
     assert.equal(browserRequest.safeParse(input).success, true);
