@@ -64,12 +64,6 @@
         "cyclomatic": 15
       }
     },
-    "src/test/extension-setup.ts::setup#1": {
-      "reason": "SES-03 resets the transport start gate between deterministic session-routing tests.",
-      "max": {
-        "functionLines": 81
-      }
-    },
     "src/test/webview.test.ts": {
       "reason": "SES-03 asserts that composer prompts carry the visible session target.",
       "max": {
@@ -77,9 +71,9 @@
       }
     },
     "src/extension.ts": {
-      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host.",
+      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring.",
       "max": {
-        "fileLines": 537
+        "fileLines": 542
       }
     },
     "src/state.ts": {

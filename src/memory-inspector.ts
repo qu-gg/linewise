@@ -1,7 +1,12 @@
 import * as vscode from 'vscode';
 import { safeError } from './acp.js';
+import {
+  MemoryBrowserPanel,
+  type MemoryBrowserDetail,
+  type MemoryBrowserItem,
+  type MemoryBrowserState,
+} from './memory-browser-panel.js';
 import type { MemoryFile, MemoryItem, MemoryMutation, MemoryStatus } from './memory-protocol.js';
-import { MemoryPanel, type MemoryPanelContent } from './memory-panel.js';
 
 export interface MemoryIdentity {
   owner: string;
@@ -22,16 +27,6 @@ export interface MemoryControl {
   clear(): Promise<void>;
 }
 
-interface ItemPick extends vscode.QuickPickItem {
-  item: MemoryItem;
-}
-
-interface FilePick extends vscode.QuickPickItem {
-  file: MemoryFile;
-}
-
-type Current = { kind: 'item'; item: MemoryItem } | { kind: 'file'; file: MemoryFile };
-
 function preview(value: string, limit = 300): string {
   const text = value.replace(/\s+/g, ' ').trim();
   return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
@@ -42,13 +37,13 @@ function firstLine(value: string): string {
   return preview(line, 80);
 }
 
-function itemPick(item: MemoryItem): ItemPick {
+function itemPick(item: MemoryItem): MemoryBrowserItem {
   const details = [item.store, item.bank].filter(Boolean).join(' · ');
   return {
+    id: item.id,
     label: firstLine(item.content),
     description: [item.source, item.timestamp].filter(Boolean).join(' · '),
     detail: details ? `${details} — ${preview(item.content)}` : preview(item.content),
-    item,
   };
 }
 
@@ -65,14 +60,13 @@ function itemMetadata(item: MemoryItem): Array<[string, string]> {
   ];
 }
 
-function itemContent(item: MemoryItem): MemoryPanelContent {
+function itemContent(item: MemoryItem): MemoryBrowserDetail {
   return {
     title: firstLine(item.content),
     subtitle: `Untrusted ${item.store ?? 'memory'} row · ${item.bank ?? 'active bank'}`,
     metadata: itemMetadata(item),
     content: item.content,
     actions: [
-      { id: 'configure', label: 'Configure Memory…' },
       { id: 'forget', label: 'Forget…', destructive: true },
       { id: 'invalidate', label: 'Invalidate…' },
       { id: 'invalidate-replacement', label: 'Invalidate with replacement…' },
@@ -81,7 +75,7 @@ function itemContent(item: MemoryItem): MemoryPanelContent {
   };
 }
 
-function fileContent(file: MemoryFile): MemoryPanelContent {
+function fileContent(file: MemoryFile): MemoryBrowserDetail {
   return {
     title: file.name,
     subtitle: 'File-backed local memory artifact',
@@ -90,17 +84,30 @@ function fileContent(file: MemoryFile): MemoryPanelContent {
       ['Bytes', String(file.bytes)],
     ],
     content: file.content,
-    actions: [
-      { id: 'configure', label: 'Configure Memory…' },
-      { id: 'clear', label: 'Clear Active Memory…', destructive: true },
-    ],
+    actions: [{ id: 'clear', label: 'Clear Active Memory…', destructive: true }],
   };
 }
 
+function statusText(status: MemoryStatus): string {
+  const backend =
+    status.backend === 'mnemopi'
+      ? 'Mnemopi'
+      : status.backend === 'local'
+        ? 'Local'
+        : status.backend;
+  const parts = [backend];
+  if (status.scope) parts.push(`scope: ${status.scope}`);
+  if (status.workingCount !== undefined) parts.push(`${status.workingCount} working`);
+  if (status.episodicCount !== undefined) parts.push(`${status.episodicCount} episodic`);
+  return `Memory: ${parts.join(' · ')}`;
+}
+
 export class MemoryInspector {
-  private panel: MemoryPanel | undefined;
-  private current: Current | undefined;
+  private panel: MemoryBrowserPanel | undefined;
   private identity: MemoryIdentity | undefined;
+  private files: MemoryFile[] | undefined;
+  private state: MemoryBrowserState | undefined;
+  private current: MemoryItem | undefined;
   private running = false;
 
   constructor(private readonly control: MemoryControl) {}
@@ -113,28 +120,29 @@ export class MemoryInspector {
       );
       return;
     }
-    if (!identity.available || identity.backend === 'off') {
-      const configure = await vscode.window.showInformationMessage(
-        'Linewise memory is off or unavailable for this session.',
-        'Configure Memory',
-      );
-      if (configure === 'Configure Memory')
-        await vscode.commands.executeCommand('omp.configureMemory');
-      return;
-    }
     this.identity = identity;
     const status = await this.control.status();
     if (!status.active) {
-      const configure = await vscode.window.showInformationMessage(
-        status.message ?? 'Memory is off or unavailable for this session.',
-        'Configure Memory',
-      );
-      if (configure === 'Configure Memory')
-        await vscode.commands.executeCommand('omp.configureMemory');
+      await vscode.commands.executeCommand('omp.configureMemory');
       return;
     }
-    if (status.searchable) return this.search();
-    return this.local();
+    const state: MemoryBrowserState = {
+      status: statusText(status),
+      searchable: status.searchable,
+      query: '',
+      items: [],
+    };
+    if (!status.searchable) {
+      this.files = await this.control.files();
+      state.items = this.files.map((file) => ({
+        id: file.name,
+        label: file.name,
+        description: `${file.bytes} bytes`,
+        detail: preview(file.content),
+      }));
+    }
+    this.state = state;
+    this.ensurePanel().show(state);
   };
 
   revalidate(): void {
@@ -153,88 +161,93 @@ export class MemoryInspector {
   dispose(): void {
     const panel = this.panel;
     this.panel = undefined;
-    this.current = undefined;
     this.identity = undefined;
+    this.files = undefined;
+    this.state = undefined;
+    this.current = undefined;
     panel?.dispose();
   }
 
-  private async search(): Promise<void> {
-    const query = await vscode.window.showInputBox({
-      prompt: 'Search the active project and session memory',
-      placeHolder: 'What should Linewise remember?',
-      ignoreFocusOut: true,
-    });
-    const text = query?.trim();
-    if (!text) return;
-    const items = await this.control.search(text);
-    if (!items.length) {
-      await vscode.window.showInformationMessage('No memories matched that query.');
-      return;
-    }
-    const pick = await vscode.window.showQuickPick(items.map(itemPick), {
-      title: 'Linewise Memory',
-      placeHolder: 'Select a memory to inspect its full row',
-      matchOnDescription: true,
-      matchOnDetail: true,
-    });
-    if (!pick) return;
-    const full = await this.control.inspect(pick.item.id);
-    this.open({ kind: 'item', item: full }, itemContent(full));
-  }
-
-  private async local(): Promise<void> {
-    const files = await this.control.files();
-    if (!files.length) {
-      await vscode.window.showInformationMessage('No local memory artifacts exist yet.');
-      return;
-    }
-    const picks: FilePick[] = files.map((file) => ({
-      label: file.name,
-      description: `${file.bytes} bytes`,
-      detail: preview(file.content),
-      file,
-    }));
-    const pick = await vscode.window.showQuickPick(picks, {
-      title: 'Linewise Local Memory',
-      placeHolder: 'Select a file-backed memory artifact',
-      matchOnDetail: true,
-    });
-    if (!pick) return;
-    this.open({ kind: 'file', file: pick.file }, fileContent(pick.file));
-  }
-
-  private open(current: Current, content: MemoryPanelContent): void {
-    this.current = current;
-    if (!this.panel) {
-      this.panel = new MemoryPanel(
-        (action) => void this.act(action),
-        () => {
-          this.panel = undefined;
-          this.current = undefined;
+  private ensurePanel(): MemoryBrowserPanel {
+    if (!this.panel)
+      this.panel = new MemoryBrowserPanel(
+        (query) => this.search(query),
+        (id) => this.select(id),
+        (action) => this.act(action),
+        async () => {
+          this.dispose();
+          await vscode.commands.executeCommand('omp.configureMemory');
         },
       );
+    return this.panel;
+  }
+
+  private update(state: Partial<MemoryBrowserState>): void {
+    if (!this.state) return;
+    this.state = { ...this.state, ...state };
+    this.panel?.update(this.state);
+  }
+
+  private async search(query: string): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      this.current = undefined;
+      this.update({ query, busy: true, message: '' });
+      const items = await this.control.search(query);
+      this.update({
+        busy: false,
+        query,
+        items: items.map(itemPick),
+        detail: undefined,
+        message: items.length ? '' : 'No memories matched that query.',
+      });
+    } catch (error) {
+      this.update({ busy: false, message: safeError(error) });
+    } finally {
+      this.running = false;
     }
-    this.panel.show(content);
+  }
+
+  private async select(id: string): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      const file = this.files?.find((candidate) => candidate.name === id);
+      if (file) {
+        this.current = undefined;
+        this.update({ detail: fileContent(file), message: '' });
+        return;
+      }
+      const full = await this.control.inspect(id);
+      this.current = full;
+      this.update({ detail: itemContent(full), message: '' });
+    } catch (error) {
+      this.update({ message: safeError(error) });
+    } finally {
+      this.running = false;
+    }
   }
 
   private async act(action: string): Promise<void> {
     if (this.running) return;
     this.running = true;
     try {
-      if (action === 'configure')
-        return await vscode.commands.executeCommand('omp.configureMemory');
       if (action === 'clear') return await this.clear();
-      const current = this.current;
-      if (current?.kind !== 'item') return;
-      if (action === 'forget') return await this.forget(current.item);
-      if (action === 'invalidate') return await this.invalidate(current.item);
-      if (action === 'invalidate-replacement')
-        return await this.invalidateWithReplacement(current.item);
+      const item = this.currentItem();
+      if (!item) return;
+      if (action === 'forget') return await this.forget(item);
+      if (action === 'invalidate') return await this.invalidate(item);
+      if (action === 'invalidate-replacement') return await this.invalidateWithReplacement(item);
     } catch (error) {
-      await vscode.window.showErrorMessage(safeError(error));
+      this.update({ message: safeError(error) });
     } finally {
       this.running = false;
     }
+  }
+
+  private currentItem(): MemoryItem | undefined {
+    return this.current;
   }
 
   private async confirm(message: string, label: string): Promise<boolean> {
@@ -292,7 +305,7 @@ export class MemoryInspector {
   }
 
   private note(message: string): void {
+    this.update({ detail: undefined, message });
     void vscode.window.showInformationMessage(`Linewise memory: ${message}`);
-    this.dispose();
   }
 }

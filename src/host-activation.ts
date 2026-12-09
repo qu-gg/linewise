@@ -14,6 +14,7 @@ interface Application {
   showBrowser(): Promise<void>;
   showMemories(): Promise<void>;
   configureMemory(): Promise<void>;
+  offerMemorySetup(): Promise<void>;
   dispatch(message: unknown): Promise<void>;
 }
 
@@ -85,6 +86,7 @@ export function testSurface(
         request: (message: unknown) => application.dispatch(message),
         storedState: () => structuredClone(storage.data),
         attachSnapshots: attach,
+        offerMemorySetup: () => application.offerMemorySetup(),
         resume: (id: string, legacy = false) => {
           const saved = storage.data.sessions.find((session) => session.id === id);
           if (!saved) throw new Error('Unknown test session.');

@@ -22,6 +22,40 @@ export interface RemoteSetup {
   root?: string;
 }
 
+function fixtureWorkspaceState(): ExtensionContext['workspaceState'] {
+  const values = new Map<string, unknown>();
+  return {
+    get: (key: string, fallback?: unknown) => values.get(key) ?? fallback,
+    update: async (key: string, value: unknown) => {
+      values.set(key, value);
+    },
+    keys: () => [...values.keys()],
+    setKeysForSync: () => undefined,
+  } as unknown as ExtensionContext['workspaceState'];
+}
+
+function fixtureExtensionContext(
+  storageUri: Uri,
+  globalStorageUri: Uri,
+): Pick<
+  ExtensionContext,
+  | 'subscriptions'
+  | 'extensionMode'
+  | 'storageUri'
+  | 'globalStorageUri'
+  | 'extensionUri'
+  | 'workspaceState'
+> {
+  return {
+    subscriptions: [],
+    workspaceState: fixtureWorkspaceState(),
+    extensionMode: vscode.ExtensionMode.Test,
+    storageUri: storageUri as unknown as ExtensionContext['storageUri'],
+    globalStorageUri: globalStorageUri as unknown as ExtensionContext['globalStorageUri'],
+    extensionUri: vscode.Uri.file(process.cwd()),
+  };
+}
+
 export async function setup(context: TestContext, remote?: RemoteSetup, seed?: unknown) {
   reset();
   transport.client = undefined;
@@ -81,16 +115,7 @@ export async function setup(context: TestContext, remote?: RemoteSetup, seed?: u
     await writeFile(path.join(storage, 'state.json'), JSON.stringify(seed), { mode: 0o600 });
   }
 
-  const extensionContext: Pick<
-    ExtensionContext,
-    'subscriptions' | 'extensionMode' | 'storageUri' | 'globalStorageUri' | 'extensionUri'
-  > = {
-    subscriptions: [],
-    extensionMode: vscode.ExtensionMode.Test,
-    storageUri: storageUri as unknown as ExtensionContext['storageUri'],
-    globalStorageUri: globalStorageUri as unknown as ExtensionContext['globalStorageUri'],
-    extensionUri: vscode.Uri.file(process.cwd()),
-  };
+  const extensionContext = fixtureExtensionContext(storageUri, globalStorageUri);
   const extension = await activate(extensionContext as ExtensionContext);
   fixture.provider!.resolveWebviewView(view);
   context.after(async () => {
