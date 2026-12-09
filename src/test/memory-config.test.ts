@@ -121,3 +121,23 @@ test('configuration refuses without a workspace folder', async () => {
   await view.show();
   assert.match(fixture.warnings[0]?.message ?? '', /Open a workspace folder/);
 });
+
+test('enabling auto-retain discloses that automatic writes bypass the approval card', async () => {
+  reset();
+  fixture.roots = [workspace];
+  fixture.configuration.set('omp.memory.policy', 'inherit');
+  fixture.quickPicks = ['project', 'inherit', 'on'];
+  fixture.approval = 'Apply for new sessions';
+  const view = new MemoryConfigurator({
+    presentation: () => ({ effective: 'mnemopi', autoRetain: false }) as never,
+    connected: () => true,
+    reconnect: async () => {},
+  });
+  await view.show();
+  assert.equal(fixture.configuration.get('omp.memory.autoRetain'), true);
+  assert.match(fixture.warnings[0]?.detail ?? '', /without a per-write approval card/);
+  assert.match(
+    fixture.warnings[0]?.detail ?? '',
+    /Manual retain and memory_edit calls still prompt/,
+  );
+});

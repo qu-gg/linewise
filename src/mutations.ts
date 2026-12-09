@@ -12,6 +12,7 @@ import { taskRequest } from './task-policy.js';
 import { fetchRequest } from './fetch-policy.js';
 import { codeActionRequest } from './code-action-policy.js';
 import { notebookRequest } from './notebook-policy.js';
+import { memoryWriteRequest } from './memory-write-policy.js';
 
 export const mutationCommand = 'vs-omp-mutation';
 export function permissionInput(input: Record<string, unknown>): string | undefined {
@@ -39,6 +40,7 @@ export const mutationSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('questions'), request: questionRequest }).strict(),
   z.object({ op: z.literal('editor'), request: editorRequest }).strict(),
   z.object({ op: z.literal('shell'), request: shellRequest }).strict(),
+  z.object({ op: z.literal('memory'), request: memoryWriteRequest }).strict(),
   z.object({ op: z.literal('access'), path: target }).strict(),
   z.object({ op: z.literal('read'), path: target }).strict(),
   z

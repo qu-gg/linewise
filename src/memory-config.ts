@@ -75,6 +75,32 @@ function autoLabel(value: 'inherit' | true | false): string {
   return value === 'inherit' ? 'inherit' : value ? 'on' : 'off';
 }
 
+function applyDetail(
+  policy: MemoryPolicy,
+  autoRecall: 'inherit' | true | false,
+  autoRetain: 'inherit' | true | false,
+  presentation: MemoryPresentation | undefined,
+): string {
+  const ui = policyUi[policy];
+  const mnemopi =
+    ['project', 'project-shared', 'profile-shared'].includes(policy) ||
+    (policy === 'inherit' && presentation?.effective === 'mnemopi');
+  const automaticRetain =
+    mnemopi &&
+    (autoRetain === true || (autoRetain === 'inherit' && presentation?.autoRetain === true));
+  return [
+    `${ui.label}: ${ui.detail}`,
+    ...(ui.warning ? [ui.warning] : []),
+    `Auto-recall: ${autoLabel(autoRecall)}. Auto-retain: ${autoLabel(autoRetain)}.`,
+    ...(automaticRetain
+      ? [
+          'Automatic retain writes completed-turn summaries without a per-write approval card. Manual retain and memory_edit calls still prompt, and Skip writes nothing.',
+        ]
+      : []),
+    'This applies to new or reconnected sessions and does not rewrite OMP user/global configuration.',
+  ].join('\n\n');
+}
+
 export class MemoryConfigurator {
   constructor(private readonly host: MemoryConfigHost) {}
 
@@ -134,13 +160,7 @@ export class MemoryConfigurator {
     autoRecall: 'inherit' | true | false,
     autoRetain: 'inherit' | true | false,
   ): Promise<void> {
-    const ui = policyUi[policy];
-    const detail = [
-      `${ui.label}: ${ui.detail}`,
-      ...(ui.warning ? [ui.warning] : []),
-      `Auto-recall: ${autoLabel(autoRecall)}. Auto-retain: ${autoLabel(autoRetain)}.`,
-      'This applies to new or reconnected sessions and does not rewrite OMP user/global configuration.',
-    ].join('\n\n');
+    const detail = applyDetail(policy, autoRecall, autoRetain, this.host.presentation());
     const connected = this.host.connected();
     const choices = connected ? ['Apply and reconnect', 'Apply for new sessions'] : ['Apply'];
     const apply = await vscode.window.showWarningMessage(
@@ -192,7 +212,14 @@ export class MemoryConfigurator {
     const current = autoOf(config.get(key, 'inherit'));
     const picks: AutoPick[] = [
       { value: 'inherit', label: 'Inherit OMP setting', description: 'No workspace override' },
-      { value: 'on', label: 'On', description: 'Enable for Mnemopi-backed sessions' },
+      {
+        value: 'on',
+        label: 'On',
+        description:
+          key === 'autoRetain'
+            ? 'Enable; automatic writes bypass per-write approval cards'
+            : 'Enable for Mnemopi-backed sessions',
+      },
       { value: 'off', label: 'Off', description: 'Disable for Mnemopi-backed sessions' },
     ];
     const picked = await vscode.window.showQuickPick(picks, {

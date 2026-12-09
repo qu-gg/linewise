@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ApprovalDecision, ApprovalGrant } from './review-types.js';
 
 export interface ApprovalPrompt {
-  kind: 'command' | 'file';
+  kind: 'command' | 'file' | 'memory';
   title: string;
   summary: string;
   details: string;

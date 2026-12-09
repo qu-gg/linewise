@@ -60,13 +60,20 @@ function approvalOptions(pending, id, icon, escape) {
       ? [menuItem('settings', 'settings-gear', 'Configure Command Rules...', id, icon)]
       : []),
   ];
-  const items = pending.kind === 'command' ? command : fileGrantItems(pending, id, icon, escape);
+  const items =
+    pending.kind === 'command'
+      ? command
+      : pending.kind === 'file'
+        ? fileGrantItems(pending, id, icon, escape)
+        : [];
   if (!items.length) return '';
   const optionsId = `approval-options-${id}`;
   return `<button type="button" class="icon-button" id="approval-menu-${id}" data-approval="menu" aria-label="Approval Options" title="Approval Options" aria-haspopup="menu" aria-controls="${optionsId}" aria-expanded="false">${icon('chevron-down')}</button><div class="approval-menu" role="menu" id="${optionsId}" aria-label="Approval Options" hidden>${items.join('')}</div>`;
 }
 
 function approvalPreview(pending, escape, icon) {
+  if (pending.kind === 'memory')
+    return `<pre class="approval-command"><code>${escape(pending.summary)}</code></pre>`;
   return pending.kind === 'command'
     ? `<pre class="approval-command"><code>${escape(pending.summary)}</code></pre>`
     : `<div class="approval-file">${icon('file')}<span>${escape(pending.summary)}</span></div>${pending.destination ? `<div class="approval-file">${icon('arrow-right')}<span>${escape(pending.destination)}</span></div>` : ''}`;
@@ -114,10 +121,13 @@ function approvalMeta(state, pending, escape, icon) {
   return `<div class="approval-meta">${icon('vm')}<span>${escape(state.host ?? 'Local')}</span>${cwd}</div>`;
 }
 
+function acceptsKind(pending, kind) {
+  return pending.kind === kind || (kind === 'command' && pending.kind === 'memory');
+}
 export function approvalCard(state, { escape, icon }, kind) {
   const pending = state.approval;
   if (display.id !== pending?.id) display = { id: pending?.id };
-  if (!pending || pending.kind !== kind) return '';
+  if (!pending || !acceptsKind(pending, kind)) return '';
   const id = escape(pending.id);
   const title = escape(pending.title);
   const decisions = `<div class="approval-decisions"${display.confirm ? ' hidden' : ''}><div class="approval-split"><button type="button" class="approval-allow" id="approval-allow-${id}" data-approval="allow">Allow Once</button>${approvalOptions(pending, id, icon, escape)}</div><button type="button" class="approval-skip" id="approval-skip-${id}" data-approval="skip">Skip</button></div>${grantConfirm(pending, id)}`;

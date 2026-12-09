@@ -385,3 +385,33 @@ test('browser session grants need confirmation and never send on cancel or escap
   choose('menu');
   assert.equal(messages.length, 1);
 });
+
+test('memory cards show a one-time decision without a grant menu', () => {
+  const memory = {
+    ...command,
+    id: 'memory-request',
+    kind: 'memory',
+    title: 'Allow Memory Changes?',
+    summary: 'retain · 1 item',
+    details: 'Backend: mnemopi\n\nScope: per-project',
+    notice: 'Memory persists across conversations. Allow applies once; Skip writes nothing.',
+    configurable: false,
+  };
+  update({ busy: true, approval: memory });
+  assert.ok(element('.approval-card').closest('.transcript'));
+  assert.equal(dom.window.document.querySelector('.approval-menu'), null);
+  assert.match(element('.approval-command').textContent!, /retain · 1 item/);
+  assert.match(element('.approval-notice').textContent!, /persists across conversations/);
+  choose('allow');
+  assert.deepEqual(messages, [{ v: 1, type: 'approval', id: 'memory-request', decision: 'allow' }]);
+  update({ approval: { ...memory, id: 'memory-skip' } });
+  choose('skip');
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'approval',
+    id: 'memory-skip',
+    decision: 'skip',
+  });
+  choose('allow');
+  assert.equal(messages.length, 2);
+});

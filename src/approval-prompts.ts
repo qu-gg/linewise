@@ -6,6 +6,8 @@ import type { Approval, FileGrant, FileOperation } from './review-types.js';
 import { insidePath } from './review-types.js';
 import type { TerminalCommand } from './terminal.js';
 import type { BrowserRequest } from './browser-policy.js';
+import type { MemoryWriteRequest } from './memory-write-policy.js';
+import type { MemoryPresentation } from './memory-status.js';
 
 export function visible(text: string): string {
   return text.replace(/[\p{Cc}\p{Cf}]/gu, (character) => {
@@ -152,5 +154,68 @@ export function fileApproval(
       underTemp && grants.includes('temp-write-session') && root !== undefined
         ? visible(root)
         : undefined,
+  };
+}
+
+function retainApproval(
+  request: Extract<MemoryWriteRequest, { tool: 'retain' }>,
+  base: string[],
+): { summary: string; details: string[] } {
+  const count = request.items.length;
+  return {
+    summary: `retain · ${count} ${count === 1 ? 'item' : 'items'}`,
+    details: [
+      ...base,
+      `Operation: retain ${count} item${count === 1 ? '' : 's'}`,
+      ...request.items
+        .slice(0, 4)
+        .map((item, index) =>
+          [
+            `Item ${index + 1}${item.scope ? ` · ${item.scope}` : ''}:`,
+            visible(item.content.slice(0, 1200)),
+            ...(item.context ? [`Context: ${visible(item.context.slice(0, 300))}`] : []),
+          ].join('\n'),
+        ),
+      ...(count > 4 ? [`${count - 4} more item(s) are included in this approved batch.`] : []),
+    ],
+  };
+}
+
+function editApproval(
+  request: Extract<MemoryWriteRequest, { tool: 'memory_edit' }>,
+  base: string[],
+): { summary: string; details: string[] } {
+  return {
+    summary: `memory_edit ${request.op} · ${visible(request.id)}`,
+    details: [
+      ...base,
+      `Operation: memory_edit ${request.op}`,
+      `Memory id: ${visible(request.id)}`,
+      ...(request.replacement_id ? [`Replacement id: ${visible(request.replacement_id)}`] : []),
+      ...(request.importance === undefined ? [] : [`Importance: ${request.importance}`]),
+      ...(request.content === undefined
+        ? []
+        : [`Replacement content:\n${visible(request.content.slice(0, 2400))}`]),
+    ],
+  };
+}
+
+export function memoryApproval(
+  request: MemoryWriteRequest,
+  memory?: MemoryPresentation,
+): ApprovalPrompt {
+  const backend = memory?.effective ?? 'unknown';
+  const scope = memory?.scope ?? 'unspecified';
+  const base = [`Backend: ${visible(backend)}`, `Scope: ${visible(scope)}`];
+  const preview =
+    request.tool === 'retain' ? retainApproval(request, base) : editApproval(request, base);
+  return {
+    kind: 'memory',
+    title: 'Allow Memory Changes?',
+    summary: preview.summary,
+    details: preview.details.join('\n\n'),
+    notice:
+      'Memory persists across conversations. Allow applies once; Skip writes nothing. Writes are not undone by Stop, conversation rewind, file review or browser revocation. Read-only recall and view actions do not prompt.',
+    configurable: false,
   };
 }

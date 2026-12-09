@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { browserApproval, commandApproval, fileApproval, visible } from '../approval-prompts.js';
+import {
+  browserApproval,
+  commandApproval,
+  fileApproval,
+  memoryApproval,
+  visible,
+} from '../approval-prompts.js';
 import { canonicalTempRoot } from '../path-guard.js';
 
 test('command cards show shell scripts without changing exact execution details', () => {
@@ -160,4 +166,52 @@ test('browser cards offer only the browser session grant and state the sandbox l
   assert.match(card.notice, /not an OS or network sandbox/);
   assert.match(card.notice, /submit forms/);
   assert.match(card.notice, /Close Owned Browser/);
+});
+
+test('memory cards name the operation, backend, scope and bounded content', () => {
+  const memory = {
+    requested: 'mnemopi',
+    effective: 'mnemopi',
+    source: 'workspace',
+    available: true,
+    scope: 'per-project',
+    autoRetain: false,
+    tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+  } as const;
+  const retain = memoryApproval(
+    { tool: 'retain', items: [{ content: 'save this\u0007 secret', context: 'context' }] },
+    memory,
+  );
+  assert.equal(retain.kind, 'memory');
+  assert.equal(retain.configurable, false);
+  assert.match(retain.summary, /retain · 1 item/);
+  assert.match(retain.details, /Backend: mnemopi/);
+  assert.match(retain.details, /Scope: per-project/);
+  assert.match(retain.details, /save this\\u0007 secret/);
+  assert.match(retain.details, /Context: context/);
+  assert.match(retain.notice, /persists across conversations/);
+  assert.match(retain.notice, /not undone by Stop/);
+
+  const edit = memoryApproval(
+    {
+      tool: 'memory_edit',
+      op: 'update',
+      id: 'abc123',
+      content: 'replacement',
+      importance: 0.5,
+    },
+    memory,
+  );
+  assert.match(edit.summary, /memory_edit update · abc123/);
+  assert.match(edit.details, /Importance: 0.5/);
+  assert.match(edit.details, /Replacement content:\nreplacement/);
+
+  const batch = memoryApproval(
+    {
+      tool: 'retain',
+      items: Array.from({ length: 6 }, (_, index) => ({ content: `item ${index}` })),
+    },
+    memory,
+  );
+  assert.match(batch.details, /2 more item\(s\)/);
 });
