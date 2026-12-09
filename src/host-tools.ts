@@ -73,6 +73,7 @@ export class HostTools {
     private readonly grants?: SessionGrants,
     private readonly onChildren: (turnId: string, children: ChildEntry[]) => void = () => {},
     private readonly memory?: MemoryPresentation,
+    private readonly showBrowser?: () => Promise<void>,
   ) {}
   begin(scope: ToolScope): void {
     setNodeRuntimeMode(this.nodeRuntime());
@@ -334,7 +335,16 @@ export class HostTools {
     scope.reads.add(target);
     return null;
   }
-  private browser(scope: ActiveScope, request: BrowserRequest): Promise<string> {
+  private async browser(scope: ActiveScope, request: BrowserRequest): Promise<string> {
+    if (request.action === 'show') {
+      if (!this.showBrowser) throw new Error('The owned browser view is unavailable in this host.');
+      this.assertCurrent(scope);
+      await this.showBrowser();
+      const url = this.browsers.currentUrl();
+      return url
+        ? `Owned browser view opened in the active editor group for ${url}.`
+        : 'Owned browser view opened in the active editor group; this session has no open page.';
+    }
     const config = vscode.workspace
       .getConfiguration('omp')
       .inspect<string>('browser.executablePath');

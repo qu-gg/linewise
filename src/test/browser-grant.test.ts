@@ -31,15 +31,15 @@ async function harness(context: TestContext) {
     else process.env.VS_OMP_ARTIFACTS_ROOT = previous;
   });
   process.env.VS_OMP_ARTIFACTS_ROOT = privateRoot;
+  const invokeTextWith = (signal: AbortSignal) => async (input: unknown) =>
+    (
+      (await tool.execute(randomUUID(), input, signal, undefined, {
+        cwd,
+        sessionManager: { getSessionId: () => 'browser-grant' },
+      })) as { content: { text?: string }[] }
+    ).content[0]!.text!;
   const invokeWith = (signal: AbortSignal) => async (input: unknown) =>
-    JSON.parse(
-      (
-        (await tool.execute(randomUUID(), input, signal, undefined, {
-          cwd,
-          sessionManager: { getSessionId: () => 'browser-grant' },
-        })) as { content: { text?: string }[] }
-      ).content[0]!.text!,
-    ) as { pageId: string };
+    JSON.parse(await invokeTextWith(signal)(input)) as { pageId: string };
   const scopeWith = (signal: AbortSignal) => () => ({
     sessionId: 'browser-grant',
     owner: 'browser-grant-owner',
@@ -47,7 +47,7 @@ async function harness(context: TestContext) {
     signal,
     valid: () => true,
   });
-  return { state, privateRoot, invokeWith, scopeWith };
+  return { state, privateRoot, invokeWith, invokeTextWith, scopeWith };
 }
 
 test('browser session grants suppress later cards and Close Owned Browser revokes them', async (context) => {
@@ -119,5 +119,38 @@ test('YOLO skips browser cards while Allow All still prompts', async (context) =
   assert.equal(approvals.length, 1);
   assert.equal(grants.browserAllowed(), false);
   abort.abort(new Error('Stopped YOLO browser test'));
+  await tools.finish();
+});
+
+test('browser show opens the owned browser view without a page or consent card', async (context) => {
+  const { privateRoot, invokeTextWith, scopeWith } = await harness(context);
+  const abort = new AbortController();
+  const invoke = invokeTextWith(abort.signal);
+  const approvals: string[] = [];
+  let shown = 0;
+  const tools = new HostTools(
+    { normalize: noWrites },
+    { read: async () => '', write: noWrites },
+    path.join(privateRoot, 'mutations'),
+    async (prompt) => {
+      approvals.push(prompt.title);
+      return true;
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    async () => {
+      shown += 1;
+    },
+  );
+  const scope = scopeWith(abort.signal);
+  await tools.run(scope(), async () => {
+    assert.match(await invoke({ action: 'show' }), /no open page/);
+  });
+  assert.equal(shown, 1);
+  assert.deepEqual(approvals, []);
+  assert.equal(tools.browserUrl(), undefined);
+  abort.abort(new Error('Stopped show test'));
   await tools.finish();
 });

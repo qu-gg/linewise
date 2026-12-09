@@ -61,6 +61,7 @@ export interface SessionControllerHost {
   focusVersion(): number;
   focused(controller: SessionController): void;
   closed(controller: SessionController): void;
+  showBrowser(controller: SessionController): Promise<void>;
 }
 
 export class SessionController extends HostOperations {
@@ -355,6 +356,7 @@ export class SessionController extends HostOperations {
       grants: this.grants,
       children: (turnId, children) =>
         setTurnChildren(turnId, children, this.currentTurn, this.session(), () => this.publish()),
+      showBrowser: () => this.host.showBrowser(this),
       update: (notification) => this.update(notification),
       closed: (closed, owned) => this.clientClosed(closed, owned),
       setClient: (client, tools) => {
