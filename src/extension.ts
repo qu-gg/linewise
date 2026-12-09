@@ -64,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext) {
     vscode.window.registerWebviewViewProvider('omp.chat', application),
   );
   registerHostCommands(context, output, application);
+  if (context.extensionMode !== vscode.ExtensionMode.Test) void application.offerMemorySetup();
   return {
     status: () => application?.snapshot(),
     ...testSurface(context, storage, application, application.attach),
@@ -111,6 +112,8 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     presentation: () => this.current()?.memoryPresentation,
     connected: () => this.current()?.status().connected === true,
     reconnect: () => this.connect(false),
+    dismissed: () => this.context.workspaceState.get('omp.memory.setupDismissed', false),
+    dismiss: async () => this.context.workspaceState.update('omp.memory.setupDismissed', true),
   });
 
   protected operationStarted(_kind: Operation): void {
@@ -415,8 +418,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   };
 
   showMemories = (): Promise<void> => this.memoryInspector.show();
-
   configureMemory = (): Promise<void> => this.memoryConfigurator.show();
+
+  offerMemorySetup = (): Promise<void> => this.memoryConfigurator.offer();
 
   async preflight(): Promise<void> {
     return this.view.preflight(
@@ -442,6 +446,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     this.view.chat.dispose();
     this.performance.dispose();
     this.memoryInspector.dispose();
+    this.memoryConfigurator.dispose();
     this.browserView.dispose();
     this.operation = { kind: 'shutdown' };
     const results = await Promise.allSettled(

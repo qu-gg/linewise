@@ -1,82 +1,71 @@
 import * as vscode from 'vscode';
 import { MEMORY_POLICIES, type MemoryPolicy } from './memory-policy.js';
 import type { MemoryPresentation } from './memory-status.js';
-
-interface PolicyPick extends vscode.QuickPickItem {
-  value: MemoryPolicy;
-}
-
-interface AutoPick extends vscode.QuickPickItem {
-  value: 'inherit' | 'on' | 'off';
-}
+import {
+  MemorySettingsPanel,
+  type MemoryAuto,
+  type MemorySettingsPanelState,
+  type MemorySettingsSelection,
+} from './memory-settings-panel.js';
 
 export interface MemoryConfigHost {
   presentation(): MemoryPresentation | undefined;
   connected(): boolean;
   reconnect(): Promise<void>;
+  dismissed?(): boolean;
+  dismiss?(): Promise<void>;
 }
 
-const policyUi: Record<
-  MemoryPolicy,
-  { label: string; description: string; detail: string; warning?: string }
-> = {
-  inherit: {
-    label: 'Inherit OMP configuration',
-    description: 'No workspace override',
-    detail: 'Use OMP memory.backend and mnemopi.* values.',
-  },
-  off: {
-    label: 'Off',
-    description: 'True disabled state',
-    detail: 'No memory backend and no memory tools for new sessions.',
-  },
-  project: {
-    label: 'Project',
-    description: 'Mnemopi · per-project',
-    detail: 'Isolated project bank. No global reads and no global writes.',
-  },
-  'project-shared': {
-    label: 'Project + shared reading',
-    description: 'Mnemopi · per-project-tagged',
-    detail: 'Project-local writes with tagged global recall. Shared standards are read-only.',
-  },
-  'profile-shared': {
-    label: 'Profile shared',
-    description: 'Mnemopi · global',
-    detail: 'One shared Mnemopi bank across the active OMP profile.',
-  },
-  'local-files': {
-    label: 'Local files',
-    description: 'Local backend · not workspace-isolated',
-    detail: 'File-backed OMP memory shared across the active OMP profile.',
-    warning: 'Local files are shared across this OMP profile, not isolated per workspace.',
-  },
+const policyLabels: Record<MemoryPolicy, string> = {
+  inherit: 'OMP settings',
+  off: 'Off',
+  project: 'Project only',
+  'project-shared': 'Project + shared reference library',
+  'profile-shared': 'Shared across this OMP profile',
+  'local-files': 'Local files',
 };
-
-const policyOrder: MemoryPolicy[] = [
-  'inherit',
-  'off',
-  'project',
-  'project-shared',
-  'profile-shared',
-  'local-files',
-];
 
 function policyOf(value: unknown): MemoryPolicy {
   return MEMORY_POLICIES.includes(value as MemoryPolicy) ? (value as MemoryPolicy) : 'inherit';
 }
 
-function autoOf(value: unknown): 'inherit' | true | false {
+function autoOf(value: unknown): MemoryAuto {
   if (value === true || value === false) return value;
   return 'inherit';
 }
 
-function autoLabel(value: 'inherit' | true | false): string {
-  return value === 'inherit' ? 'inherit' : value ? 'on' : 'off';
+function automations(settings: { autoRecall?: unknown; autoRetain?: unknown }) {
+  return {
+    autoRecall: autoOf(settings.autoRecall),
+    autoRetain: autoOf(settings.autoRetain),
+  };
+}
+
+function effectiveText(presentation: MemoryPresentation | undefined): string {
+  if (!presentation) return 'No active session. These settings apply to the next connection.';
+  const state = presentation.available ? presentation.effective : 'Unavailable';
+  const parts = [`Effective: ${state}`, `source: ${presentation.source}`];
+  if (presentation.scope) parts.push(`scope: ${presentation.scope}`);
+  if (presentation.autoRecall !== undefined)
+    parts.push(`recall: ${presentation.autoRecall ? 'on' : 'off'}`);
+  if (presentation.autoRetain !== undefined)
+    parts.push(`retain: ${presentation.autoRetain ? 'on' : 'off'}`);
+  return parts.join(' · ');
 }
 
 export class MemoryConfigurator {
-  constructor(private readonly host: MemoryConfigHost) {}
+  private readonly panel: MemorySettingsPanel;
+
+  constructor(private readonly host: MemoryConfigHost) {
+    this.panel = new MemorySettingsPanel(
+      (selection) => this.apply(selection),
+      () => this.panel.dispose(),
+      async () => {
+        this.panel.dispose();
+        await vscode.commands.executeCommand('omp.showMemories');
+      },
+    );
+  }
 
   show = async (): Promise<void> => {
     if (!vscode.workspace.workspaceFolders?.length) {
@@ -85,122 +74,107 @@ export class MemoryConfigurator {
       );
       return;
     }
-    const config = vscode.workspace.getConfiguration('omp.memory');
-    const policy = await this.initialPolicy(config);
-    if (!policy) return;
-    const autoRecall = await this.pickAuto(config, 'autoRecall', 'Automatic recall');
-    if (autoRecall === undefined) return;
-    const autoRetain = await this.pickAuto(config, 'autoRetain', 'Automatic retain');
-    if (autoRetain === undefined) return;
-    await this.apply(config, policy, autoRecall, autoRetain);
+    this.panel.show(this.state());
   };
 
-  private async initialPolicy(
-    config: vscode.WorkspaceConfiguration,
-  ): Promise<MemoryPolicy | undefined> {
+  offer = async (): Promise<void> => {
+    if (!vscode.workspace.workspaceFolders?.length || this.host.dismissed?.() || this.configured())
+      return;
+    const picked = await vscode.window.showInformationMessage(
+      'Linewise can remember useful context for this workspace.',
+      'Set up memory',
+      'Use OMP defaults',
+      'Not now',
+    );
+    if (picked === 'Set up memory') return this.panel.show(this.state());
+    if (picked === 'Use OMP defaults') return this.useOmpDefaults();
+    if (picked === 'Not now') await this.host.dismiss?.();
+  };
+
+  private configured(): boolean {
+    const inspected = vscode.workspace.getConfiguration('omp.memory').inspect('policy');
+    return inspected?.workspaceValue !== undefined || inspected?.globalValue !== undefined;
+  }
+
+  private async useOmpDefaults(): Promise<void> {
+    const config = vscode.workspace.getConfiguration('omp.memory');
+    await config.update('policy', 'inherit', vscode.ConfigurationTarget.Workspace);
+    await config.update('autoRecall', 'inherit', vscode.ConfigurationTarget.Workspace);
+    await config.update('autoRetain', 'inherit', vscode.ConfigurationTarget.Workspace);
+  }
+
+  dispose(): void {
+    this.panel.dispose();
+  }
+
+  private state(): MemorySettingsPanelState {
+    const config = vscode.workspace.getConfiguration('omp.memory');
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.name ?? 'this workspace';
     const inspected = config.inspect('policy');
-    const explicit =
-      inspected?.workspaceValue !== undefined || inspected?.globalValue !== undefined;
-    if (explicit) return this.pickPolicy(policyOf(config.get('policy', 'inherit')));
-    const enable = await vscode.window.showInformationMessage(
-      'Enable memory for this workspace?',
-      {
-        modal: true,
-        detail:
-          'Project uses an isolated Mnemopi bank. Choose “Use OMP Configuration” to preserve OMP memory settings without a workspace override, or Off to disable memory.',
-      },
-      'Enable Project',
-      'Use OMP Configuration',
-      'Off',
-    );
-    if (!enable) return undefined;
-    if (enable === 'Enable Project') return 'project';
-    await config.update(
-      'policy',
-      enable === 'Off' ? 'off' : 'inherit',
-      vscode.ConfigurationTarget.Workspace,
-    );
-    await vscode.window.showInformationMessage(
-      enable === 'Off'
-        ? 'Linewise memory is off for new sessions.'
-        : 'Linewise memory will inherit OMP configuration.',
-    );
-    return undefined;
+    const firstRun =
+      inspected?.workspaceValue === undefined && inspected?.globalValue === undefined;
+    const auto = firstRun
+      ? { autoRecall: true as const, autoRetain: true as const }
+      : automations({
+          autoRecall: config.get('autoRecall', 'inherit'),
+          autoRetain: config.get('autoRetain', 'inherit'),
+        });
+    return {
+      workspace,
+      policy: firstRun ? 'project' : policyOf(config.get('policy', 'inherit')),
+      ...auto,
+      effective: effectiveText(this.host.presentation()),
+      connected: this.host.connected(),
+    };
   }
 
   private async apply(
-    config: vscode.WorkspaceConfiguration,
-    policy: MemoryPolicy,
-    autoRecall: 'inherit' | true | false,
-    autoRetain: 'inherit' | true | false,
-  ): Promise<void> {
-    const ui = policyUi[policy];
-    const detail = [
-      `${ui.label}: ${ui.detail}`,
-      ...(ui.warning ? [ui.warning] : []),
-      `Auto-recall: ${autoLabel(autoRecall)}. Auto-retain: ${autoLabel(autoRetain)}.`,
-      'This applies to new or reconnected sessions and does not rewrite OMP user/global configuration.',
-    ].join('\n\n');
-    const connected = this.host.connected();
-    const choices = connected ? ['Apply and reconnect', 'Apply for new sessions'] : ['Apply'];
-    const apply = await vscode.window.showWarningMessage(
-      'Apply Linewise memory policy?',
-      { modal: true, detail },
-      ...choices,
-    );
-    if (!apply) return;
-    await config.update('policy', policy, vscode.ConfigurationTarget.Workspace);
-    await config.update('autoRecall', autoRecall, vscode.ConfigurationTarget.Workspace);
-    await config.update('autoRetain', autoRetain, vscode.ConfigurationTarget.Workspace);
-    if (apply === 'Apply and reconnect' && connected) await this.host.reconnect();
-    await vscode.window.showInformationMessage(
-      apply === 'Apply and reconnect'
-        ? 'Linewise memory policy applied and the session reconnected.'
-        : 'Linewise memory policy saved for new or reconnected sessions.',
-    );
+    picked: MemorySettingsSelection,
+  ): Promise<{ state: MemorySettingsPanelState; message: string } | undefined> {
+    if (!(await this.confirm(picked))) return undefined;
+    await this.save(picked);
+    const suffix = await this.reconnect();
+    return {
+      state: this.state(),
+      message:
+        picked.policy === 'off'
+          ? 'Memory is off for new or reconnected sessions.'
+          : `${policyLabels[picked.policy]} saved.${suffix}`,
+    };
   }
 
-  private async pickPolicy(current: MemoryPolicy): Promise<MemoryPolicy | undefined> {
-    const presentation = this.host.presentation();
-    const effective = presentation
-      ? `Effective: ${presentation.effective} from ${presentation.source}.`
-      : 'Connect a session to see the effective backend.';
-    const picks: PolicyPick[] = policyOrder.map((value) => ({
-      value,
-      label: policyUi[value].label,
-      description:
-        value === current
-          ? `Current · ${policyUi[value].description}`
-          : policyUi[value].description,
-      detail: policyUi[value].detail,
-    }));
-    const picked = await vscode.window.showQuickPick(picks, {
-      title: `Linewise Memory Policy — ${effective}`,
-      placeHolder: `Workspace policy (${policyUi[current].label})`,
-      matchOnDescription: true,
-      matchOnDetail: true,
-      ignoreFocusOut: true,
-    });
-    return picked?.value;
+  private async confirm(picked: MemorySettingsSelection): Promise<boolean> {
+    if (!['off', 'project-shared', 'profile-shared', 'local-files'].includes(picked.policy))
+      return true;
+    const off = picked.policy === 'off';
+    const label = off ? 'Turn off' : 'Use shared storage';
+    const confirm = await vscode.window.showWarningMessage(
+      off ? 'Turn off memory for this workspace?' : 'Use shared memory storage for this workspace?',
+      {
+        modal: true,
+        detail: off
+          ? 'New sessions will have no memory backend or memory tools.'
+          : 'Memories may be visible to other workspaces using this OMP profile.',
+      },
+      label,
+    );
+    return confirm === label;
   }
 
-  private async pickAuto(
-    config: vscode.WorkspaceConfiguration,
-    key: 'autoRecall' | 'autoRetain',
-    title: string,
-  ): Promise<'inherit' | true | false | undefined> {
-    const current = autoOf(config.get(key, 'inherit'));
-    const picks: AutoPick[] = [
-      { value: 'inherit', label: 'Inherit OMP setting', description: 'No workspace override' },
-      { value: 'on', label: 'On', description: 'Enable for Mnemopi-backed sessions' },
-      { value: 'off', label: 'Off', description: 'Disable for Mnemopi-backed sessions' },
-    ];
-    const picked = await vscode.window.showQuickPick(picks, {
-      title: `Linewise Memory — ${title}`,
-      placeHolder: `Current: ${autoLabel(current)}`,
-      ignoreFocusOut: true,
-    });
-    if (!picked) return undefined;
-    return picked.value === 'inherit' ? 'inherit' : picked.value === 'on';
+  private async save(picked: MemorySettingsSelection): Promise<void> {
+    const config = vscode.workspace.getConfiguration('omp.memory');
+    await config.update('policy', picked.policy, vscode.ConfigurationTarget.Workspace);
+    await config.update('autoRecall', picked.autoRecall, vscode.ConfigurationTarget.Workspace);
+    await config.update('autoRetain', picked.autoRetain, vscode.ConfigurationTarget.Workspace);
+  }
+
+  private async reconnect(): Promise<string> {
+    if (!this.host.connected()) return '';
+    try {
+      await this.host.reconnect();
+      return '';
+    } catch (error) {
+      return ` Reconnect failed: ${error instanceof Error ? error.message : String(error)}`;
+    }
   }
 }

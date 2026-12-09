@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { TestContext } from 'node:test';
 import { register } from 'node:module';
 import * as vscode from './vscode-fixture.js';
+import { installPanels, type PanelFixture } from './panel-harness.js';
 
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const { MemoryInspector } = await import('../memory-inspector.js');
@@ -64,44 +65,16 @@ function control(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function panels() {
-  const posted: Array<Record<string, unknown>> = [];
-  let receive: ((message: unknown) => void) | undefined;
-  let disposed: (() => void) | undefined;
-  let disposedCount = 0;
-  const panel = {
-    title: '',
-    webview: {
-      html: '',
-      postMessage: async (message: Record<string, unknown>) => {
-        posted.push(message);
-      },
-      onDidReceiveMessage: (handler: (message: unknown) => void) => {
-        receive = handler;
-        return { dispose() {} };
-      },
-    },
-    onDidDispose: (handler: () => void) => {
-      disposed = handler;
-      return { dispose() {} };
-    },
-    reveal() {},
-    dispose() {
-      disposedCount++;
-      disposed?.();
-    },
-  };
-  Object.assign(vscode.window as object, { createWebviewPanel: () => panel });
-  return {
-    posted,
-    ready: () => receive?.({ type: 'ready' }),
-    action: (action: string) => receive?.({ type: 'action', action }),
-    dispose: () => panel.dispose(),
-    disposed: () => disposedCount,
-  };
+function lastState(panel: PanelFixture) {
+  return (panel.webview.sent.at(-1) as { state: Record<string, unknown> }).state;
 }
 
-test('memory inspector reports an unavailable backend without opening a list', async (context: TestContext) => {
+async function settle() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+test('memory inspector reports an unavailable backend and opens settings when off', async (context: TestContext) => {
+  const panels = installPanels(context, vscode as never);
   const messages: string[] = [];
   context.mock.method(vscode.window, 'showInformationMessage', async (message: string) => {
     messages.push(message);
@@ -118,7 +91,9 @@ test('memory inspector reports an unavailable backend without opening a list', a
   );
   await inspector.show();
   assert.match(messages[0] ?? '', /start a session/);
+  assert.equal(panels.length, 0);
 
+  vscode.fixture.commandCalls.length = 0;
   const off = new MemoryInspector(
     control({
       identity: () => ({
@@ -128,27 +103,20 @@ test('memory inspector reports an unavailable backend without opening a list', a
         available: false,
         connected: true,
       }),
+      status: async () => ({ backend: 'off', active: false, writable: false, searchable: false }),
     }) as never,
   );
   await off.show();
-  assert.match(messages[1] ?? '', /off or unavailable/);
+  assert.deepEqual(vscode.fixture.commandCalls.at(-1)?.id, 'omp.configureMemory');
 });
 
-test('memory inspector searches, inspects, renders and forgets after confirmation', async (context: TestContext) => {
-  const panel = panels();
-  const calls: string[] = [];
-  context.mock.method(vscode.window, 'showInputBox', async () => 'query');
-  context.mock.method(vscode.window, 'showQuickPick', async () => {
-    const inspector = control();
-    return inspector
-      .search('query')
-      .then((items) => ({ label: items[0]!.content, item: items[0] }));
-  });
+test('memory inspector searches, inspects and acts inside one panel', async (context: TestContext) => {
+  const panels = installPanels(context, vscode as never);
   context.mock.method(vscode.window, 'showWarningMessage', async () => 'Forget');
   context.mock.method(vscode.window, 'showInformationMessage', async () => undefined);
-  const base = control();
+  const calls: string[] = [];
   const inspector = new MemoryInspector({
-    ...base,
+    ...control(),
     search: async (query: string) => {
       calls.push(`search:${query}`);
       return [item];
@@ -163,27 +131,38 @@ test('memory inspector searches, inspects, renders and forgets after confirmatio
     },
   });
   await inspector.show();
+  const [panel] = panels;
+  assert.ok(panel);
+  panel.receive({ type: 'ready' });
+  assert.equal(lastState(panel).searchable, true);
+  assert.match(String(lastState(panel).status), /Mnemopi/);
+
+  panel.receive({ type: 'search', query: 'query' });
+  await settle();
+  assert.deepEqual(calls, ['search:query']);
+  const results = lastState(panel).items as Array<{ id: string; label: string }>;
+  assert.equal(results[0]?.id, item.id);
+  assert.equal(results[0]?.label, item.content);
+
+  panel.receive({ type: 'select', id: item.id });
+  await settle();
   assert.deepEqual(calls, ['search:query', `inspect:${item.id}`]);
-  panel.ready();
-  assert.equal(panel.posted.length, 1);
-  const render = panel.posted[0]!;
-  assert.equal(render.content, item.content);
+  const detail = lastState(panel).detail as { content: string; metadata: Array<[string, string]> };
+  assert.equal(detail.content, item.content);
   assert.equal(
-    (render.metadata as Array<[string, string]>).some(([key]) => key === 'ID'),
+    detail.metadata.some(([key]) => key === 'ID'),
     true,
   );
-  panel.action('forget');
-  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  panel.receive({ type: 'action', action: 'forget' });
+  await settle();
   assert.deepEqual(calls, ['search:query', `inspect:${item.id}`, `forget:${item.id}`]);
-  assert.equal(panel.disposed(), 1);
+  assert.match(String(lastState(panel).message), /Memory forgotten/);
 });
 
-test('memory inspector closes the panel when the session identity changes', async (context: TestContext) => {
-  const panel = panels();
+test('memory inspector opens settings from the panel and closes on identity change', async (context: TestContext) => {
+  const panels = installPanels(context, vscode as never);
   let session = 'session-1';
-  context.mock.method(vscode.window, 'showInputBox', async () => 'query');
-  context.mock.method(vscode.window, 'showQuickPick', async () => ({ label: item.content, item }));
-  context.mock.method(vscode.window, 'showInformationMessage', async () => undefined);
   const inspector = new MemoryInspector({
     ...control(),
     identity: () => ({
@@ -195,21 +174,23 @@ test('memory inspector closes the panel when the session identity changes', asyn
     }),
   });
   await inspector.show();
-  assert.equal(panel.disposed(), 0);
+  const [first] = panels;
+  assert.ok(first);
+  first.receive({ type: 'settings' });
+  await settle();
+  assert.equal(vscode.fixture.commandCalls.at(-1)?.id, 'omp.configureMemory');
+
   session = 'session-2';
   inspector.revalidate();
-  assert.equal(panel.disposed(), 1);
+  await inspector.show();
+  assert.equal(panels.length, 2);
 });
 
-test('memory inspector lists local artifacts and clears after destructive confirmation', async (context: TestContext) => {
-  const panel = panels();
-  const calls: string[] = [];
-  context.mock.method(vscode.window, 'showQuickPick', async () => ({
-    label: 'MEMORY.md',
-    file: { name: 'MEMORY.md', bytes: 2, content: '# Memory' },
-  }));
+test('memory inspector lists local artifacts and clears from the panel', async (context: TestContext) => {
+  const panels = installPanels(context, vscode as never);
   context.mock.method(vscode.window, 'showWarningMessage', async () => 'Clear Memory');
   context.mock.method(vscode.window, 'showInformationMessage', async () => undefined);
+  const calls: string[] = [];
   const inspector = new MemoryInspector({
     ...control(),
     status: async () =>
@@ -229,78 +210,41 @@ test('memory inspector lists local artifacts and clears after destructive confir
     },
   });
   await inspector.show();
+  const [panel] = panels;
+  assert.ok(panel);
+  panel.receive({ type: 'ready' });
   assert.deepEqual(calls, ['files']);
-  panel.ready();
-  assert.equal(panel.posted.length, 1);
-  assert.equal(panel.posted[0]!.subtitle, 'File-backed local memory artifact');
-  panel.action('clear');
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(lastState(panel).searchable, false);
+  const items = lastState(panel).items as Array<{ id: string }>;
+  assert.equal(items[0]?.id, 'MEMORY.md');
+
+  panel.receive({ type: 'select', id: 'MEMORY.md' });
+  await settle();
+  assert.match(String((lastState(panel).detail as { subtitle: string }).subtitle), /File-backed/);
+  panel.receive({ type: 'action', action: 'clear' });
+  await settle();
   assert.deepEqual(calls, ['files', 'clear']);
 });
 
-test('memory inspector validates and reports invalidate failures', async (context: TestContext) => {
-  const panel = panels();
-  const calls: string[] = [];
-  const inputs = ['query', 'query', 'replacement-id'];
-  context.mock.method(vscode.window, 'showInputBox', async () => inputs.shift());
-  context.mock.method(vscode.window, 'showQuickPick', async () => ({ label: 'row', item }));
+test('memory inspector reports invalidate failures inside the panel', async (context: TestContext) => {
+  const panels = installPanels(context, vscode as never);
+  context.mock.method(vscode.window, 'showInputBox', async () => 'replacement-id');
   context.mock.method(vscode.window, 'showWarningMessage', async () => 'Invalidate');
-  context.mock.method(vscode.window, 'showInformationMessage', async () => undefined);
-  const errors: string[] = [];
-  context.mock.method(vscode.window, 'showErrorMessage', async (message: string) => {
-    errors.push(message);
-  });
   const inspector = new MemoryInspector({
     ...control(),
-    invalidate: async (id: string, replacement?: string) => {
-      calls.push(`invalidate:${id}:${replacement ?? ''}`);
-      if (replacement) throw new Error('replacement failed');
-      return { status: 'invalidated' };
+    invalidate: async () => {
+      throw new Error('replacement failed');
     },
   });
   await inspector.show();
-  panel.ready();
-  panel.action('invalidate');
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(calls, [`invalidate:${item.id}:`]);
-
-  const replacement = panels();
-  await inspector.show();
-  replacement.ready();
-  replacement.action('invalidate-replacement');
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(errors, ['replacement failed']);
-});
-
-test('memory inspector explains missing state without opening a panel', async (context: TestContext) => {
-  const messages: string[] = [];
-  context.mock.method(vscode.window, 'showInformationMessage', async (message: string) => {
-    messages.push(message);
-  });
-  context.mock.method(vscode.window, 'showInputBox', async () => 'missing');
-  context.mock.method(vscode.window, 'showQuickPick', async () => undefined);
-  const inactive = new MemoryInspector({
-    ...control(),
-    status: async () =>
-      ({
-        backend: 'mnemopi',
-        active: false,
-        writable: false,
-        searchable: false,
-        message: 'Off',
-      }) as never,
-  });
-  await inactive.show();
-  assert.match(messages[0] ?? '', /Off/);
-
-  const empty = new MemoryInspector({
-    ...control(),
-    search: async () => [],
-  });
-  await empty.show();
-  assert.match(messages[1] ?? '', /No memories matched/);
-
-  const cancelled = new MemoryInspector({ ...control() });
-  await cancelled.show();
-  cancelled.revalidate();
+  const [panel] = panels;
+  assert.ok(panel);
+  panel.receive({ type: 'ready' });
+  panel.receive({ type: 'search', query: 'query' });
+  await settle();
+  panel.receive({ type: 'select', id: item.id });
+  await settle();
+  panel.receive({ type: 'action', action: 'invalidate-replacement' });
+  await settle();
+  assert.equal(lastState(panel).message, 'replacement failed');
 });
