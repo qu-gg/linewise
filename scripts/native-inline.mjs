@@ -80,6 +80,13 @@ export async function driveInlineReview(page, workspace, output, capture) {
   assert.ok((await inline.locator('.overview-marker.added').count()) > 0);
   assert.ok((await inline.locator('.overview-marker.removed').count()) > 0);
   await inline.locator('.overview-thumb').waitFor({ state: 'visible' });
+  await inline.locator('#review-header').waitFor({ state: 'visible' });
+  assert.equal(await inline.locator('#review-title').textContent(), 'review-sample.ts');
+  assert.equal(await inline.locator('#review-position').textContent(), '1 of 2');
+  await inline.locator('[data-review-nav="next"]').click();
+  assert.equal(await inline.locator('#review-position').textContent(), '2 of 2');
+  await inline.locator('[data-review-nav="previous"]').click();
+  assert.equal(await inline.locator('#review-position').textContent(), '1 of 2');
   await inline
     .locator('.review-deleted .review-old-code')
     .filter({ hasText: 'Header:' })

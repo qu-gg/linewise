@@ -4,10 +4,19 @@ import * as modules from 'node:module';
 import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM(
-  '<!doctype html><body data-worker="https://webview.example/inline-worker.js"><div id="toolbar" hidden></div><div id="surface"><main id="editor"></main><div id="overview"></div></div><div id="overview-summary"></div><div id="status" hidden></div></body>',
+  '<!doctype html><body data-worker="https://webview.example/inline-worker.js"><header id="review-header" hidden><span id="review-title"></span><span id="review-position"></span><span class="review-header-actions"><button type="button" data-review-nav="previous" aria-label="Previous change">Previous</button><button type="button" data-review-nav="next" aria-label="Next change">Next</button><button type="button" data-review-action="openDiff" aria-label="Open diff">Open Diff</button></span></header><div id="toolbar" hidden></div><div id="surface"><main id="editor"></main><div id="overview"></div></div><div id="overview-summary"></div><div id="status" hidden></div></body>',
 );
 const root = dom.window.document.getElementById('editor')!;
 const messages: Record<string, unknown>[] = [];
+const observers: { callback: () => void }[] = [];
+const frames: (() => void)[] = [];
+class ResizeObserverFixture {
+  constructor(readonly callback: () => void) {
+    observers.push(this);
+  }
+  observe() {}
+  disconnect() {}
+}
 type Zone = {
   domNode: HTMLElement;
   afterLineNumber: number;
@@ -72,6 +81,7 @@ const instance = {
   updateOptions: (value: Record<string, unknown>) => {
     options = value;
   },
+  setPosition: (position: { lineNumber: number }) => events.get('cursor')?.({ position }),
   revealLineInCenter: (line: number) => {
     revealed = line;
   },
@@ -189,6 +199,11 @@ before(async () => {
     inlineFixture: fixture,
     Worker: WorkerFixture,
     fetch: async () => ({ ok: true, text: async () => 'self.onmessage = () => {};' }),
+    ResizeObserver: ResizeObserverFixture,
+    requestAnimationFrame: (callback: () => void) => {
+      frames.push(callback);
+      return frames.length;
+    },
     acquireVsCodeApi: () => ({
       postMessage: (message: Record<string, unknown>) => messages.push(message),
     }),
@@ -210,6 +225,7 @@ function render(overrides: Record<string, unknown> = {}) {
       data: {
         type: 'inlineReview',
         changeId: 'owned',
+        name: 'review-sample.ts',
         revision: 'current',
         pending: true,
         available: true,
@@ -266,6 +282,21 @@ test('full-file inline rendering and floating controls preserve exact text and h
   assert.equal(overview.querySelectorAll('.overview-marker.removed').length, 2);
   assert.ok(overview.querySelector('.overview-thumb'));
   assert.equal(revealed, 3);
+  const header = dom.window.document.getElementById('review-header')!;
+  assert.equal(header.hidden, false);
+  assert.equal(dom.window.document.getElementById('review-title')!.textContent, 'review-sample.ts');
+  assert.equal(dom.window.document.getElementById('review-position')!.textContent, '2 of 2');
+  dom.window.document.querySelector<HTMLButtonElement>('[data-review-nav="previous"]')!.click();
+  assert.equal(revealed, 1);
+  assert.equal(dom.window.document.getElementById('review-position')!.textContent, '1 of 2');
+  dom.window.document.querySelector<HTMLButtonElement>('[data-review-nav="next"]')!.click();
+  assert.equal(revealed, 3);
+  dom.window.document.querySelector<HTMLButtonElement>('[data-review-action="openDiff"]')!.click();
+  assert.deepEqual(messages.at(-1), {
+    type: 'openDiff',
+    changeId: 'owned',
+    revision: 'current',
+  });
   button('header', 'Keep').click();
   assert.deepEqual(messages.at(-1), {
     type: 'reviewAction',
@@ -286,6 +317,7 @@ test('full-file inline rendering and floating controls preserve exact text and h
   events.get('cursor')!({ position: { lineNumber: 3 } });
   assert.equal(messages.at(-1)!.type, 'cursor');
   render({ pending: false, parts: [], hunks: [], problem: 'File changed outside OMP.' });
+  assert.equal(header.hidden, true);
   assert.equal(zones.size, 0);
   assert.equal(widgets.size, 0);
   assert.equal(
@@ -400,4 +432,44 @@ test('inline themes follow editor tokens and workers use only the owned local bu
   assert.equal(first.url, second.url);
   await import(new URL('../../media/inline-worker.js', import.meta.url).href);
   assert.equal(fixture.workerStarted, null);
+});
+
+test('wrapped deleted zones refit after layout instead of overlaying added lines', () => {
+  let wrapped = false;
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollHeight', {
+    configurable: true,
+    get() {
+      return wrapped && (this as HTMLElement).classList.contains('review-deleted') ? 66 : 0;
+    },
+  });
+  observers.length = 0;
+  frames.length = 0;
+  try {
+    render({
+      text: 'replacement\n',
+      parts: [
+        {
+          kind: 'removed',
+          line: 1,
+          originalLine: 1,
+          count: 1,
+          text: 'a very long removed line that wraps over several view rows\n',
+        },
+      ],
+      hunks: [],
+    });
+    for (const frame of frames.splice(0)) frame();
+    const initial = [...zones.values()]
+      .filter((zone) => zone.domNode.classList.contains('review-deleted'))
+      .at(-1);
+    assert.equal(initial?.heightInPx, undefined);
+    wrapped = true;
+    for (const observer of observers.splice(0)) observer.callback();
+    const fitted = [...zones.values()]
+      .filter((zone) => zone.domNode.classList.contains('review-deleted'))
+      .at(-1);
+    assert.equal(fitted?.heightInPx, 66);
+  } finally {
+    delete (dom.window.HTMLElement.prototype as unknown as { scrollHeight?: number }).scrollHeight;
+  }
 });

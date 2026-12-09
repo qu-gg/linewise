@@ -291,6 +291,15 @@ test('custom inline navigation, dirty refusal and retired owners preserve contro
   assert.equal(editor.available, false);
 });
 
+test('custom inline review can open the native diff editor', async (context) => {
+  const { surface, change, state } = await inlineLifecycle(context);
+  const calls: string[] = [];
+  context.mock.method(vscode.commands, 'executeCommand', async (command: string) =>
+    calls.push(command),
+  );
+  await surface.send({ type: 'openDiff', changeId: change.id, revision: state().revision });
+  assert.ok(calls.includes('vscode.diff'));
+});
 test('host hunk actions open inline review and preserve accepted text across later writes', async (context) => {
   let editor: import('vscode').CodeLensProvider;
   context.mock.method(

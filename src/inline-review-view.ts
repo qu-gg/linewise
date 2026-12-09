@@ -102,7 +102,7 @@ export class InlineReviewView implements vscode.CustomReadonlyEditorProvider, vs
         this.changed();
       }),
     );
-    webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; img-src ${webview.cspSource} data:; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource}; worker-src blob:;"><link rel="stylesheet" href="${resource('inline-review.css')}"><title>Linewise Changes</title></head><body data-worker="${resource('inline-worker.js')}"><div id="toolbar" role="toolbar" aria-label="Review actions" hidden></div><div id="surface"><main id="editor"></main><div id="overview" role="img" aria-label="Change overview"></div></div><div id="overview-summary" class="visually-hidden" role="status"></div><div id="status" role="status" hidden></div><script nonce="${nonce}" src="${resource('inline-review.js')}"></script></body></html>`;
+    webview.html = `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; img-src ${webview.cspSource} data:; script-src 'nonce-${nonce}'; connect-src ${webview.cspSource}; worker-src blob:;"><link rel="stylesheet" href="${resource('inline-review.css')}"><title>Linewise Changes</title></head><body data-worker="${resource('inline-worker.js')}"><header id="review-header" role="toolbar" aria-label="Review navigation" hidden><span id="review-title"></span><span id="review-position"></span><span class="review-header-actions"><button type="button" data-review-nav="previous" aria-label="Previous change">Previous</button><button type="button" data-review-nav="next" aria-label="Next change">Next</button><button type="button" data-review-action="openDiff" aria-label="Open diff">Open Diff</button></span></header><div id="toolbar" role="toolbar" aria-label="Review actions" hidden></div><div id="surface"><main id="editor"></main><div id="overview" role="img" aria-label="Change overview"></div></div><div id="overview-summary" class="visually-hidden" role="status"></div><div id="status" role="status" hidden></div><script nonce="${nonce}" src="${resource('inline-review.js')}"></script></body></html>`;
     this.publish(entry, this.files.reviewSelections.get(document.uri.toString()));
     this.changed();
   }
@@ -130,18 +130,20 @@ export class InlineReviewView implements vscode.CustomReadonlyEditorProvider, vs
     const language = vscode.workspace.textDocuments.find(
       (document) => document.uri.toString() === this.files.uri(entry.last.path).toString(),
     )?.languageId;
+    const target = entry.last.destination?.path ?? entry.last.path;
     return {
       type: 'inlineReview',
       ...presentation,
       changeId: entry.last.id,
+      name: path.basename(target),
       revision: entry.revision,
       pending,
       available: Boolean(pending && this.host.available()),
       editable: Boolean(pending && change && editableProposal(change)),
       edited: Boolean(change && editedProposal(change)),
       language,
-      extension: path.extname(entry.last.destination?.path ?? entry.last.path),
       ...(line ? { line } : {}),
+      extension: path.extname(target),
       ...(!pending ? { parts: [], hunks: [] } : {}),
       problem: entry.problem ?? reviewProblem(change),
     };
@@ -182,8 +184,8 @@ export class InlineReviewView implements vscode.CustomReadonlyEditorProvider, vs
       return;
     }
     if (this.cursor(entry, data)) return;
-    if (data.type === 'proposal') return this.proposal(entry, change, data);
-    if (data.type === 'reset') return this.reset(entry, change);
+    if (['openDiff', 'proposal', 'reset'].includes(String(data.type)))
+      return this.message(entry, change, data);
     if (!this.validAction(change, data)) {
       this.publish(entry);
       return;
@@ -221,6 +223,34 @@ export class InlineReviewView implements vscode.CustomReadonlyEditorProvider, vs
     } catch (error) {
       entry.problem = error instanceof Error ? error.message : 'Could not reset the proposal.';
     } finally {
+      this.refresh();
+    }
+  }
+
+  private async message(
+    entry: OpenReview,
+    change: Change,
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    if (data.type === 'openDiff') return this.openDiff(entry, change);
+    if (data.type === 'proposal') return this.proposal(entry, change, data);
+    return this.reset(entry, change);
+  }
+
+  private async openDiff(entry: OpenReview, change: Change): Promise<void> {
+    try {
+      const [before, after] = reviewImages(change).map((image) =>
+        vscode.Uri.from({ scheme: 'omp-review', path: image.path }),
+      );
+      await vscode.commands.executeCommand(
+        'vscode.diff',
+        before!,
+        after!,
+        `${reviewSummary(change, path.basename).name} (Linewise Changes)`,
+        { preview: false },
+      );
+    } catch (error) {
+      entry.problem = error instanceof Error ? error.message : 'Could not open the diff.';
       this.refresh();
     }
   }

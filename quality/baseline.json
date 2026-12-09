@@ -2,12 +2,6 @@
   "version": 1,
   "profile": "unit",
   "exceptions": {
-    "media/inline-review.js": {
-      "reason": "UX-12 adds the bounded inline review overview, wrapping, and editable proposal controls; the editor entrypoint remains a single webview surface.",
-      "max": {
-        "fileLines": 524
-      }
-    },
     "media/inline-review.js::drawOverview#1": {
       "reason": "UX-12 overview rendering combines added, removed view-zone, and viewport geometry after review mutations.",
       "max": {

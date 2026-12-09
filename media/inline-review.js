@@ -1,9 +1,10 @@
 import * as monaco from 'monaco-editor/editor/editor.api.js';
 import 'monaco-editor/basic-languages/monaco.contribution.js';
+import { createReviewHeader } from './inline-review-header.js';
+import { createDeletedZones, LINE_HEIGHT } from './inline-review-zones.js';
 import { overviewGeometry, scrollTopForOverview } from './review-overview.js';
 import './inline-review.css';
 
-const LINE_HEIGHT = 22;
 const host = acquireVsCodeApi();
 const root = document.getElementById('editor');
 const status = document.getElementById('status');
@@ -45,6 +46,13 @@ let applying = false;
 let pendingText;
 let forceSync = false;
 let proposalTimer;
+const deletedZoneRenderer = createDeletedZones({ editor, zones, deletedZones, drawOverview });
+const reviewHeader = createReviewHeader({
+  document,
+  editor,
+  host,
+  getState: () => state,
+});
 
 function token(styles, name, fallback) {
   return styles.getPropertyValue(name).trim() || fallback;
@@ -86,62 +94,6 @@ function theme() {
     wrappingIndent: 'same',
   });
   drawOverview();
-}
-
-function deletedLines(part, accessor) {
-  const node = document.createElement('div');
-  node.className = 'review-deleted';
-  const lines = part.text.replace(/\r\n/g, '\n').split('\n');
-  for (const [index, text] of lines.slice(0, part.count).entries()) {
-    const row = document.createElement('div');
-    const number = document.createElement('span');
-    number.className = 'review-old-number';
-    number.textContent = String(part.originalLine + index);
-    const code = document.createElement('span');
-    code.className = 'review-old-code';
-    code.textContent = text;
-    row.append(number, code);
-    node.append(row);
-  }
-  const entry = { part, node, id: '', top: 0, height: part.count * LINE_HEIGHT, zone: undefined };
-  entry.zone = {
-    afterLineNumber: part.line - 1,
-    heightInLines: part.count,
-    domNode: node,
-    suppressMouseDown: false,
-    onDomNodeTop: (top) => {
-      entry.top = top;
-      drawOverview();
-    },
-  };
-  entry.id = accessor.addZone(entry.zone);
-  zones.push(entry.id);
-  deletedZones.push(entry);
-  if (typeof requestAnimationFrame === 'function')
-    requestAnimationFrame(() => fitDeletedZone(entry));
-}
-
-function fitDeletedZone(entry) {
-  if (!entry.id || !entry.node.isConnected) return;
-  const measured = Math.max(entry.part.count * LINE_HEIGHT, entry.node.scrollHeight || 0);
-  if (measured <= entry.height + 1) return;
-  entry.height = measured;
-  const previous = entry.id;
-  editor.changeViewZones((accessor) => {
-    accessor.removeZone(previous);
-    entry.id = accessor.addZone({
-      ...entry.zone,
-      heightInLines: undefined,
-      heightInPx: measured,
-    });
-    const index = zones.indexOf(previous);
-    if (index >= 0) zones[index] = entry.id;
-  });
-  drawOverview();
-}
-
-function refitDeletedZones() {
-  for (const entry of deletedZones) fitDeletedZone(entry);
 }
 
 function moveControls() {
@@ -419,6 +371,7 @@ function render(next) {
   });
   for (const control of controls) editor.removeOverlayWidget(control.widget);
   controls.length = 0;
+  deletedZoneRenderer.disconnect();
   deletedZones.length = 0;
   const model = editor.getModel();
   const local = model.getValue();
@@ -437,6 +390,7 @@ function render(next) {
     domReadOnly: !(next.pending && next.available && next.editable),
   });
   syncToolbar(editing);
+  reviewHeader.sync(next.line);
   setLanguage(model, next);
   decorate(next.parts);
   if (next.pending && !editing) {
@@ -446,7 +400,7 @@ function render(next) {
   if (next.line) editor.revealLineInCenter(Math.min(next.line, model.getLineCount()));
   moveControls();
   drawOverview();
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(refitDeletedZones);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(deletedZoneRenderer.refit);
 }
 
 function setLanguage(model, next) {
@@ -462,7 +416,7 @@ function decorate(parts) {
   const additions = [];
   editor.changeViewZones((accessor) => {
     for (const part of parts) {
-      if (part.kind === 'removed') deletedLines(part, accessor);
+      if (part.kind === 'removed') deletedZoneRenderer.write(part, accessor, state?.language);
       else
         additions.push({
           range: new monaco.Range(part.line, 1, part.line + part.count - 1, 1),
@@ -496,16 +450,17 @@ editor.onDidScrollChange(() => {
 editor.onDidLayoutChange(() => {
   moveControls();
   drawOverview();
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(refitDeletedZones);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(deletedZoneRenderer.refit);
 });
 editor.onDidChangeCursorPosition(({ position }) => {
-  if (state)
-    host.postMessage({
-      type: 'cursor',
-      changeId: state.changeId,
-      revision: state.revision,
-      line: position.lineNumber,
-    });
+  if (!state) return;
+  reviewHeader.cursor(position.lineNumber);
+  host.postMessage({
+    type: 'cursor',
+    changeId: state.changeId,
+    revision: state.revision,
+    line: position.lineNumber,
+  });
 });
 new MutationObserver(theme).observe(document.body, {
   attributes: true,
