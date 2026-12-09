@@ -20,6 +20,41 @@ export function toolStatus(block) {
   );
 }
 
+function memoryInput(block) {
+  if (!block.input) return undefined;
+  try {
+    const parsed = JSON.parse(block.input);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function memoryTool(block) {
+  const name = (block.toolName ?? block.title ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  return name === 'retain' || name === 'memory_edit' ? name : undefined;
+}
+function memoryVisual(block, kind) {
+  const input = memoryInput(block);
+  const action =
+    kind === 'retain'
+      ? 'Retained'
+      : input?.op === 'forget'
+        ? 'Forgot memory'
+        : input?.op === 'invalidate'
+          ? 'Invalidated memory'
+          : 'Updated memory';
+  return {
+    kind: 'memory',
+    icon: 'database',
+    action,
+    target: kind === 'memory_edit' && typeof input?.id === 'string' ? input.id : '',
+  };
+}
+
 function toolTarget(block) {
   if (block.command) return block.command;
   if (!block.input) return '';
@@ -38,11 +73,23 @@ function searchKind(kind) {
   return /glob|file|find|list/.test(kind) ? 'files' : 'text';
 }
 
+function toolLabel(block) {
+  return block.toolName ?? block.title ?? 'Tool';
+}
+
+function toolKind(block) {
+  if (block.toolKind === 'execute') return 'execute';
+  return toolLabel(block)
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+}
+
 export function toolVisual(block) {
-  const name = block.toolName ?? block.title ?? 'Tool';
-  const kind = block.toolKind === 'execute' ? 'execute' : name.toLowerCase();
+  const name = toolLabel(block);
+  const kind = toolKind(block);
   if (kind === 'execute' || /bash|terminal|shell/.test(kind))
     return { kind: 'command', icon: 'terminal', action: 'Ran', target: block.command };
+  if (kind === 'retain' || kind === 'memory_edit') return memoryVisual(block, kind);
   if (/read|open|view/.test(kind))
     return { kind: 'read', icon: 'file', action: 'Read', target: toolTarget(block) };
   if (/search|grep|glob|find/.test(kind))
@@ -147,6 +194,56 @@ function imageActivity(block, { escape, icon }) {
   const format = imageFormats[block.image.mimeType] ?? block.image.mimeType;
   const source = `data:${block.image.mimeType};base64,${block.image.data}`;
   return `<figure class="agent-image" data-image-block="${escape(block.id)}"><img src="${source}" alt="${escape(alt)}"><figcaption><span class="image-caption"><strong>${escape(alt)}</strong><span>${escape(format)}</span></span><button type="button" class="image-open" data-action="openImage" data-id="${escape(block.id)}">${icon('link-external')}<span>Open</span></button></figcaption></figure>`;
+}
+
+const memoryOps = new Set(['update', 'forget', 'invalidate']);
+
+function memoryItemCount(input) {
+  const items = Array.isArray(input?.items) ? input.items.length : 0;
+  return items || 1;
+}
+
+function memoryBlockCount(block) {
+  const tool = memoryTool(block);
+  if (!tool) return undefined;
+  const input = memoryInput(block);
+  if (tool === 'retain') return { retained: memoryItemCount(input) };
+  return memoryOps.has(input?.op) ? { edit: input.op } : { change: 1 };
+}
+
+function memoryCounts(current) {
+  const counts = { retained: 0, edits: { update: 0, forget: 0, invalidate: 0 }, changes: 0 };
+  for (const block of current.blocks) {
+    if (block.kind !== 'tool' || toolStatus(block).key !== 'passed') continue;
+    const count = memoryBlockCount(block);
+    if (!count) continue;
+    if (count.retained) counts.retained += count.retained;
+    else if (count.edit) counts.edits[count.edit] += 1;
+    else counts.changes += 1;
+  }
+  return counts;
+}
+
+function memoryActivityText(current) {
+  const { retained, edits, changes } = memoryCounts(current);
+  const parts = [];
+  if (retained) parts.push(`${retained} ${retained === 1 ? 'memory' : 'memories'} retained`);
+  for (const [op, label] of [
+    ['update', 'updated'],
+    ['forget', 'forgotten'],
+    ['invalidate', 'invalidated'],
+  ]) {
+    const count = edits[op];
+    if (count) parts.push(`${count} ${count === 1 ? 'memory' : 'memories'} ${label}`);
+  }
+  if (changes) parts.push(`${changes} memory ${changes === 1 ? 'change' : 'changes'}`);
+  return parts.join(' · ');
+}
+
+export function memoryActivity(current, { escape, icon }) {
+  const text = memoryActivityText(current);
+  if (!text) return '';
+  return `<div class="memory-card" role="status" aria-label="Memory: ${escape(text)}"><span class="memory-icon">${icon('database')}</span><div class="memory-body"><strong>Memory</strong><span>${escape(text)}</span></div></div>`;
 }
 
 function compactionActivity(block, { escape, icon }) {

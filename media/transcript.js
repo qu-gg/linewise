@@ -1,4 +1,5 @@
 import { activity, modelOutput, outputMeta, toolStatus, toolVisual } from './activity.js';
+import { memoryActivity } from './activity.js';
 import { approvalCard } from './approvals.js';
 import { promptRow } from './prompt-card.js';
 import { inlineTurnBody } from './inline-questions.js';
@@ -389,9 +390,8 @@ export function turn(current, ui) {
     turnActivity(current, blocks, ui, options),
   );
   const notice = current.blocks.slice(end).reduce((out, b) => out + activity(b, current, ui), '');
-  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${body}${childrenPanel(current, ui)}${answer ? answerBlock(current, answer, ui) : ''}${notice}</article>`;
+  return `<article class="turn" data-turn-id="${ui.escape(current.id)}">${promptRow(current, ui)}${body}${childrenPanel(current, ui)}${answer ? answerBlock(current, answer, ui) : ''}${memoryActivity(current, ui)}${notice}</article>`;
 }
-
 export function transcriptMarkup(state, ui) {
   const turns = state.turns.map((current) => turn(current, { ...ui, turns: state.turns })).join('');
   const startOver = `<button type="button" class="start-over" data-action="new" ${state.turns.length ? '' : 'hidden'}>Start Over</button>`;

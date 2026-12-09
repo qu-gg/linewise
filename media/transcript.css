@@ -354,3 +354,31 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.memory-card {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-widget-border);
+  border-left: 3px solid var(--vscode-terminal-ansiCyan);
+  border-radius: 3px;
+  background: var(--vscode-editorWidget-background);
+}
+.memory-icon {
+  flex-shrink: 0;
+  color: var(--vscode-terminal-ansiCyan);
+}
+.memory-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.memory-body strong {
+  font-size: 12px;
+}
+.memory-body span {
+  color: var(--vscode-descriptionForeground);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
