@@ -77,9 +77,9 @@ export async function driveInlineReview(page, workspace, output, capture) {
   const inline = await approvalFrame(page, `[data-hunk-id="${hunks[0]}"]`);
   assert.equal(await page.locator('.monaco-diff-editor').count(), 0);
   assert.equal(await inline.locator('.review-controls').count(), 2);
-  assert.ok((await inline.locator('.overview-marker.added').count()) > 0);
-  assert.ok((await inline.locator('.overview-marker.removed').count()) > 0);
-  await inline.locator('.overview-thumb').waitFor({ state: 'visible' });
+  await inline.locator('.minimap').waitFor({ state: 'visible' });
+  assert.ok((await inline.locator('.minimap-decorations-layer').count()) > 0);
+  assert.ok((await inline.locator('.minimap-slider').count()) > 0);
   await inline.locator('#review-header').waitFor({ state: 'visible' });
   assert.equal(await inline.locator('#review-title').textContent(), 'review-sample.ts');
   assert.equal(await inline.locator('#review-position').textContent(), '1 of 2');

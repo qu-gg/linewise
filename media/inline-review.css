@@ -137,66 +137,6 @@ body {
   inset: 0;
 }
 
-#overview {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 16px;
-  z-index: 5;
-  width: 10px;
-  border-left: 1px solid var(--vscode-editorOverviewRuler-border, transparent);
-  background: var(--vscode-editorOverviewRuler-background, transparent);
-  cursor: pointer;
-  touch-action: none;
-}
-
-.overview-marker {
-  position: absolute;
-  left: 0;
-  right: 0;
-  min-height: 2px;
-  opacity: 0.9;
-}
-
-.overview-marker.added {
-  background: var(
-    --vscode-editorOverviewRuler-addedForeground,
-    var(
-      --vscode-diffEditor-insertedTextBorder,
-      var(--vscode-gitDecoration-addedResourceForeground, #2ea043)
-    )
-  );
-}
-
-.overview-marker.removed {
-  background: var(
-    --vscode-editorOverviewRuler-deletedForeground,
-    var(
-      --vscode-diffEditor-removedTextBorder,
-      var(--vscode-gitDecoration-deletedResourceForeground, #f85149)
-    )
-  );
-}
-
-.overview-thumb {
-  position: absolute;
-  left: -1px;
-  right: -1px;
-  min-height: 8px;
-  border: 1px solid var(--vscode-editorOverviewRuler-border, transparent);
-  background: var(--vscode-scrollbarSlider-background, #79797966);
-  pointer-events: none;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 #status {
   position: absolute;
   bottom: 0;

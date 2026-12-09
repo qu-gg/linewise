@@ -5,6 +5,7 @@
 ### Changes
 
 - Fix wrapped deleted lines in the inline review editor overlapping added lines after a layout change. Deleted zones now refit from their rendered rows, and the review header adds file/hunk position, Previous/Next navigation, and a native **Open Diff** action.
+- Replace the inline review editor's custom overview strip with Monaco's native minimap, whose gutter markers show added and removed regions while its slider and scroll navigation match the ordinary editor.
 
 ## 0.2.5
 

@@ -2,14 +2,8 @@
   "version": 1,
   "profile": "unit",
   "exceptions": {
-    "media/inline-review.js::drawOverview#1": {
-      "reason": "UX-12 overview rendering combines added, removed view-zone, and viewport geometry after review mutations.",
-      "max": {
-        "cyclomatic": 12
-      }
-    },
     "media/inline-review.js::render#1": {
-      "reason": "UX-12 render synchronizes text, editability, view zones, hunk controls, toolbar state, and overview without replacing the webview.",
+      "reason": "UX-12 render synchronizes text, editability, view zones, hunk controls, toolbar state, and minimap highlights without replacing the webview.",
       "max": {
         "cyclomatic": 19
       }
