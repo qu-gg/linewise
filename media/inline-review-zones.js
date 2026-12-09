@@ -33,7 +33,7 @@ function deletedHeight(entry) {
   return Math.max(entry.part.count * LINE_HEIGHT, rows || entry.node.scrollHeight || 0);
 }
 
-function fit({ editor, zones, drawOverview }, entry) {
+function fit({ editor, zones }, entry) {
   if (!entry.id || !entry.node.isConnected) return;
   const measured = deletedHeight(entry);
   if (!measured || Math.abs(measured - entry.height) <= 1) return;
@@ -49,10 +49,9 @@ function fit({ editor, zones, drawOverview }, entry) {
     const index = zones.indexOf(previous);
     if (index >= 0) zones[index] = entry.id;
   });
-  drawOverview();
 }
 
-function write({ editor, zones, deletedZones, drawOverview }, part, accessor, language) {
+function write({ editor, zones, deletedZones }, part, accessor, language) {
   const node = document.createElement('div');
   node.className = 'review-deleted';
   const lines = part.text.replace(/\r\n/g, '\n').split('\n');
@@ -86,21 +85,18 @@ function write({ editor, zones, deletedZones, drawOverview }, part, accessor, la
     suppressMouseDown: false,
     onDomNodeTop: (top) => {
       entry.top = top;
-      drawOverview();
     },
   };
   entry.id = accessor.addZone(entry.zone);
   zones.push(entry.id);
   deletedZones.push(entry);
   if (typeof ResizeObserver === 'function') {
-    entry.observer = new ResizeObserver(() =>
-      fit({ editor, zones, deletedZones, drawOverview }, entry),
-    );
+    entry.observer = new ResizeObserver(() => fit({ editor, zones }, entry));
     entry.observer.observe(node);
     for (const row of rows) entry.observer.observe(row);
   }
   if (typeof requestAnimationFrame === 'function')
-    requestAnimationFrame(() => fit({ editor, zones, deletedZones, drawOverview }, entry));
+    requestAnimationFrame(() => fit({ editor, zones }, entry));
 }
 
 export function createDeletedZones(context) {

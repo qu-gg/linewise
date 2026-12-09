@@ -4,7 +4,7 @@ import * as modules from 'node:module';
 import { JSDOM } from 'jsdom';
 
 const dom = new JSDOM(
-  '<!doctype html><body data-worker="https://webview.example/inline-worker.js"><header id="review-header" hidden><span id="review-title"></span><span id="review-position"></span><span class="review-header-actions"><button type="button" data-review-nav="previous" aria-label="Previous change">Previous</button><button type="button" data-review-nav="next" aria-label="Next change">Next</button><button type="button" data-review-action="openDiff" aria-label="Open diff">Open Diff</button></span></header><div id="toolbar" hidden></div><div id="surface"><main id="editor"></main><div id="overview"></div></div><div id="overview-summary"></div><div id="status" hidden></div></body>',
+  '<!doctype html><body data-worker="https://webview.example/inline-worker.js"><header id="review-header" hidden><span id="review-title"></span><span id="review-position"></span><span class="review-header-actions"><button type="button" data-review-nav="previous" aria-label="Previous change">Previous</button><button type="button" data-review-nav="next" aria-label="Next change">Next</button><button type="button" data-review-action="openDiff" aria-label="Open diff">Open Diff</button></span></header><div id="toolbar" hidden></div><div id="surface"><main id="editor"></main></div><div id="status" hidden></div></body>',
 );
 const root = dom.window.document.getElementById('editor')!;
 const messages: Record<string, unknown>[] = [];
@@ -47,6 +47,7 @@ let disposed = 0;
 let additions: unknown[] = [];
 let language = '';
 let theme: Record<string, unknown>;
+let createOptions: Record<string, unknown> = {};
 let options: Record<string, unknown>;
 let revealed = 0;
 class Range {
@@ -174,6 +175,7 @@ const fixture = {
   languages: { getLanguages: () => [{ id: 'typescript', extensions: ['.ts'] }] },
   editor: {
     create: (_root: HTMLElement, value: Record<string, unknown>) => {
+      createOptions = value;
       assert.equal(value.readOnly, true);
       return instance;
     },
@@ -184,6 +186,8 @@ const fixture = {
     setModelLanguage: (_model: unknown, value: string) => {
       language = value;
     },
+    MinimapPosition: { Inline: 1, Gutter: 2 },
+    OverviewRulerLane: { Left: 1, Center: 2, Right: 4, Full: 7 },
   },
 };
 class WorkerFixture {
@@ -276,11 +280,16 @@ test('full-file inline rendering and floating controls preserve exact text and h
     [...zones.values()].filter((zone) => zone.heightInPx).map((zone) => zone.afterLineNumber),
     [1, 3],
   );
-  assert.equal(additions.length, 2);
-  const overview = dom.window.document.getElementById('overview')!;
-  assert.equal(overview.querySelectorAll('.overview-marker.added').length, 2);
-  assert.equal(overview.querySelectorAll('.overview-marker.removed').length, 2);
-  assert.ok(overview.querySelector('.overview-thumb'));
+  assert.equal(additions.length, 4);
+  assert.equal((createOptions.minimap as { enabled: boolean }).enabled, true);
+  assert.ok(
+    additions.every((item) => {
+      const value = item as {
+        options: { minimap: { position: number }; overviewRuler: { position: number } };
+      };
+      return value.options.minimap.position === 2 && value.options.overviewRuler.position === 1;
+    }),
+  );
   assert.equal(revealed, 3);
   const header = dom.window.document.getElementById('review-header')!;
   assert.equal(header.hidden, false);
@@ -380,30 +389,6 @@ test('editable proposals show whole-file actions and send exact edited text', ()
   render({ edited: false, text: 'HEADER:\r\ncontext\r\nFOOTER:\r\n' });
   assert.equal(model.text, 'HEADER:\r\ncontext\r\nFOOTER:\r\n');
   assert.equal(toolbar.hidden, true);
-});
-
-test('overview pointer and wheel navigation delegate to the editor scroll position', () => {
-  render();
-  const overview = dom.window.document.getElementById('overview')!;
-  contentHeight = 1000;
-  scroll = 0;
-  Object.defineProperty(overview, 'getBoundingClientRect', {
-    configurable: true,
-    value: () => ({ top: 0, left: 0, right: 10, bottom: 500, width: 10, height: 500 }),
-  });
-  overview.dispatchEvent(
-    new dom.window.MouseEvent('pointerdown', { clientY: 250, button: 0, bubbles: true }),
-  );
-  assert.equal(scroll, 250);
-  overview.dispatchEvent(
-    new dom.window.MouseEvent('pointerup', { clientY: 250, button: 0, bubbles: true }),
-  );
-  scroll = 250;
-  overview.dispatchEvent(
-    new dom.window.WheelEvent('wheel', { deltaY: 200, cancelable: true, bubbles: true }),
-  );
-  assert.equal(scroll, 450);
-  contentHeight = 500;
 });
 
 test('inline themes follow editor tokens and workers use only the owned local bundle', async () => {

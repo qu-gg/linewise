@@ -2,15 +2,12 @@ import * as monaco from 'monaco-editor/editor/editor.api.js';
 import 'monaco-editor/basic-languages/monaco.contribution.js';
 import { createReviewHeader } from './inline-review-header.js';
 import { createDeletedZones, LINE_HEIGHT } from './inline-review-zones.js';
-import { overviewGeometry, scrollTopForOverview } from './review-overview.js';
 import './inline-review.css';
 
 const host = acquireVsCodeApi();
 const root = document.getElementById('editor');
 const status = document.getElementById('status');
 const toolbar = document.getElementById('toolbar');
-const overview = document.getElementById('overview');
-const overviewSummary = document.getElementById('overview-summary');
 let worker;
 globalThis.MonacoEnvironment = {
   async getWorker() {
@@ -27,7 +24,7 @@ const editor = monaco.editor.create(root, {
   readOnly: true,
   domReadOnly: true,
   automaticLayout: true,
-  minimap: { enabled: false },
+  minimap: { enabled: true },
   scrollBeyondLastLine: false,
   contextmenu: false,
   links: false,
@@ -46,7 +43,7 @@ let applying = false;
 let pendingText;
 let forceSync = false;
 let proposalTimer;
-const deletedZoneRenderer = createDeletedZones({ editor, zones, deletedZones, drawOverview });
+const deletedZoneRenderer = createDeletedZones({ editor, zones, deletedZones });
 const reviewHeader = createReviewHeader({
   document,
   editor,
@@ -93,7 +90,7 @@ function theme() {
     wordWrap: 'on',
     wrappingIndent: 'same',
   });
-  drawOverview();
+  highlight(state?.parts ?? []);
 }
 
 function moveControls() {
@@ -250,103 +247,6 @@ resetFile.onclick = () => {
   host.postMessage({ type: 'reset', changeId: state.changeId, revision: state.revision });
 };
 
-function overviewMetrics() {
-  const model = editor.getModel();
-  const total =
-    typeof editor.getScrollHeight === 'function'
-      ? editor.getScrollHeight()
-      : model.getLineCount() * LINE_HEIGHT;
-  const layout = typeof editor.getLayoutInfo === 'function' ? editor.getLayoutInfo() : undefined;
-  const viewport = layout?.height ?? root.clientHeight;
-  const scroll = typeof editor.getScrollTop === 'function' ? editor.getScrollTop() : 0;
-  return { total, viewport, scroll, model };
-}
-
-function drawOverview() {
-  if (!state || !overview) return;
-  const { total, viewport, scroll, model } = overviewMetrics();
-  const lineTop = (line) =>
-    typeof editor.getTopForLineNumber === 'function'
-      ? editor.getTopForLineNumber(line, true)
-      : (Math.max(1, line) - 1) * LINE_HEIGHT;
-  const lineBottom = (line) =>
-    typeof editor.getBottomForLineNumber === 'function'
-      ? editor.getBottomForLineNumber(line)
-      : lineTop(line) + LINE_HEIGHT;
-  const markers = [];
-  for (const part of state.parts ?? []) {
-    if (part.kind === 'added') {
-      const top = lineTop(part.line);
-      const last = Math.min(part.line + part.count - 1, model.getLineCount());
-      markers.push({ kind: 'added', top, height: Math.max(LINE_HEIGHT, lineBottom(last) - top) });
-    } else {
-      const entry = deletedZones.find((candidate) => candidate.part === part);
-      const height = entry?.height ?? part.count * LINE_HEIGHT;
-      const measured = entry && entry.top > -1_000_000;
-      const top = measured ? entry.top + scroll : lineTop(part.line) - height;
-      markers.push({ kind: 'removed', top: Math.max(0, top), height });
-    }
-  }
-  const geometry = overviewGeometry(markers, total, viewport, scroll);
-  const fragment = document.createDocumentFragment();
-  for (const marker of geometry.markers) {
-    const element = document.createElement('div');
-    element.className = `overview-marker ${marker.kind}`;
-    element.style.top = `${marker.top * 100}%`;
-    element.style.height = `${marker.height * 100}%`;
-    element.title = `${marker.kind} change`;
-    fragment.append(element);
-  }
-  const thumb = document.createElement('div');
-  thumb.className = 'overview-thumb';
-  thumb.style.top = `${geometry.thumb.top * 100}%`;
-  thumb.style.height = `${geometry.thumb.height * 100}%`;
-  fragment.append(thumb);
-  overview.replaceChildren(fragment);
-  const added = geometry.markers.filter((marker) => marker.kind === 'added').length;
-  const removed = geometry.markers.filter((marker) => marker.kind === 'removed').length;
-  if (overviewSummary)
-    overviewSummary.textContent = `${added} added regions, ${removed} removed regions.`;
-}
-
-function overviewRatio(event) {
-  const box = overview.getBoundingClientRect();
-  return box.height ? (event.clientY - box.top) / box.height : 0;
-}
-
-function overviewScroll(event) {
-  const { total, viewport } = overviewMetrics();
-  editor.setScrollTop(scrollTopForOverview(overviewRatio(event), total, viewport));
-}
-
-let dragging = false;
-overview?.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0) return;
-  dragging = true;
-  overview.setPointerCapture?.(event.pointerId);
-  overviewScroll(event);
-  event.preventDefault();
-});
-overview?.addEventListener('pointermove', (event) => {
-  if (dragging) overviewScroll(event);
-});
-overview?.addEventListener('pointerup', (event) => {
-  dragging = false;
-  overview.releasePointerCapture?.(event.pointerId);
-});
-overview?.addEventListener('pointercancel', () => {
-  dragging = false;
-});
-overview?.addEventListener(
-  'wheel',
-  (event) => {
-    event.preventDefault();
-    const scroll = typeof editor.getScrollTop === 'function' ? editor.getScrollTop() : 0;
-    editor.setScrollTop(Math.max(0, scroll + event.deltaY));
-  },
-  { passive: false },
-);
-
 function scheduleProposal() {
   clearTimeout(proposalTimer);
   proposalTimer = setTimeout(() => {
@@ -399,7 +299,6 @@ function render(next) {
   if (previous) editor.restoreViewState(previous);
   if (next.line) editor.revealLineInCenter(Math.min(next.line, model.getLineCount()));
   moveControls();
-  drawOverview();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(deletedZoneRenderer.refit);
 }
 
@@ -412,23 +311,53 @@ function setLanguage(model, next) {
   monaco.editor.setModelLanguage(model, language);
 }
 
-function decorate(parts) {
+function highlight(parts) {
+  const model = editor.getModel();
+  const styles = getComputedStyle(document.body);
+  const added = token(
+    styles,
+    '--vscode-minimapGutter-addedBackground',
+    token(styles, '--vscode-diffEditor-insertedTextBorder', '#2ea043'),
+  );
+  const removed = token(
+    styles,
+    '--vscode-minimapGutter-deletedBackground',
+    token(styles, '--vscode-diffEditor-removedTextBorder', '#f85149'),
+  );
   const additions = [];
+  for (const part of parts) {
+    if (part.kind === 'added') {
+      additions.push({
+        range: new monaco.Range(part.line, 1, part.line + part.count - 1, 1),
+        options: {
+          isWholeLine: true,
+          className: 'review-added',
+          linesDecorationsClassName: 'review-add-mark',
+          minimap: { color: added, position: monaco.editor.MinimapPosition.Gutter },
+          overviewRuler: { color: added, position: monaco.editor.OverviewRulerLane.Left },
+        },
+      });
+      continue;
+    }
+    const line = Math.min(Math.max(1, part.line), model.getLineCount());
+    additions.push({
+      range: new monaco.Range(Math.max(1, line - 1), 1, line, 1),
+      options: {
+        minimap: { color: removed, position: monaco.editor.MinimapPosition.Gutter },
+        overviewRuler: { color: removed, position: monaco.editor.OverviewRulerLane.Left },
+      },
+    });
+  }
+  decorations.set(additions);
+}
+
+function decorate(parts) {
   editor.changeViewZones((accessor) => {
     for (const part of parts) {
       if (part.kind === 'removed') deletedZoneRenderer.write(part, accessor, state?.language);
-      else
-        additions.push({
-          range: new monaco.Range(part.line, 1, part.line + part.count - 1, 1),
-          options: {
-            isWholeLine: true,
-            className: 'review-added',
-            linesDecorationsClassName: 'review-add-mark',
-          },
-        });
     }
   });
-  decorations.set(additions);
+  highlight(parts);
 }
 
 function reviewControls(next) {
@@ -445,11 +374,9 @@ editor.onDidChangeModelContent(() => {
 });
 editor.onDidScrollChange(() => {
   moveControls();
-  drawOverview();
 });
 editor.onDidLayoutChange(() => {
   moveControls();
-  drawOverview();
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(deletedZoneRenderer.refit);
 });
 editor.onDidChangeCursorPosition(({ position }) => {
