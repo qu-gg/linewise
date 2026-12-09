@@ -10,8 +10,8 @@ export const browserViewMessage = z.discriminatedUnion('type', [
     .object({
       type: z.literal('viewport'),
       revision,
-      width: z.number().int().min(320).max(1920),
-      height: z.number().int().min(240).max(1440),
+      width: z.number().int().min(320).max(2560),
+      height: z.number().int().min(240).max(1600),
     })
     .strict(),
   z.object({ type: z.literal('click'), revision, x: coordinate, y: coordinate }).strict(),

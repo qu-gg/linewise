@@ -46,8 +46,8 @@ export const browserRequest = z.discriminatedUnion('action', [
     .object({
       action: z.literal('viewport'),
       pageId,
-      width: z.number().int().min(320).max(1920),
-      height: z.number().int().min(240).max(1440),
+      width: z.number().int().min(320).max(2560),
+      height: z.number().int().min(240).max(1600),
     })
     .strict(),
 ]);

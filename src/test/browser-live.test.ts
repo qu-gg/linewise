@@ -181,3 +181,27 @@ test('frame streaming is acknowledged and stops with the stream', async (context
   await stop();
   assert.ok(state.actions.includes('screencast-stop'));
 });
+
+test('frame streaming keeps frames above the old 512 KiB budget but below the raised cap', async (context) => {
+  const { browser, page, state } = await opened(context);
+  const frames: BrowserFrame[] = [];
+  const stop = await browser.startFrames(page.pageId, (frame) => {
+    frames.push(frame);
+  });
+  const current = state.pages[0]!;
+  current.cdp.emit('Page.screencastFrame', {
+    data: 'x'.repeat(1_000_000),
+    sessionId: 1,
+    metadata: { deviceWidth: 1440, deviceHeight: 900, pageScaleFactor: 1 },
+  });
+  await delay(10);
+  assert.equal(frames.length, 1);
+  current.cdp.emit('Page.screencastFrame', {
+    data: 'x'.repeat(4_000_001),
+    sessionId: 2,
+    metadata: { deviceWidth: 1440, deviceHeight: 900, pageScaleFactor: 1 },
+  });
+  await delay(10);
+  assert.equal(frames.length, 1);
+  await stop();
+});

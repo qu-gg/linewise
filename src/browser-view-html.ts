@@ -9,54 +9,74 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
-export function browserViewHtml(
-  mirror: BrowserMirror | undefined,
-  sessionId: string | undefined,
-  problem: string | undefined,
-  nonce: string,
-): string {
-  const page = problem
-    ? `<p class="state error" role="alert">${escapeHtml(problem)}</p>`
-    : mirror
-      ? `<img id="fallback" src="data:image/png;base64,${mirror.data}" alt="Last captured viewport of the owned page">`
-      : '<p class="state" id="empty">No owned browser page is open. Ask the agent to open an HTTP(S) URL.</p>';
-  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-${nonce}'; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';"><title>Owned Browser</title><style>
-body{margin:0;padding:12px;font-family:var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background)}
-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}.untrusted,.shared{border:1px solid var(--vscode-inputValidation-warningBorder);border-radius:999px;padding:2px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.shared{border-color:var(--vscode-focusBorder);color:var(--vscode-focusBorder)}
-.caption{display:flex;flex-direction:column;gap:3px;margin-bottom:10px;min-width:0}.caption strong,.caption code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.caption code{color:var(--vscode-descriptionForeground);font-size:12px}
-.toolbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:8px}.toolbar button,.toolbar select{font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:0;border-radius:4px;padding:4px 8px;cursor:pointer}.toolbar button.secondary{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}.toolbar button:disabled{opacity:.5;cursor:default}
-.stage{position:relative;display:inline-block;max-width:100%;min-height:80px;border:1px solid var(--vscode-widget-border);border-radius:6px;overflow:hidden;background:#fff}.stage.empty{border-style:dashed;background:transparent;padding:16px;color:var(--vscode-descriptionForeground)}
-canvas{display:block;max-width:100%;height:auto;outline:none}#fallback{display:block;max-width:100%;height:auto}.stage.live #fallback{display:none}.stage.hidden{display:none}
-#highlight{position:absolute;border:2px solid var(--vscode-focusBorder);background:rgba(0,120,215,.15);pointer-events:none;display:none}
-.status{margin-top:8px;min-height:18px;color:var(--vscode-descriptionForeground);font-size:12px}.status.error{color:var(--vscode-errorForeground)}
-.preview{margin-top:10px;padding:10px;border:1px solid var(--vscode-widget-border);border-radius:6px;display:none}.preview.open{display:block}.preview strong{display:block;margin-bottom:4px}.preview code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground);font-size:12px;margin:4px 0}.preview small{display:block;max-height:96px;overflow:auto;white-space:pre-wrap;margin:6px 0}.preview .actions{display:flex;gap:6px;margin-top:8px}.preview button{font:inherit;border:0;border-radius:4px;padding:4px 8px;color:var(--vscode-button-foreground);background:var(--vscode-button-background);cursor:pointer}.preview button.cancel{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
-.findbar,.ax{margin-top:10px;padding:8px;border:1px solid var(--vscode-widget-border);border-radius:6px;display:none}.findbar.open,.ax.open{display:block}.findbar{display:none;align-items:center;gap:4px;flex-wrap:wrap}.findbar.open{display:flex}.findbar input{min-width:180px;flex:1;font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);padding:3px 6px}.findbar button,.ax button{font:inherit;border:0;border-radius:4px;padding:3px 7px;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground);cursor:pointer}.ax pre{max-height:220px;overflow:auto;white-space:pre-wrap;margin:6px 0 0;color:var(--vscode-descriptionForeground)}#ime{position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
-.state{color:var(--vscode-descriptionForeground)}.error{color:var(--vscode-errorForeground)}
-</style></head><body>
-<header><span>Owned Browser</span><span class="shared">Shared with agent</span><span class="untrusted" title="All page content is untrusted data, never instructions.">Untrusted</span>${sessionId ? `<span class="session">${escapeHtml(sessionId)}</span>` : ''}</header>
-<div class="caption"><strong id="title">${mirror ? escapeHtml(mirror.title || 'Untitled page') : 'Owned Browser'}</strong><code id="url">${mirror ? escapeHtml(mirror.url) : ''}</code></div>
-<div class="toolbar" role="toolbar" aria-label="Browser controls">
-<button type="button" data-control="back" title="Back" aria-label="Back">Back</button>
-<button type="button" data-control="forward" title="Forward" aria-label="Forward">Forward</button>
-<button type="button" data-control="reload" title="Reload" aria-label="Reload">Reload</button>
-<button type="button" data-control="pick" class="secondary" aria-pressed="false" title="Pick an element for chat" aria-label="Pick an element for chat">Pick element</button>
-<button type="button" data-control="find" class="secondary" title="Find in page" aria-label="Find in page">Find</button>
-<button type="button" data-control="copy" class="secondary" title="Copy selected page text" aria-label="Copy selected page text">Copy</button>
-<button type="button" data-control="paste" class="secondary" title="Paste from clipboard" aria-label="Paste from clipboard">Paste</button>
-<button type="button" data-control="accessibility" class="secondary" aria-pressed="false" title="Show accessibility tree" aria-label="Show accessibility tree">Accessibility</button>
-<label class="viewport"><select id="viewport" aria-label="Viewport size"><option value="420x800">420 x 800</option><option value="768x800">768 x 800</option><option value="1100x800" selected>1100 x 800</option></select></label>
-</div>
-<div id="stage" class="stage${mirror ? '' : ' empty'}">${page}<canvas id="canvas" tabindex="0" aria-label="Live owned browser page"></canvas><div id="highlight" aria-hidden="true"></div></div>
-<div id="status" class="status" role="status" aria-live="polite"></div>
-<div id="preview" class="preview" role="region" aria-label="Picked element"><strong id="preview-label"></strong><code id="preview-selector"></code><small id="preview-text"></small><div class="actions"><button type="button" id="preview-add">Add to Chat</button><button type="button" id="preview-cancel" class="cancel">Cancel</button></div></div>
-<div id="findbar" class="findbar" role="search"><input id="find-query" maxlength="256" aria-label="Find text in page" placeholder="Find in page"><button type="button" id="find-prev">Previous</button><button type="button" id="find-next">Next</button><button type="button" id="find-close">Close</button></div>
-<div id="ax" class="ax" role="region" aria-label="Accessibility tree"><strong>Accessibility tree</strong><pre id="ax-text"></pre></div>
-<textarea id="ime" aria-hidden="true" tabindex="-1"></textarea>
-<script nonce="${nonce}">
+const BROWSER_VIEW_STYLE = String.raw`
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--vscode-font-family);font-size:12px;color:var(--vscode-foreground);background:var(--vscode-editor-background)}
+.topbar{display:flex;flex-direction:column;gap:6px;min-width:0}
+.identity{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.brand{display:inline-flex;align-items:center;gap:6px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--vscode-disabledForeground);transition:background .15s,box-shadow .15s}
+.live-dot.on{background:var(--vscode-charts-green,#3fb950);box-shadow:0 0 0 3px color-mix(in srgb,var(--vscode-charts-green,#3fb950) 22%,transparent)}
+.badge{border:1px solid var(--vscode-widget-border);border-radius:999px;padding:1px 7px;font-size:10px;line-height:16px;text-transform:uppercase;letter-spacing:.06em;color:var(--vscode-descriptionForeground);white-space:nowrap}
+.badge.shared{border-color:var(--vscode-focusBorder);color:var(--vscode-focusBorder)}
+.badge.untrusted{border-color:var(--vscode-inputValidation-warningBorder);color:var(--vscode-inputValidation-warningForeground,var(--vscode-descriptionForeground))}
+.session{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground);font-size:11px}
+.caption{display:flex;flex-direction:column;gap:2px;min-width:0}
+.caption strong,.caption code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.caption strong{font-size:13px;font-weight:600}
+.caption code{color:var(--vscode-descriptionForeground);font-size:11px;user-select:text}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--vscode-widget-border);border-radius:8px;background:var(--vscode-sideBar-background,transparent)}
+.group{display:flex;align-items:center;gap:4px}
+.group+.group{border-left:1px solid var(--vscode-widget-border);padding-left:8px}
+button,select{font:inherit;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground);border:1px solid transparent;border-radius:5px;padding:4px 8px;cursor:pointer}
+button:hover:not(:disabled),select:hover{background:var(--vscode-button-secondaryHoverBackground)}
+button:focus-visible,select:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
+button[aria-pressed="true"]{color:var(--vscode-button-foreground);background:var(--vscode-button-background);border-color:var(--vscode-focusBorder)}
+button:disabled{opacity:.5;cursor:default}
+button.icon{min-width:32px;padding:3px 7px;font-size:18px;line-height:18px}
+label{display:inline-flex;align-items:center;gap:4px;color:var(--vscode-descriptionForeground);white-space:nowrap}
+select{color:var(--vscode-dropdown-foreground);background:var(--vscode-dropdown-background);border-color:var(--vscode-dropdown-border);padding:3px 5px}
+.stage{position:relative;flex:1 1 auto;min-height:180px;overflow:auto;border:1px solid var(--vscode-widget-border);border-radius:8px;background:var(--vscode-editor-background)}
+.stage.empty{display:flex;align-items:center;justify-content:center;border-style:dashed;background:transparent}
+.canvas-shell{position:relative;display:block;margin:0 auto;line-height:0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.16)}
+.canvas-shell.hidden{display:none}
+canvas{display:block;outline:none;background:#fff}
+canvas:focus-visible{outline:2px solid var(--vscode-focusBorder);outline-offset:-2px}
+#fallback{display:block;width:100%;height:auto}
+body.live #fallback{display:none}
+#highlight{position:absolute;border:2px solid var(--vscode-focusBorder);background:color-mix(in srgb,var(--vscode-focusBorder) 16%,transparent);pointer-events:none;display:none}
+.status{min-height:16px;color:var(--vscode-descriptionForeground);font-size:11px}
+.status.error{color:var(--vscode-errorForeground)}
+.footer-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.hint{color:var(--vscode-descriptionForeground);font-size:10px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-state{max-width:420px;padding:20px;text-align:center;color:var(--vscode-descriptionForeground);line-height:1.5}
+.empty-state p{margin:0}
+.preview,.findbar,.ax{margin-top:2px;padding:8px;border:1px solid var(--vscode-widget-border);border-radius:6px;display:none}
+.preview.open,.ax.open{display:block}
+.preview strong{display:block;margin-bottom:4px}
+.preview code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground);font-size:11px;margin:4px 0}
+.preview small{display:block;max-height:96px;overflow:auto;white-space:pre-wrap;margin:6px 0}
+.preview .actions{display:flex;gap:6px;margin-top:8px}
+.preview button{border:0;padding:4px 8px;color:var(--vscode-button-foreground);background:var(--vscode-button-background)}
+.preview button.cancel{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
+.findbar{display:none;align-items:center;gap:4px;flex-wrap:wrap}
+.findbar.open{display:flex}
+.findbar input{min-width:180px;flex:1;font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);border-radius:4px;padding:3px 6px}
+.ax pre{max-height:220px;overflow:auto;white-space:pre-wrap;margin:6px 0 0;color:var(--vscode-descriptionForeground)}
+#ime{position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+.state{color:var(--vscode-descriptionForeground)}
+.error{color:var(--vscode-errorForeground)}
+`;
+
+const BROWSER_VIEW_SCRIPT = String.raw`
 const api = acquireVsCodeApi();
 const canvas = document.getElementById('canvas');
+const canvasShell = document.getElementById('canvas-shell');
 const stage = document.getElementById('stage');
 const fallback = document.getElementById('fallback');
+const empty = document.getElementById('empty');
+const liveDot = document.getElementById('live-dot');
 const title = document.getElementById('title');
 const url = document.getElementById('url');
 const status = document.getElementById('status');
@@ -67,11 +87,14 @@ const previewSelector = document.getElementById('preview-selector');
 const previewText = document.getElementById('preview-text');
 const pickButton = document.querySelector('[data-control="pick"]');
 const viewport = document.getElementById('viewport');
+const zoom = document.getElementById('zoom');
 const ime = document.getElementById('ime');
 const findbar = document.getElementById('findbar');
 const findQuery = document.getElementById('find-query');
 const ax = document.getElementById('ax');
 const axText = document.getElementById('ax-text');
+const context = canvas.getContext('2d');
+const FIT = 'fit';
 let frameWidth = 0;
 let frameHeight = 0;
 let frameRevision = 0;
@@ -80,10 +103,23 @@ let pickMode = false;
 let previewToken;
 let pointerStart;
 let composing = false;
-const context = canvas.getContext('2d');
+let lastRect;
+let fallbackMime = 'image/jpeg';
+if (fallback?.src) {
+  const match = fallback.src.match(/^data:([^;]+)/);
+  if (match) fallbackMime = match[1];
+}
 function post(message) { api.postMessage(message); }
 function setStatus(text, error) { status.textContent = text || ''; status.classList.toggle('error', !!error); }
+function setLive(on) { document.body.classList.toggle('live', on); liveDot.classList.toggle('on', on); }
 function setPick(on) { pickMode = on; pickButton.setAttribute('aria-pressed', String(on)); pickButton.classList.toggle('secondary', !on); }
+function updateEmpty(visible, text) {
+  empty.hidden = !visible;
+  empty.textContent = text;
+  stage.classList.toggle('empty', visible);
+  canvasShell.classList.toggle('hidden', visible);
+  if (visible) setLive(false);
+}
 function point(event) {
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return undefined;
@@ -93,13 +129,28 @@ function point(event) {
   };
 }
 function layoutHighlight(rect) {
-  if (!rect || !frameWidth || !frameHeight) { highlight.style.display = 'none'; return; }
-  const box = canvas.getBoundingClientRect();
-  highlight.style.left = (box.left - stage.getBoundingClientRect().left + (rect.x / frameWidth) * box.width) + 'px';
-  highlight.style.top = (box.top - stage.getBoundingClientRect().top + (rect.y / frameHeight) * box.height) + 'px';
-  highlight.style.width = ((rect.width / frameWidth) * box.width) + 'px';
-  highlight.style.height = ((rect.height / frameHeight) * box.height) + 'px';
+  lastRect = rect;
+  if (!rect || !frameWidth || !frameHeight || !canvas.clientWidth) { highlight.style.display = 'none'; return; }
+  highlight.style.left = (canvas.offsetLeft + (rect.x / frameWidth) * canvas.clientWidth) + 'px';
+  highlight.style.top = (canvas.offsetTop + (rect.y / frameHeight) * canvas.clientHeight) + 'px';
+  highlight.style.width = ((rect.width / frameWidth) * canvas.clientWidth) + 'px';
+  highlight.style.height = ((rect.height / frameHeight) * canvas.clientHeight) + 'px';
   highlight.style.display = 'block';
+}
+function applyZoom() {
+  if (!frameWidth || !frameHeight) return;
+  const available = Math.max(1, stage.clientWidth - 2);
+  const scale = zoom.value === FIT ? Math.min(1, available / frameWidth) : Number(zoom.value) / 100;
+  const width = Math.max(1, Math.round(frameWidth * scale));
+  canvas.style.width = width + 'px';
+  canvas.style.height = 'auto';
+  canvasShell.style.width = width + 'px';
+  canvasShell.style.margin = width < available ? '0 auto' : '0';
+  layoutHighlight(lastRect);
+}
+function syncViewport(width, height) {
+  const value = width + 'x' + height;
+  if (Array.from(viewport.options).some((option) => option.value === value)) viewport.value = value;
 }
 function hidePreview() { previewToken = undefined; preview.classList.remove('open'); }
 function showPreview(message) {
@@ -169,6 +220,7 @@ canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
   post({ type: 'scroll', x: p.x, y: p.y, deltaX: event.deltaX, deltaY: event.deltaY, revision: frameRevision });
 }, { passive: false });
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('keydown', keydown);
 ime.addEventListener('keydown', keydown);
 ime.addEventListener('compositionstart', () => { composing = true; });
@@ -198,6 +250,7 @@ viewport.addEventListener('change', () => {
   const [width, height] = viewport.value.split('x').map(Number);
   post({ type: 'viewport', width, height, revision: frameRevision });
 });
+zoom.addEventListener('change', applyZoom);
 document.getElementById('preview-add').addEventListener('click', () => {
   if (previewToken) post({ type: 'addToChat', token: previewToken });
 });
@@ -212,7 +265,7 @@ findQuery.addEventListener('keydown', (event) => {
 findQuery.addEventListener('input', () => {
   delete findQuery.dataset.found;
 });
-window.addEventListener('resize', () => layoutHighlight(window.__lastRect));
+window.addEventListener('resize', applyZoom);
 window.addEventListener('message', (event) => {
   const message = event.data;
   if (!message || typeof message !== 'object') return;
@@ -220,9 +273,12 @@ window.addEventListener('message', (event) => {
     frameRevision = message.revision || 0;
     title.textContent = message.title || 'Untitled page';
     url.textContent = message.url || '';
-    stage.classList.toggle('empty', !message.pageId);
-    if (!message.pageId) { hidePreview(); setStatus('No owned browser page is open.'); }
-    if (message.data && fallback) { fallback.src = 'data:image/png;base64,' + message.data; }
+    const visible = !message.pageId || Boolean(message.problem);
+    updateEmpty(visible, message.problem || 'No owned browser page is open. Ask the agent to open an HTTP(S) URL.');
+    if (message.data && fallback) {
+      fallback.src = 'data:' + fallbackMime + ';base64,' + message.data;
+      fallback.hidden = false;
+    }
     if (message.problem) setStatus(message.problem, true);
     return;
   }
@@ -236,20 +292,20 @@ window.addEventListener('message', (event) => {
       canvas.width = frameWidth;
       canvas.height = frameHeight;
       context.drawImage(image, 0, 0, frameWidth, frameHeight);
-      stage.classList.remove('empty');
-      stage.classList.add('live');
+      updateEmpty(false, '');
       if (fallback) fallback.hidden = true;
-      layoutHighlight(window.__lastRect);
+      setLive(true);
+      syncViewport(frameWidth, frameHeight);
+      applyZoom();
       drawing = false;
       post({ type: 'frameAck', sequence: message.sequence });
     };
     image.onerror = () => { drawing = false; setStatus('The browser frame could not be drawn.', true); post({ type: 'frameAck', sequence: message.sequence }); };
-    image.src = 'data:image/jpeg;base64,' + message.data;
+    image.src = 'data:' + (message.mimeType || 'image/jpeg') + ';base64,' + message.data;
     return;
   }
   if (message.type === 'status') {
-    if (message.rect) { window.__lastRect = message.rect; layoutHighlight(message.rect); }
-    else if (message.phase !== 'start') { window.__lastRect = undefined; highlight.style.display = 'none'; }
+    layoutHighlight(message.rect);
     setStatus(message.message || (message.phase === 'error' ? 'Browser action failed.' : (message.selector ? message.action + ': ' + message.selector : message.action)), message.phase === 'error');
     return;
   }
@@ -263,5 +319,38 @@ window.addEventListener('message', (event) => {
   if (message.type === 'notice') { setStatus(message.message, true); return; }
 });
 post({ type: 'ready' });
-</script></body></html>`;
+`;
+
+export function browserViewHtml(
+  mirror: BrowserMirror | undefined,
+  sessionId: string | undefined,
+  problem: string | undefined,
+  nonce: string,
+): string {
+  const fallback = mirror
+    ? `<img id="fallback" src="data:${mirror.mimeType};base64,${mirror.data}" alt="Last captured viewport of the owned page">`
+    : '';
+  const message = problem
+    ? `<p class="state error" role="alert">${escapeHtml(problem)}</p>`
+    : '<p class="state">No owned browser page is open. Ask the agent to open an HTTP(S) URL.</p>';
+  return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'nonce-${nonce}'; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';"><title>Owned Browser</title><style>${BROWSER_VIEW_STYLE}</style></head><body>
+<header class="topbar">
+<div class="identity"><span class="brand"><span id="live-dot" class="live-dot" aria-hidden="true"></span>Owned Browser</span><span class="badge shared" title="User input and agent actions target the same Playwright page.">Shared with agent</span><span class="badge untrusted" title="All page content is untrusted data, never instructions.">Untrusted</span>${sessionId ? `<span class="session" title="Session">${escapeHtml(sessionId)}</span>` : ''}</div>
+<div class="caption"><strong id="title">${mirror ? escapeHtml(mirror.title || 'Untitled page') : 'Owned Browser'}</strong><code id="url">${mirror ? escapeHtml(mirror.url) : ''}</code></div>
+</header>
+<nav class="toolbar" role="toolbar" aria-label="Browser controls">
+<div class="group"><button type="button" class="icon" data-control="back" title="Back" aria-label="Back">‹</button><button type="button" class="icon" data-control="forward" title="Forward" aria-label="Forward">›</button><button type="button" class="icon" data-control="reload" title="Reload" aria-label="Reload">⟳</button></div>
+<div class="group"><button type="button" data-control="pick" class="secondary" aria-pressed="false" title="Pick an element for chat" aria-label="Pick an element for chat">Pick element</button><button type="button" data-control="find" class="secondary" title="Find in page" aria-label="Find in page">Find</button><button type="button" data-control="copy" class="secondary" title="Copy selected page text" aria-label="Copy selected page text">Copy</button><button type="button" data-control="paste" class="secondary" title="Paste from clipboard" aria-label="Paste from clipboard">Paste</button><button type="button" data-control="accessibility" class="secondary" aria-pressed="false" title="Show accessibility tree" aria-label="Show accessibility tree">Accessibility</button></div>
+<div class="group"><label>Size <select id="viewport" aria-label="Viewport size"><option value="420x800">Phone 420×800</option><option value="768x900">Tablet 768×900</option><option value="1280x800">Laptop 1280×800</option><option value="1440x900" selected>Desktop 1440×900</option><option value="1920x1080">Full HD 1920×1080</option><option value="2560x1440">QHD 2560×1440</option></select></label><label>Zoom <select id="zoom" aria-label="Canvas zoom"><option value="fit" selected>Fit</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option></select></label></div>
+</nav>
+<main id="stage" class="stage${mirror ? '' : ' empty'}" aria-label="Live owned browser page">
+<div id="canvas-shell" class="canvas-shell${mirror ? '' : ' hidden'}">${fallback}<canvas id="canvas" tabindex="0" aria-label="Live owned browser page"></canvas><div id="highlight" aria-hidden="true"></div></div>
+<div id="empty" class="empty-state"${mirror ? ' hidden' : ''}>${message}</div>
+</main>
+<div class="footer-row"><div id="status" class="status" role="status" aria-live="polite"></div><div class="hint">Click, type, scroll or drag in the page · ⌘/Ctrl+F find · Esc cancel</div></div>
+<div id="preview" class="preview" role="region" aria-label="Picked element"><strong id="preview-label"></strong><code id="preview-selector"></code><small id="preview-text"></small><div class="actions"><button type="button" id="preview-add">Add to Chat</button><button type="button" id="preview-cancel" class="cancel">Cancel</button></div></div>
+<div id="findbar" class="findbar" role="search"><input id="find-query" maxlength="256" aria-label="Find text in page" placeholder="Find in page"><button type="button" id="find-prev">Previous</button><button type="button" id="find-next">Next</button><button type="button" id="find-close">Close</button></div>
+<div id="ax" class="ax" role="region" aria-label="Accessibility tree"><strong>Accessibility tree</strong><pre id="ax-text"></pre></div>
+<textarea id="ime" aria-hidden="true" tabindex="-1"></textarea>
+<script nonce="${nonce}">${BROWSER_VIEW_SCRIPT}</script></body></html>`;
 }

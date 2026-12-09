@@ -254,22 +254,10 @@
         "cyclomatic": 29
       }
     },
-    "src/browser-view-html.ts::browserViewHtml#1": {
-      "reason": "WEB-06/WEB-07 keep the CSP-scoped canvas, toolbar, find bar, accessibility panel, IME bridge and pick preview in one self-contained webview document.",
-      "max": {
-        "functionLines": 256
-      }
-    },
     "src/context.ts::validatedSnapshot#1": {
       "reason": "WEB-06 validates the new browser attachment branch alongside existing image/text attachment validation.",
       "max": {
         "cyclomatic": 12
-      }
-    },
-    "src/test/browser-surface.test.ts::<test callback>#1": {
-      "reason": "WEB-06 exercises the complete interactive surface journey in one deterministic test.",
-      "max": {
-        "functionLines": 94
       }
     }
   },

@@ -13,83 +13,9 @@ import { browserContextSnapshot } from './context.js';
 import type { Attachment } from './state.js';
 import { browserViewHtml } from './browser-view-html.js';
 import { browserViewMessage } from './browser-view-policy.js';
+import { userAction, type BrowserViewAction } from './browser-surface-actions.js';
+const FRAME_ACK_TIMEOUT_MS = 2_000;
 
-type ViewAction = Exclude<
-  import('./browser-view-policy.js').BrowserViewMessage,
-  { type: 'ready' | 'addToChat' | 'frameAck' | 'copySelection' | 'paste' | 'accessibility' }
->;
-
-function userAction(request: ViewAction, pageId: string, revision: number): BrowserUserAction {
-  switch (request.type) {
-    case 'back':
-    case 'forward':
-    case 'reload':
-      return { action: request.type, pageId, revision };
-    case 'viewport':
-      return {
-        action: 'viewport',
-        pageId,
-        revision,
-        width: request.width,
-        height: request.height,
-      };
-  }
-  return interactionAction(request, pageId, revision);
-}
-
-function interactionAction(
-  request: Exclude<ViewAction, { type: 'back' | 'forward' | 'reload' | 'viewport' }>,
-  pageId: string,
-  revision: number,
-): BrowserUserAction {
-  switch (request.type) {
-    case 'click':
-      return { action: 'click', pageId, revision, x: request.x, y: request.y };
-    case 'scroll':
-      return {
-        action: 'scroll',
-        pageId,
-        revision,
-        x: request.x,
-        y: request.y,
-        deltaX: request.deltaX,
-        deltaY: request.deltaY,
-      };
-    case 'key':
-      return {
-        action: 'key',
-        pageId,
-        revision,
-        key: request.key,
-        ctrlKey: request.ctrlKey,
-        metaKey: request.metaKey,
-        altKey: request.altKey,
-        shiftKey: request.shiftKey,
-      };
-    case 'text':
-      return { action: 'text', pageId, revision, text: request.text };
-    case 'drag':
-      return {
-        action: 'drag',
-        pageId,
-        revision,
-        x1: request.x1,
-        y1: request.y1,
-        x2: request.x2,
-        y2: request.y2,
-      };
-    case 'find':
-      return {
-        action: 'find',
-        pageId,
-        revision,
-        query: request.query,
-        direction: request.direction,
-      };
-    case 'pick':
-      return { action: 'pick', pageId, revision, x: request.x, y: request.y };
-  }
-}
 export interface BrowserSource {
   readonly sessionId: string | undefined;
   mirror(): Promise<BrowserMirror | undefined>;
@@ -298,7 +224,7 @@ export class BrowserView implements vscode.Disposable {
       const timer = setTimeout(() => {
         if (this.framePending?.sequence === sequence) this.framePending = undefined;
         resolve();
-      }, 250);
+      }, FRAME_ACK_TIMEOUT_MS);
       timer.unref?.();
       this.framePending = {
         sequence,
@@ -452,7 +378,7 @@ export class BrowserView implements vscode.Disposable {
     }
   }
 
-  private async perform(request: ViewAction, mirror: BrowserMirror): Promise<void> {
+  private async perform(request: BrowserViewAction, mirror: BrowserMirror): Promise<void> {
     if (!this.source?.interact) return;
     const action = userAction(request, mirror.pageId, mirror.revision);
     try {

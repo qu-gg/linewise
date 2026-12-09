@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 const revision = z.number().int().nonnegative();
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
-const viewportWidth = z.number().int().min(320).max(1920);
-const viewportHeight = z.number().int().min(240).max(1440);
+const viewportWidth = z.number().int().min(320).max(2560);
+const viewportHeight = z.number().int().min(240).max(1600);
 
 export const browserUserAction = z.discriminatedUnion('action', [
   z
