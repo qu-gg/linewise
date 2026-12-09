@@ -37,6 +37,7 @@ export function createConnection(
     log: (message: string) => void;
     questions?: ConstructorParameters<typeof HostTools>[4];
     children?: ConstructorParameters<typeof HostTools>[6];
+    memory?: MemoryPresentation;
   },
   grants?: ConstructorParameters<typeof HostTools>[5],
 ) {
@@ -48,6 +49,7 @@ export function createConnection(
     handlers.questions,
     grants,
     handlers.children,
+    handlers.memory,
   );
   tools.setPermissions(permissions, true);
   const client = new OmpClient(
@@ -366,6 +368,7 @@ export async function establishConnection(host: ConnectionHost): Promise<BoundSe
       questions: (request, signal, valid, toolCallId) =>
         view.chat.requestQuestionsFor(host.owner())(request, signal, valid, toolCallId),
       children: host.children,
+      memory: startup.memory,
     },
     host.grants,
   );

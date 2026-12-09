@@ -185,12 +185,6 @@
         "fileLines": 528
       }
     },
-    "src/omp-guard.ts": {
-      "reason": "MEM-03 registers the host memory bridge beside the existing history/read guard so full-row memory reads and control exchanges share the same session-scoped guard surface.",
-      "max": {
-        "fileLines": 501
-      }
-    },
     "media/dock.css": {
       "reason": "MEM-03 makes the active memory status chip an accessible button without changing the dock layout.",
       "max": {

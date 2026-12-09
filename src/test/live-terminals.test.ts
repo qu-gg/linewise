@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Attachment, Turn } from '../state.js';
+import type { PendingApproval } from '../approvals.js';
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const { assertTerminalPrivacy, assertNativeTerminalPrivacy } = await import('./live-terminals.js');
 const { assertTaskEvidence, taskEvidenceStart } = await import('./live-tasks.js');
@@ -31,7 +32,7 @@ test('instruction workflow requires immutable capture, silent resume and both ex
   await seedWorkspaceInstructions(root);
   let captured = await readFile(path.join(root, '.omp/AGENTS.md'), 'utf8');
   const report = { requests: [] as object[], tools: [] as { name: string }[], processStarts: 1 };
-  const refusals: (boolean | 'file' | 'command')[] = [];
+  const refusals: (boolean | PendingApproval['kind'])[] = [];
   const api = {
     status: () => ({ sessionId: 'unit-owner', changes: [] }),
     request: async (request: { type: string }) => {
@@ -45,7 +46,7 @@ test('instruction workflow requires immutable capture, silent resume and both ex
   const prompt = async (
     _text: string,
     _approve: unknown,
-    refused: boolean | 'file' | 'command' = false,
+    refused: boolean | PendingApproval['kind'] = false,
   ) => {
     refusals.push(refused);
     report.requests.push({});

@@ -37,10 +37,11 @@ import type { Provenance } from './review-types.js';
 import { browserApproval, commandApproval } from './approval-prompts.js';
 import type { RequestApproval } from './approvals.js';
 import type { SessionGrants } from './session-grants.js';
+import type { MemoryPresentation } from './memory-status.js';
 import type { ChildRegistry, ChildEntry } from './child-registry.js';
 import type { ToolScope } from './cleanup-recovery.js';
 import { readBridged, startChildRegistry, stopChildRegistry, writeBridged } from './host-child.js';
-
+import { approveMemoryWrite } from './host-memory.js';
 type ActiveScope = ToolScope & {
   reads: Set<string>;
   manager?: TerminalManager;
@@ -48,14 +49,12 @@ type ActiveScope = ToolScope & {
   registry?: ChildRegistry;
   abort: AbortController;
 };
-
 export const toolConfiguration = {
   tools: { xdev: false, approvalMode: 'write', approval: { task: 'allow' } },
   bash: { direnv: 'off', autoBackground: { enabled: false } },
   async: { enabled: false },
   launch: { enabled: false },
 };
-
 export class HostTools {
   private scope: ActiveScope | undefined;
   readonly browsers = new SessionBrowser();
@@ -73,6 +72,7 @@ export class HostTools {
     private readonly requestQuestions: RequestQuestions = askQuestions,
     private readonly grants?: SessionGrants,
     private readonly onChildren: (turnId: string, children: ChildEntry[]) => void = () => {},
+    private readonly memory?: MemoryPresentation,
   ) {}
   begin(scope: ToolScope): void {
     setNodeRuntimeMode(this.nodeRuntime());
@@ -135,7 +135,6 @@ export class HostTools {
       await this.finish(completed);
     }
   }
-
   private current(sessionId: string): ActiveScope {
     const scope = this.scope;
     if (!scope || scope.sessionId !== sessionId || !scope.valid())
@@ -148,11 +147,9 @@ export class HostTools {
       throw new Error('The trusted workspace root is no longer available.');
     return scope;
   }
-
   async read(request: ReadTextFileRequest): Promise<string> {
     return readBridged(this.scope, request, this.journal, (id) => this.current(id));
   }
-
   async write(request: WriteTextFileRequest): Promise<void> {
     await writeBridged(this.scope, request, this.files, this.journal, (id) => this.current(id));
   }
@@ -160,7 +157,6 @@ export class HostTools {
     const scope = this.current(request.sessionId);
     return this.terminalManager(scope).create(request);
   }
-
   private terminalManager(scope: ActiveScope): TerminalManager {
     return (scope.manager ??= createTerminalManager(
       scope,
@@ -169,12 +165,10 @@ export class HostTools {
       (terminal) => scope.observeTerminal?.(terminal),
     ));
   }
-
   private nodeRuntime(): NodeRuntimeMode {
     const value = vscode.workspace.getConfiguration('omp').get<string>('shell.nodeRuntime');
     return value === 'host' || value === 'system' ? value : 'auto';
   }
-
   async pickTerminal(onCancel?: (sessionId: string) => void): Promise<void> {
     const scope = this.current(this.scope?.sessionId ?? '');
     await pickOwnedTerminal(
@@ -185,7 +179,6 @@ export class HostTools {
       onCancel?.bind(undefined, scope.sessionId),
     );
   }
-
   async permission(request: RequestPermissionRequest): Promise<RequestPermissionResponse> {
     const scope = this.current(request.sessionId);
     const input = request.toolCall.rawInput;
@@ -204,12 +197,10 @@ export class HostTools {
         : { outcome: 'cancelled' },
     };
   }
-
   private assertCurrent(scope: ActiveScope): void {
     if (this.current(scope.sessionId) !== scope)
       throw new Error('Native mutation belongs to a retired prompt.');
   }
-
   private async applyNative(
     scope: ActiveScope,
     mutation: Mutation,
@@ -306,6 +297,14 @@ export class HostTools {
         ? renameWorkspace(mutation.request, serviceScope, write)
         : codeActionsWorkspace(mutation.request, serviceScope, write);
     }
+    if (mutation.op === 'memory')
+      return approveMemoryWrite(
+        mutation.request,
+        this.memory,
+        this.requestApproval,
+        scope.signal,
+        () => this.current(scope.sessionId) === scope,
+      );
     if (mutation.op === 'questions')
       return this.requestQuestions(mutation.request, scope.signal, serviceScope.valid, toolCallId);
     if (mutation.op === 'browser') return this.browser(scope, mutation.request);
@@ -362,6 +361,7 @@ export class HostTools {
       },
     );
   }
+
   private async applyDestructive(
     scope: ActiveScope,
     mutation: Extract<Mutation, { op: 'delete' | 'move' }>,

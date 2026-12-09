@@ -204,7 +204,7 @@ const memorySettingsHtmlTemplate = `<!doctype html>
     <div class="automation">
       <label class="switch inherit"><input type="checkbox" id="auto-inherit"><span><strong>Use OMP's automation settings</strong><small>Leave recall and retain behavior to OMP.</small></span></label>
       <label class="switch" data-auto="on"><input type="checkbox" id="auto-recall"><span><strong>Recall relevant memories automatically</strong><small>Bring useful memories into the conversation when relevant.</small></span></label>
-      <label class="switch" data-auto="on"><input type="checkbox" id="auto-retain"><span><strong>Save useful memories automatically</strong><small>Remember durable facts from your conversations.</small></span></label>
+      <label class="switch" data-auto="on"><input type="checkbox" id="auto-retain"><span><strong>Save useful memories automatically</strong><small>Remember durable facts from your conversations. Automatic saves bypass the per-write approval card; manual memory writes still prompt.</small></span></label>
     </div>
   </section>
 

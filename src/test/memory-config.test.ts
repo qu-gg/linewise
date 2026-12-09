@@ -150,3 +150,14 @@ test('configuration refuses without a workspace folder', async (context: TestCon
   assert.match(fixture.warnings[0]?.message ?? '', /Open a workspace folder/);
   assert.equal(configured.panels.length, 0);
 });
+
+test('setup panel discloses that automatic retain bypasses the approval card', async (context: TestContext) => {
+  reset();
+  fixture.roots = [workspace];
+  const configured = configurator(context, { connected: true });
+  await configured.view.show();
+  const panel = configured.panels[0]!;
+  panel.receive({ type: 'ready' });
+  assert.match(panel.webview.html, /Automatic saves bypass the per-write approval card/);
+  assert.match(panel.webview.html, /manual memory writes still prompt/i);
+});

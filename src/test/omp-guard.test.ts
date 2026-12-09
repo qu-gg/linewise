@@ -295,9 +295,15 @@ async function scopedShell(directory: string, guard: ToolGuard) {
   };
   assert.equal((await guard(call, { cwd: directory }))?.block, true);
   let redirect: (() => Promise<void>) | undefined;
+  const memory: MemoryBrokerState = { allow: true, requests: [] };
   const broker = new MutationBroker(
     path.join(directory, 'private', 'mutations'),
-    async () => {
+    async (mutation) => {
+      if (mutation.op === 'memory') {
+        memory.requests.push(mutation.request);
+        if (!memory.allow) throw new Error('Memory write was not approved.');
+        return null;
+      }
       await redirect?.();
       return null;
     },
@@ -325,11 +331,68 @@ async function scopedShell(directory: string, guard: ToolGuard) {
       ),
       undefined,
     );
+    await memoryWrites(directory, guard, memory);
   } finally {
     await broker.close();
   }
   delete process.env.VS_OMP_ARTIFACTS_ROOT;
   assert.equal((await guard(call, { cwd: directory }))?.block, true);
+}
+
+type MemoryBrokerState = { allow: boolean; requests: unknown[] };
+
+async function memoryWrites(directory: string, guard: ToolGuard, memory: MemoryBrokerState) {
+  const retain = {
+    toolName: 'retain',
+    toolCallId: 'memory-call-1',
+    input: { items: [{ content: 'remember this' }, { content: 'and this' }] },
+  };
+  assert.equal(await guard(retain, { cwd: directory }), undefined);
+  assert.deepEqual(memory.requests, [
+    { tool: 'retain', items: [{ content: 'remember this' }, { content: 'and this' }] },
+  ]);
+  memory.allow = false;
+  const denied = await guard({ ...retain, toolCallId: 'memory-call-2' }, { cwd: directory });
+  assert.equal(denied?.block, true);
+  assert.match(denied!.reason, /not approved/);
+  assert.equal(
+    (
+      await guard(
+        {
+          toolName: 'memory_edit',
+          toolCallId: 'memory-call-3',
+          input: { op: 'forget', id: 'abc' },
+        },
+        { cwd: directory },
+      )
+    )?.block,
+    true,
+  );
+  memory.allow = true;
+  assert.equal(
+    await guard(
+      {
+        toolName: 'memory_edit',
+        toolCallId: 'memory-call-4',
+        input: { op: 'forget', id: 'abc' },
+      },
+      { cwd: directory },
+    ),
+    undefined,
+  );
+  assert.equal(
+    (
+      await guard(
+        {
+          toolName: 'memory_edit',
+          toolCallId: 'memory-call-5',
+          input: { op: 'update', id: 'abc' },
+        },
+        { cwd: directory },
+      )
+    )?.block,
+    true,
+  );
 }
 
 test('installed guard pins tools and refuses private artifacts, symlink aliases and invalid reads', async (context) => {
