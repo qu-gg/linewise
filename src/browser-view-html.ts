@@ -12,57 +12,63 @@ function escapeHtml(value: string): string {
 const BROWSER_VIEW_STYLE = String.raw`
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--vscode-font-family);font-size:12px;color:var(--vscode-foreground);background:var(--vscode-editor-background)}
-.topbar{display:flex;flex-direction:column;gap:6px;min-width:0}
-.identity{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
-.brand{display:inline-flex;align-items:center;gap:6px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
-.live-dot{width:8px;height:8px;border-radius:50%;background:var(--vscode-disabledForeground);transition:background .15s,box-shadow .15s}
-.live-dot.on{background:var(--vscode-charts-green,#3fb950);box-shadow:0 0 0 3px color-mix(in srgb,var(--vscode-charts-green,#3fb950) 22%,transparent)}
-.badge{border:1px solid var(--vscode-widget-border);border-radius:999px;padding:1px 7px;font-size:10px;line-height:16px;text-transform:uppercase;letter-spacing:.06em;color:var(--vscode-descriptionForeground);white-space:nowrap}
-.badge.shared{border-color:var(--vscode-focusBorder);color:var(--vscode-focusBorder)}
-.badge.untrusted{border-color:var(--vscode-inputValidation-warningBorder);color:var(--vscode-inputValidation-warningForeground,var(--vscode-descriptionForeground))}
-.session{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground);font-size:11px}
+body{margin:0;padding:12px;display:flex;flex-direction:column;gap:10px;font-family:var(--vscode-font-family);font-size:12px;line-height:1.45;color:var(--vscode-foreground);background:var(--vscode-editor-background)}
+.topbar{display:flex;flex-direction:column;gap:7px;min-width:0;padding:0 2px}
+.identity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.brand{display:inline-flex;align-items:center;gap:8px;font-weight:650;letter-spacing:.01em;white-space:nowrap}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--vscode-disabledForeground);transition:background .18s,box-shadow .18s}
+.live-dot.on{background:var(--vscode-charts-green,#3fb950);box-shadow:0 0 0 4px color-mix(in srgb,var(--vscode-charts-green,#3fb950) 20%,transparent)}
+.badge{border:1px solid color-mix(in srgb,var(--vscode-widget-border) 85%,transparent);border-radius:999px;padding:1px 8px;font-size:9.5px;line-height:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--vscode-descriptionForeground);white-space:nowrap;background:color-mix(in srgb,var(--vscode-widget-border) 10%,transparent)}
+.badge.shared{border-color:color-mix(in srgb,var(--vscode-focusBorder) 70%,transparent);color:var(--vscode-focusBorder);background:color-mix(in srgb,var(--vscode-focusBorder) 9%,transparent)}
+.badge.untrusted{border-color:color-mix(in srgb,var(--vscode-inputValidation-warningBorder) 75%,transparent);color:var(--vscode-inputValidation-warningForeground,var(--vscode-descriptionForeground))}
+.session{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground);font-size:10.5px;opacity:.85}
 .caption{display:flex;flex-direction:column;gap:2px;min-width:0}
 .caption strong,.caption code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.caption strong{font-size:13px;font-weight:600}
-.caption code{color:var(--vscode-descriptionForeground);font-size:11px;user-select:text}
-.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--vscode-widget-border);border-radius:8px;background:var(--vscode-sideBar-background,transparent)}
-.group{display:flex;align-items:center;gap:4px}
-.group+.group{border-left:1px solid var(--vscode-widget-border);padding-left:8px}
-button,select{font:inherit;color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground);border:1px solid transparent;border-radius:5px;padding:4px 8px;cursor:pointer}
-button:hover:not(:disabled),select:hover{background:var(--vscode-button-secondaryHoverBackground)}
+.caption strong{font-size:14px;font-weight:650;letter-spacing:-.01em}
+.caption code{display:inline-block;width:fit-content;max-width:100%;padding:1px 7px;border-radius:6px;color:var(--vscode-descriptionForeground);background:color-mix(in srgb,var(--vscode-widget-border) 12%,transparent);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;user-select:text}
+.toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:4px 5px;border:1px solid color-mix(in srgb,var(--vscode-widget-border) 80%,transparent);border-radius:10px;background:color-mix(in srgb,var(--vscode-sideBar-background,var(--vscode-editor-background)) 55%,transparent)}
+.group{display:flex;align-items:center;gap:2px}
+.group+.group{border-left:1px solid color-mix(in srgb,var(--vscode-widget-border) 70%,transparent);padding-left:6px;margin-left:2px}
+button,select{font:inherit;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:1px solid transparent;border-radius:7px;padding:5px 9px;cursor:pointer}
+button:hover:not(:disabled),select:hover{filter:brightness(1.06)}
 button:focus-visible,select:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
-button[aria-pressed="true"]{color:var(--vscode-button-foreground);background:var(--vscode-button-background);border-color:var(--vscode-focusBorder)}
-button:disabled{opacity:.5;cursor:default}
-button.icon{min-width:32px;padding:3px 7px;font-size:18px;line-height:18px}
-label{display:inline-flex;align-items:center;gap:4px;color:var(--vscode-descriptionForeground);white-space:nowrap}
-select{color:var(--vscode-dropdown-foreground);background:var(--vscode-dropdown-background);border-color:var(--vscode-dropdown-border);padding:3px 5px}
-.stage{position:relative;flex:1 1 auto;min-height:180px;overflow:auto;border:1px solid var(--vscode-widget-border);border-radius:8px;background:var(--vscode-editor-background)}
+button[aria-pressed="true"]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--vscode-button-foreground) 18%,transparent)}
+button:disabled{opacity:.45;cursor:default}
+.toolbar button,.toolbar select{color:var(--vscode-foreground);background:transparent;border-color:transparent}
+.toolbar button:hover:not(:disabled),.toolbar select:hover{background:var(--vscode-toolbar-hoverBackground,color-mix(in srgb,var(--vscode-widget-border) 18%,transparent));filter:none}
+.toolbar button[aria-pressed="true"]{color:var(--vscode-button-foreground);background:var(--vscode-button-background);border-color:var(--vscode-button-background)}
+.toolbar button.icon{min-width:30px;padding:4px 6px;font-size:17px;line-height:18px;color:var(--vscode-descriptionForeground)}
+.toolbar button.icon:hover{color:var(--vscode-foreground)}
+.toolbar button.icon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+label{display:inline-flex;align-items:center;gap:5px;color:var(--vscode-descriptionForeground);white-space:nowrap}
+.toolbar label{font-size:10px;text-transform:uppercase;letter-spacing:.05em}
+.toolbar select{color:var(--vscode-dropdown-foreground);background:var(--vscode-dropdown-background);border-color:color-mix(in srgb,var(--vscode-widget-border) 85%,transparent);padding:4px 6px;font-size:11px;text-transform:none;letter-spacing:0;border-radius:7px}
+.stage{position:relative;flex:1 1 auto;min-height:200px;overflow:auto;border:1px solid color-mix(in srgb,var(--vscode-widget-border) 85%,transparent);border-radius:12px;background:color-mix(in srgb,var(--vscode-editor-background) 94%,var(--vscode-widget-border))}
 .stage.empty{display:flex;align-items:center;justify-content:center;border-style:dashed;background:transparent}
-.canvas-shell{position:relative;display:block;margin:0 auto;line-height:0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.16)}
+.canvas-shell{position:relative;display:block;margin:0 auto;line-height:0;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.16)}
 .canvas-shell.hidden{display:none}
 canvas{display:block;outline:none;background:#fff}
 canvas:focus-visible{outline:2px solid var(--vscode-focusBorder);outline-offset:-2px}
 #fallback{display:block;width:100%;height:auto}
 body.live #fallback{display:none}
 #highlight{position:absolute;border:2px solid var(--vscode-focusBorder);background:color-mix(in srgb,var(--vscode-focusBorder) 16%,transparent);pointer-events:none;display:none}
-.status{min-height:16px;color:var(--vscode-descriptionForeground);font-size:11px}
+.status{min-height:15px;color:var(--vscode-descriptionForeground);font-size:10.5px}
 .status.error{color:var(--vscode-errorForeground)}
-.footer-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.hint{color:var(--vscode-descriptionForeground);font-size:10px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.empty-state{max-width:420px;padding:20px;text-align:center;color:var(--vscode-descriptionForeground);line-height:1.5}
+.footer-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:0 2px}
+.hint{color:var(--vscode-descriptionForeground);font-size:10px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-state{max-width:460px;padding:28px;text-align:center;color:var(--vscode-descriptionForeground);line-height:1.55}
 .empty-state p{margin:0}
-.preview,.findbar,.ax{margin-top:2px;padding:8px;border:1px solid var(--vscode-widget-border);border-radius:6px;display:none}
+.preview,.findbar,.ax{margin-top:2px;padding:10px;border:1px solid color-mix(in srgb,var(--vscode-widget-border) 85%,transparent);border-radius:10px;display:none;background:color-mix(in srgb,var(--vscode-editorWidget-background,var(--vscode-editor-background)) 70%,transparent)}
 .preview.open,.ax.open{display:block}
 .preview strong{display:block;margin-bottom:4px}
 .preview code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground);font-size:11px;margin:4px 0}
 .preview small{display:block;max-height:96px;overflow:auto;white-space:pre-wrap;margin:6px 0}
 .preview .actions{display:flex;gap:6px;margin-top:8px}
-.preview button{border:0;padding:4px 8px;color:var(--vscode-button-foreground);background:var(--vscode-button-background)}
 .preview button.cancel{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
 .findbar{display:none;align-items:center;gap:4px;flex-wrap:wrap}
 .findbar.open{display:flex}
-.findbar input{min-width:180px;flex:1;font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);border-radius:4px;padding:3px 6px}
+.findbar input{min-width:180px;flex:1;font:inherit;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);border-radius:6px;padding:5px 8px}
+.findbar button,.ax button{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
 .ax pre{max-height:220px;overflow:auto;white-space:pre-wrap;margin:6px 0 0;color:var(--vscode-descriptionForeground)}
 #ime{position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
 .state{color:var(--vscode-descriptionForeground)}
@@ -239,7 +245,6 @@ for (const button of document.querySelectorAll('[data-control]')) {
   button.addEventListener('click', () => {
     const control = button.getAttribute('data-control');
     if (control === 'pick') { hidePreview(); setPick(!pickMode); setStatus(pickMode ? 'Pick mode: click an element in the page.' : ''); return; }
-    if (control === 'find') { openFind(); return; }
     if (control === 'copy') { post({ type: 'copySelection', revision: frameRevision }); return; }
     if (control === 'paste') { post({ type: 'paste', revision: frameRevision }); return; }
     if (control === 'accessibility') { toggleAccessibility(); return; }
@@ -339,8 +344,8 @@ export function browserViewHtml(
 <div class="caption"><strong id="title">${mirror ? escapeHtml(mirror.title || 'Untitled page') : 'Owned Browser'}</strong><code id="url">${mirror ? escapeHtml(mirror.url) : ''}</code></div>
 </header>
 <nav class="toolbar" role="toolbar" aria-label="Browser controls">
-<div class="group"><button type="button" class="icon" data-control="back" title="Back" aria-label="Back">‹</button><button type="button" class="icon" data-control="forward" title="Forward" aria-label="Forward">›</button><button type="button" class="icon" data-control="reload" title="Reload" aria-label="Reload">⟳</button></div>
-<div class="group"><button type="button" data-control="pick" class="secondary" aria-pressed="false" title="Pick an element for chat" aria-label="Pick an element for chat">Pick element</button><button type="button" data-control="find" class="secondary" title="Find in page" aria-label="Find in page">Find</button><button type="button" data-control="copy" class="secondary" title="Copy selected page text" aria-label="Copy selected page text">Copy</button><button type="button" data-control="paste" class="secondary" title="Paste from clipboard" aria-label="Paste from clipboard">Paste</button><button type="button" data-control="accessibility" class="secondary" aria-pressed="false" title="Show accessibility tree" aria-label="Show accessibility tree">Accessibility</button></div>
+<div class="group"><button type="button" class="icon" data-control="back" title="Back" aria-label="Back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5 6 8l4.5 4.5"/></svg></button><button type="button" class="icon" data-control="forward" title="Forward" aria-label="Forward"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5 10 8l-4.5 4.5"/></svg></button><button type="button" class="icon" data-control="reload" title="Reload" aria-label="Reload"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 2.5v3h-3"/></svg></button></div>
+<div class="group"><button type="button" data-control="pick" class="secondary" aria-pressed="false" title="Pick an element for chat" aria-label="Pick an element for chat">Pick</button><button type="button" data-control="copy" class="secondary" title="Copy selected page text" aria-label="Copy selected page text">Copy</button><button type="button" data-control="paste" class="secondary" title="Paste from clipboard" aria-label="Paste from clipboard">Paste</button><button type="button" data-control="accessibility" class="secondary" aria-pressed="false" title="Show accessibility tree" aria-label="Show accessibility tree">A11y</button></div>
 <div class="group"><label>Size <select id="viewport" aria-label="Viewport size"><option value="420x800">Phone 420×800</option><option value="768x900">Tablet 768×900</option><option value="1280x800">Laptop 1280×800</option><option value="1440x900" selected>Desktop 1440×900</option><option value="1920x1080">Full HD 1920×1080</option><option value="2560x1440">QHD 2560×1440</option></select></label><label>Zoom <select id="zoom" aria-label="Canvas zoom"><option value="fit" selected>Fit</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option></select></label></div>
 </nav>
 <main id="stage" class="stage${mirror ? '' : ' empty'}" aria-label="Live owned browser page">
