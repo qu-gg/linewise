@@ -5,6 +5,7 @@ import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { browserRequest } from './browser-policy.js';
 import type { BrowserPageRequest, BrowserRequest } from './browser-policy.js';
 import { findInPage, pageAccessibility, pageSelection } from './browser-inspect.js';
+import { agentScreenshot, viewImage } from './browser-image.js';
 import { startPageFrames } from './browser-capture.js';
 import {
   browserUserAction,
@@ -36,7 +37,7 @@ export interface BrowserMirror {
   url: string;
   title: string;
   data: string;
-  mimeType: 'image/png';
+  mimeType: 'image/png' | 'image/jpeg';
   revision: number;
   untrusted: true;
 }
@@ -287,7 +288,7 @@ export class OwnedBrowser {
     const context = await browser.newContext({
       acceptDownloads: false,
       serviceWorkers: 'block',
-      viewport: { width: 1100, height: 800 },
+      viewport: { width: 1440, height: 900 },
     });
     context.setDefaultTimeout(0);
     context.setDefaultNavigationTimeout(0);
@@ -357,7 +358,7 @@ export class OwnedBrowser {
     if (input.action === 'console')
       return { messages: this.messages.get(input.pageId), untrusted: true };
     if (input.action === 'screenshot')
-      return { data: await this.image(page), mimeType: 'image/png', untrusted: true };
+      return { data: await agentScreenshot(page), mimeType: 'image/png', untrusted: true };
     await this.change(page, input);
     return {
       pageId: 'pageId' in input ? input.pageId : undefined,
@@ -366,23 +367,17 @@ export class OwnedBrowser {
     };
   }
 
-  private async image(page: Page): Promise<string> {
-    const image = await page.screenshot({ type: 'png', fullPage: false, animations: 'disabled' });
-    if (image.length > 512 * 1024)
-      throw new Error('Screenshot exceeds 512 KiB; use a smaller viewport.');
-    return image.toString('base64');
-  }
-
   async mirror(revision: number): Promise<BrowserMirror | undefined> {
     const latest = [...this.pages].reverse().find(([, page]) => !page.isClosed());
     if (!latest) return;
     const [pageId, page] = latest;
+    const image = await viewImage(page);
     return {
       pageId,
       url: page.url(),
       title: (await page.title()).slice(0, 1000),
-      data: await this.image(page),
-      mimeType: 'image/png',
+      data: image.data,
+      mimeType: image.mimeType,
       revision,
       untrusted: true,
     };

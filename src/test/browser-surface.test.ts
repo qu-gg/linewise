@@ -131,21 +131,6 @@ test('owned browser surface exposes a scripted canvas, frames, input and pick-to
   assert.doesNotMatch(panel.webview.html, /<b>Fixture<\/b>/);
   assert.equal(messages(panel)[0]?.type, 'state');
 
-  const frame = {
-    pageId: 'page-1',
-    url: 'https://example.com/',
-    title: 'Fixture',
-    data: 'frame-data',
-    mimeType: 'image/jpeg' as const,
-    width: 1100,
-    height: 800,
-    revision: 3,
-    untrusted: true as const,
-  };
-  await browser.emitFrame(frame);
-  await settle();
-  assert.ok(messages(panel).some((message) => message.type === 'frame'));
-
   panel.receive({ type: 'click', x: 20, y: 30, revision: 3 });
   panel.receive({
     type: 'key',
@@ -198,6 +183,70 @@ test('owned browser surface exposes a scripted canvas, frames, input and pick-to
   panel.change(false);
   await settle();
   assert.equal(browser.stopped, 1);
+});
+
+test('owned browser surface renders the JPEG live-view mirror', async (context) => {
+  const jpeg = {
+    ...mirror('page-j', 'JPEG', 'https://example.com/'),
+    mimeType: 'image/jpeg' as const,
+  };
+  const browser = source(jpeg);
+  installPanels(context, vscode);
+  const view = new BrowserView();
+  context.after(() => view.dispose());
+  await view.show(browser);
+  const panel = panels.at(-1)!;
+  assert.match(panel.webview.html, /data:image\/jpeg;base64,iVBORw0KGgo=/);
+  assert.match(panel.webview.html, /id="zoom"/);
+  assert.match(panel.webview.html, /2560×1440/);
+});
+
+test('owned browser surface acknowledges frames for the live canvas', async (context) => {
+  const browser = source(mirror('page-1', 'Fixture', 'https://example.com/'));
+  installPanels(context, vscode);
+  const view = new BrowserView();
+  context.after(() => view.dispose());
+  await view.show(browser);
+  const panel = panels.at(-1)!;
+  const emitted = browser.emitFrame({
+    pageId: 'page-1',
+    url: 'https://example.com/',
+    title: 'Fixture',
+    data: 'frame-data',
+    mimeType: 'image/jpeg',
+    width: 1440,
+    height: 900,
+    revision: 3,
+    untrusted: true,
+  });
+  await settle();
+  const frame = messages(panel).find((message) => message.type === 'frame');
+  assert.ok(frame);
+  panel.receive({ type: 'frameAck', sequence: frame.sequence });
+  await emitted;
+});
+
+test('owned browser surface maps navigation and viewport controls', async (context) => {
+  const browser = source(mirror('page-1', 'Fixture', 'https://example.com/'));
+  installPanels(context, vscode);
+  const view = new BrowserView();
+  context.after(() => view.dispose());
+  await view.show(browser);
+  const panel = panels.at(-1)!;
+  for (const type of ['back', 'forward', 'reload'] as const) panel.receive({ type, revision: 3 });
+  panel.receive({ type: 'viewport', revision: 3, width: 1920, height: 1080 });
+  await settle();
+  assert.deepEqual(
+    browser.actions.map((action) => action.action),
+    ['back', 'forward', 'reload', 'viewport'],
+  );
+  assert.deepEqual(browser.actions.at(-1), {
+    action: 'viewport',
+    pageId: 'page-1',
+    revision: 3,
+    width: 1920,
+    height: 1080,
+  });
 });
 
 test('owned browser surface routes text, clipboard, find and accessibility', async (context) => {

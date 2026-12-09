@@ -70,11 +70,13 @@ test('session browser mirror stays bounded, current and change-driven', async (c
   assert.equal(mirror?.url, 'https://example.com/');
   assert.equal(mirror?.title, 'Fixture');
   assert.equal(mirror?.data, state.image.toString('base64'));
-  assert.equal(mirror?.mimeType, 'image/png');
+  assert.equal(mirror?.mimeType, 'image/jpeg');
   assert.equal(mirror?.untrusted, true);
   assert.equal(mirror?.revision, 1);
   state.image = Buffer.alloc(512 * 1024 + 1);
-  await assert.rejects(browser.mirror(), /512 KiB/);
+  assert.equal((await browser.mirror())?.data, state.image.toString('base64'));
+  state.image = Buffer.alloc(8 * 1024 * 1024 + 1);
+  await assert.rejects(browser.mirror(), /8 MiB/);
   state.image = Buffer.from('unit image');
   await browser.execute(
     'session-a/root',
