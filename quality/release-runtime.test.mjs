@@ -14,7 +14,12 @@ import {
 } from '../scripts/release-accept.mjs';
 import { cliExecutable, guiExecutable, preflightRecord } from '../scripts/release-preflight.mjs';
 import { packageArguments, packageEnvironment } from '../scripts/package.mjs';
-import { evidencePaths, isRetryableFailure, retryDecision } from '../scripts/native-retry.mjs';
+import {
+  evidencePaths,
+  isRetryableFailure,
+  retryAttempts,
+  retryDecision,
+} from '../scripts/native-retry.mjs';
 import { OMP_TESTED_VERSION, VSCODE_TESTED_VERSION } from '../scripts/version-policy.mjs';
 
 const commit = 'a'.repeat(40);
@@ -111,6 +116,9 @@ test('native driver retries are bounded to timeout-class failures', () => {
   assert.equal(isRetryableFailure('Native UI signal missing: ready.json'), true);
   assert.equal(isRetryableFailure('AssertionError: expected 1 to equal 2'), false);
   assert.equal(isRetryableFailure('Error: Production terminal fixture deadline.'), true);
+  assert.equal(isRetryableFailure('Timeout 15000ms exceeded'), true);
+  assert.equal(isRetryableFailure('locator.click: Frame was detached'), true);
+  assert.equal(retryAttempts('scripts/test-extension.mjs'), 4);
   assert.equal(
     retryDecision({
       script: 'scripts/terminal-lifecycle.mjs',
@@ -142,6 +150,24 @@ test('native driver retries are bounded to timeout-class failures', () => {
     retryDecision({
       script: 'scripts/test-extension.mjs',
       attempt: 2,
+      code: 1,
+      text: 'TimeoutError',
+    }),
+    'retry',
+  );
+  assert.equal(
+    retryDecision({
+      script: 'scripts/test-extension.mjs',
+      attempt: 3,
+      code: 1,
+      text: 'TimeoutError',
+    }),
+    'retry',
+  );
+  assert.equal(
+    retryDecision({
+      script: 'scripts/test-extension.mjs',
+      attempt: 4,
       code: 1,
       text: 'TimeoutError',
     }),

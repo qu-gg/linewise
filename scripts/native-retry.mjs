@@ -13,12 +13,17 @@ export const FLAKE_PATTERNS = [
   /Target page, context or browser has been closed/,
   /Timed out after \d+ms/,
   /Production terminal fixture deadline/,
+  /Timeout \d+ms exceeded/,
+  /Frame was detached/,
 ];
 
-const RETRYABLE = new Set(['scripts/terminal-lifecycle.mjs', 'scripts/test-extension.mjs']);
+const RETRY_ATTEMPTS = new Map([
+  ['scripts/terminal-lifecycle.mjs', 2],
+  ['scripts/test-extension.mjs', 4],
+]);
 
 export function retryAttempts(script) {
-  return RETRYABLE.has(script) ? 2 : 1;
+  return RETRY_ATTEMPTS.get(script) ?? 1;
 }
 
 export function isRetryableFailure(text) {

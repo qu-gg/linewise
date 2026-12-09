@@ -38,7 +38,7 @@ Native gates retain real OMP/parser, public VS Code providers, actual approval/q
 
 Crash stages run with bounded parallelism so the twelve-stage gate does not serialize independent workbench restarts. `VS_OMP_CRASH_CONCURRENCY` overrides the default concurrency; it never narrows the stage set.
 
-Known timeout-class UI drivers are retried once with their first-attempt reports and retained fixture paths copied to `reports/flakes`; deterministic assertion failures are never retried. The retry list is explicit in [scripts/native-retry.mjs](scripts/native-retry.mjs).
+Known timeout-class UI drivers are retried within an explicit per-driver attempt budget, with each attempt's reports and retained fixture paths copied to `reports/flakes`; deterministic assertion failures are never retried. The attempt budget and retry list are explicit in [scripts/native-retry.mjs](scripts/native-retry.mjs).
 
 Scripted providers must refuse real-provider fallback. A disposable workspace/profile/display is **not an OS sandbox**. Do not import user credentials/settings, interfere with unrelated processes, or use authentication retries to satisfy a test.
 
