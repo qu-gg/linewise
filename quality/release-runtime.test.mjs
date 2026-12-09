@@ -110,6 +110,7 @@ test('native driver retries are bounded to timeout-class failures', () => {
   assert.equal(isRetryableFailure('TimeoutError: page.waitForFunction exceeded'), true);
   assert.equal(isRetryableFailure('Native UI signal missing: ready.json'), true);
   assert.equal(isRetryableFailure('AssertionError: expected 1 to equal 2'), false);
+  assert.equal(isRetryableFailure('Error: Production terminal fixture deadline.'), true);
   assert.equal(
     retryDecision({
       script: 'scripts/terminal-lifecycle.mjs',
@@ -135,7 +136,25 @@ test('native driver retries are bounded to timeout-class failures', () => {
       code: 1,
       text: 'TimeoutError',
     }),
+    'retry',
+  );
+  assert.equal(
+    retryDecision({
+      script: 'scripts/test-extension.mjs',
+      attempt: 2,
+      code: 1,
+      text: 'TimeoutError',
+    }),
     'failed',
+  );
+  assert.equal(
+    retryDecision({
+      script: 'scripts/test-extension.mjs',
+      attempt: 1,
+      code: 1,
+      text: 'Native UI signal missing: ready.json',
+    }),
+    'retry',
   );
   assert.deepEqual(
     evidencePaths(

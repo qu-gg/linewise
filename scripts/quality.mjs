@@ -83,7 +83,9 @@ async function nativeTests() {
     OMP_SPIKE_PROMPT: '0',
     OMP_SPIKE_CONTEXT: '0',
   });
-  run('scripts/test-extension.mjs', [], { ...process.env, VS_OMP_LIVE_TESTS: undefined });
+  await runNativeDriver('scripts/test-extension.mjs', [], {
+    env: { ...process.env, VS_OMP_LIVE_TESTS: undefined },
+  });
   run('scripts/history-crashes.mjs', [], { ...process.env, VS_OMP_CRASH_STAGES: undefined });
   run('scripts/acp-spike.mjs', [], {
     ...process.env,
