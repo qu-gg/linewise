@@ -301,6 +301,7 @@ export class HostTools {
       return approveMemoryWrite(
         mutation.request,
         this.memory,
+        this.permissions,
         this.requestApproval,
         scope.signal,
         () => this.current(scope.sessionId) === scope,
