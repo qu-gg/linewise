@@ -6,16 +6,14 @@ import { transport } from './acp-fixture.js';
 
 const vscode = await import('vscode');
 
-function fakePanels(): Array<{
-  action(action: string): void;
-  ready(): void;
+type FakePanel = {
+  receive(message: unknown): void;
+  sent: unknown[];
   dispose(): void;
-}> {
-  const panels: Array<{
-    action(action: string): void;
-    ready(): void;
-    dispose(): void;
-  }> = [];
+};
+
+function fakePanels(): FakePanel[] {
+  const panels: FakePanel[] = [];
   Object.assign(vscode.window, {
     createWebviewPanel: () => {
       let receive: ((message: unknown) => void) | undefined;
@@ -24,7 +22,10 @@ function fakePanels(): Array<{
         title: '',
         webview: {
           html: '',
-          postMessage: async () => true,
+          postMessage: async (message: unknown) => {
+            current.sent.push(message);
+            return true;
+          },
           onDidReceiveMessage: (handler: (message: unknown) => void) => {
             receive = handler;
             return { dispose() {} };
@@ -39,11 +40,12 @@ function fakePanels(): Array<{
           disposed?.();
         },
       };
-      panels.push({
-        action: (action) => receive?.({ type: 'action', action }),
-        ready: () => receive?.({ type: 'ready' }),
+      const current: FakePanel = {
+        receive: (message) => receive?.(message),
+        sent: [],
         dispose: () => panel.dispose(),
-      });
+      };
+      panels.push(current);
       return panel;
     },
   });
@@ -55,13 +57,7 @@ test('memory inspector routes scoped reads and destructive actions through the h
   await host.request({ type: 'connect' });
   const events: string[] = [];
   const panels = fakePanels();
-  const answers = ['query'];
-  context.mock.method(vscode.window, 'showInputBox', async () => answers.shift());
-  context.mock.method(
-    vscode.window,
-    'showQuickPick',
-    async (items: readonly { item?: unknown }[]) => items[0],
-  );
+  context.mock.method(vscode.window, 'showInputBox', async () => 'replacement-id');
   context.mock.method(vscode.window, 'showInformationMessage', async (message: string) => {
     events.push(`info:${message}`);
   });
@@ -72,37 +68,69 @@ test('memory inspector routes scoped reads and destructive actions through the h
 
   await host.request({ type: 'memories' });
   assert.equal(panels.length, 1);
-  panels[0]!.ready();
+  const panel = panels[0]!;
+  panel.receive({ type: 'ready' });
+  const state = () => (panel.sent.at(-1) as { state: Record<string, any> }).state;
+
+  async function openRow() {
+    panel.receive({ type: 'search', query: 'query' });
+    await tick();
+    panel.receive({ type: 'select', id: 'abc123def456' });
+    await tick();
+    assert.match(String((state().detail as { content: string }).content), /full memory row/);
+  }
+
+  await openRow();
   fixture.onWarning = async () => 'Forget';
-  panels[0]!.action('forget');
+  panel.receive({ type: 'action', action: 'forget' });
   await tick();
+  assert.match(String(state().message), /Memory forgotten/);
 
-  answers.push('query');
-  await host.request({ type: 'memories' });
-  panels[1]!.ready();
+  await openRow();
   fixture.onWarning = async () => 'Invalidate';
-  panels[1]!.action('invalidate');
+  panel.receive({ type: 'action', action: 'invalidate' });
   await tick();
+  assert.match(String(state().message), /Memory invalidated/);
 
-  answers.push('query', 'abc123def456');
-  await host.request({ type: 'memories' });
-  panels[2]!.ready();
+  await openRow();
   fixture.onWarning = async () => 'Invalidate';
-  panels[2]!.action('invalidate-replacement');
+  panel.receive({ type: 'action', action: 'invalidate-replacement' });
   await tick();
-  panels[2]!.dispose();
+  assert.match(String(state().message), /Memory invalidated/);
 
-  answers.push('query');
-  await host.request({ type: 'memories' });
-  panels[3]!.ready();
   fixture.onWarning = async () => 'Clear Memory';
-  panels[3]!.action('clear');
+  panel.receive({ type: 'action', action: 'clear' });
   await tick();
+  assert.match(String(state().message), /Memory cleared/);
 
   transport.memoryStatus.searchable = false;
   await host.request({ type: 'memories' });
-  assert.ok(events.some((event) => event.includes('No local memory artifacts')));
+  await tick();
+  assert.equal((state().items as unknown[]).length, 0);
+  assert.equal(state().searchable as boolean, false);
+  assert.equal(
+    events.some((event) => event.includes('No local memory artifacts')),
+    false,
+  );
   transport.memoryStatus.searchable = true;
+  await vscode.commands.executeCommand('omp.configureMemory');
+  await tick();
+  assert.equal(panels.length, 2);
+  panels[1]!.receive({ type: 'ready' });
+  assert.equal(
+    fixture.commandCalls.some((call) => call.id === 'omp.configureMemory'),
+    true,
+  );
   grantTrust();
   await tick();
+});
+
+test('first-run memory offer dismisses without a modal and is remembered', async (context) => {
+  const host = await setup(context);
+  fixture.information = 'Not now';
+  assert.ok(host.offerMemorySetup);
+  await host.offerMemorySetup();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  assert.equal(host.extensionContext.workspaceState.get('omp.memory.setupDismissed'), true);
+  assert.deepEqual(fixture.warnings, []);
 });

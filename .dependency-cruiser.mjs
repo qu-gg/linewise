@@ -12,7 +12,7 @@ export default {
       from: {
         path: '^(src/(?!test/)|media/)',
         pathNot:
-          '^src/(extension|workspace|host-tools|host-child|host-permissions|host-inspect|host-search|host-questions|host-rename|host-code-actions|host-notebook|host-image-context|host-tasks|host-terminals|chat-view|inline-review-view|storage-view|host-view|host-root|host-activation|integrated-browser|browser-surface|memory-config|memory-inspector|memory-panel|memory-settings|pr-prepare|session-controller)\\.ts$',
+          '^src/(extension|workspace|host-tools|host-child|host-permissions|host-inspect|host-search|host-questions|host-rename|host-code-actions|host-notebook|host-image-context|host-tasks|host-terminals|chat-view|inline-review-view|storage-view|host-view|host-root|host-activation|integrated-browser|browser-surface|memory-config|memory-inspector|memory-browser-panel|memory-settings|memory-settings-panel|pr-prepare|session-controller)\\.ts$',
       },
       to: { path: '^vscode$' },
     },
