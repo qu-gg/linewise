@@ -61,6 +61,71 @@ body {
   cursor: default;
 }
 
+#review-header {
+  z-index: 25;
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  min-height: 34px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--vscode-widget-border, transparent);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+}
+
+#review-header[hidden] {
+  display: none;
+}
+
+#review-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 var(--vscode-font-size, 13px) var(--vscode-font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#review-position {
+  color: var(--vscode-descriptionForeground);
+  font: var(--vscode-font-size, 13px) var(--vscode-font-family);
+  white-space: nowrap;
+}
+
+.review-header-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+#review-header button {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border: 1px solid var(--vscode-widget-border, transparent);
+  border-radius: 3px;
+  padding: 0 8px;
+  background: var(--vscode-button-secondaryBackground, transparent);
+  color: var(--vscode-button-secondaryForeground, var(--vscode-editorWidget-foreground));
+  font: var(--vscode-font-size, 13px) var(--vscode-font-family);
+  cursor: pointer;
+}
+
+#review-header button:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+#review-header button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+#review-header button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 #surface {
   position: relative;
   flex: 1 1 auto;
