@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { exchangeMemory } from '../dist/memory-client.js';
+import { MutationBroker } from '../dist/mutations.js';
 
 const directory = await mkdtemp(join(tmpdir(), 'mem03-'));
 const artifacts = join(directory, 'private');
@@ -31,6 +32,16 @@ await writeFile(
   { mode: 0o600 },
 );
 const fileCalls = [];
+const brokerAbort = new AbortController();
+const broker = new MutationBroker(
+  join(artifacts, 'mutations'),
+  async (mutation) => {
+    if (mutation.op === 'memory') return 'approved';
+    throw new Error(`Unexpected mutation during memory inspector probe: ${mutation.op}`);
+  },
+  brokerAbort.signal,
+);
+
 const child = spawn(
   process.env.OMP_EXECUTABLE || 'omp',
   [
@@ -110,6 +121,7 @@ try {
     mcpServers: [],
   });
   await commands;
+  await broker.start();
   const sessionId = session.sessionId;
   const prompt = send(sessionId);
   await connection.agent.request('session/set_config_option', {
@@ -178,4 +190,6 @@ try {
   child.stdin.end();
   await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3_000))]);
   if (child.exitCode === null) child.kill('SIGKILL');
+  await broker.close();
+  brokerAbort.abort();
 }
