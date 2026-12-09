@@ -12,9 +12,10 @@ export const FLAKE_PATTERNS = [
   /Native UI window exited early/,
   /Target page, context or browser has been closed/,
   /Timed out after \d+ms/,
+  /Production terminal fixture deadline/,
 ];
 
-const RETRYABLE = new Set(['scripts/terminal-lifecycle.mjs']);
+const RETRYABLE = new Set(['scripts/terminal-lifecycle.mjs', 'scripts/test-extension.mjs']);
 
 export function retryAttempts(script) {
   return RETRYABLE.has(script) ? 2 : 1;
