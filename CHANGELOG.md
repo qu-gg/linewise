@@ -6,6 +6,7 @@
 
 - Fix wrapped deleted lines in the inline review editor overlapping added lines after a layout change. Deleted zones now refit from their rendered rows, and the review header adds file/hunk position, Previous/Next navigation, and a native **Open Diff** action.
 - Replace the inline review editor's custom overview strip with Monaco's native minimap, whose gutter markers show added and removed regions while its slider and scroll navigation match the ordinary editor.
+- Raise context-ingress limits without bloating session state: text snapshots to 5 MiB (16 MiB total), image inputs to 20 MiB, and a 24 MiB combined encoded-prompt budget. Large values are content-addressed private artifacts resolved at send/inspect time; pickers, clipboard paste, notebook images and agent browser screenshots use the shared image limit.
 
 ## 0.2.5
 

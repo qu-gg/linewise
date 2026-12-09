@@ -57,7 +57,7 @@ export interface BranchHost {
   store: StateStore;
   session(): SavedSession | undefined;
   closeBrowser(): Promise<void>;
-  adopt(cloned: SavedSession, selected: Turn, before: boolean): void;
+  adopt(cloned: SavedSession, selected: Turn, before: boolean): Promise<void>;
 }
 
 export interface BranchOutcome {
@@ -94,7 +94,7 @@ export async function branchSession(
   const target = historyBoundary(host.client, host.session(), id, boundary);
   await host.closeBrowser();
   const cloned = await branchConversation(host.store, target, boundary, replacement !== undefined);
-  if (cloned) host.adopt(cloned, target.selected, boundary === 'before');
+  if (cloned) await host.adopt(cloned, target.selected, boundary === 'before');
   return {
     selected: target.selected,
     detached: false,

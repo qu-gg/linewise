@@ -415,9 +415,9 @@ test('notebook image reads exact indexed current output and rejects unsafe forma
     await assert.rejects(current.invoke(input), /PNG, JPEG or WebP/);
   }
   item.mime = 'image/png';
-  for (const data of [Buffer.alloc(0), Buffer.alloc(524289)]) {
+  for (const data of [Buffer.alloc(0), Buffer.alloc(20 * 1024 * 1024 + 1)]) {
     item.data = data;
-    await assert.rejects(current.invoke(input), /512 KiB/);
+    await assert.rejects(current.invoke(input), /20 MiB/);
   }
   item.data = Buffer.from('not a PNG');
   await assert.rejects(current.invoke(input), /signature/);

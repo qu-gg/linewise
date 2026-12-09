@@ -1,12 +1,13 @@
 import type { Page } from 'playwright-core';
+import { MAX_IMAGE_BYTES } from './attachment-policy.js';
 
-const AGENT_IMAGE_BYTES = 512 * 1024;
+const AGENT_IMAGE_BYTES = MAX_IMAGE_BYTES;
 const VIEW_IMAGE_BYTES = 8 * 1024 * 1024;
 
 export async function agentScreenshot(page: Page): Promise<string> {
   const image = await page.screenshot({ type: 'png', fullPage: false, animations: 'disabled' });
   if (image.length > AGENT_IMAGE_BYTES)
-    throw new Error('Screenshot exceeds 512 KiB; use a smaller viewport.');
+    throw new Error('Screenshot exceeds 20 MiB; use a smaller viewport.');
   return image.toString('base64');
 }
 

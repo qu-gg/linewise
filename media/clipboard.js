@@ -1,5 +1,5 @@
 const imageTypes = new Set(['image/png', 'image/jpeg', 'image/webp']);
-const maximumImageBytes = 524_288;
+const maximumImageBytes = 20 * 1024 * 1024;
 
 function clipboardImageFiles(event) {
   const clipboard = event.clipboardData;
@@ -27,7 +27,7 @@ function imageData(file) {
       return;
     }
     if (!file.size || file.size > maximumImageBytes) {
-      reject(new Error('Pasted images must be at most 512 KiB each.'));
+      reject(new Error('Pasted images must be at most 20 MiB each.'));
       return;
     }
     const reader = new FileReader();

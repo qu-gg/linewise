@@ -1,8 +1,10 @@
 import type { OmpClient } from './acp.js';
 import { randomUUID } from 'node:crypto';
-import { promptBlocks, safeError } from './acp.js';
+import { safeError } from './acp.js';
+import { promptBlocks } from './prompt-blocks.js';
 import type { HostTools } from './host-tools.js';
 import type { HistorySnapshot } from './history.js';
+import type { ContextAttachments } from './context.js';
 import { applyCompactionUsage } from './session-presentation.js';
 import { assertNativeBudget } from './storage-files.js';
 import { TerminalStreamController } from './terminal-stream.js';
@@ -23,6 +25,7 @@ interface PromptRun {
   session: SavedSession;
   current: Turn;
   attached: Attachment[];
+  attachments: ContextAttachments;
   abort: AbortController;
   cwd: string;
   valid: () => boolean;
@@ -105,8 +108,15 @@ export async function runPrompt(run: PromptRun): Promise<void> {
         if (client.historyAvailable) before = await client.history();
         await store.save();
         abort.signal.throwIfAborted();
+        const attached = await Promise.all(
+          run.attached.map(async (snapshot) => ({
+            uri: snapshot.uri,
+            ...(await run.attachments.payload(snapshot)),
+          })),
+        );
+        const blocks = await promptBlocks(current.prompt, attached);
         markPromptSent(current);
-        return client.prompt(promptBlocks(current.prompt, run.attached), abort.signal);
+        return client.prompt(blocks, abort.signal);
       },
     );
     settleCompletion(

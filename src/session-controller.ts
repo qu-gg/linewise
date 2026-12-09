@@ -43,7 +43,6 @@ import { NativeBudgetNotice } from './native-budget.js';
 import type { PermissionMode } from './terminal-policy.js';
 import { PublishThrottle } from './publish-throttle.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
-
 export interface SessionControllerHost {
   view: HostView;
   store: StateStore;
@@ -457,6 +456,7 @@ export class SessionController extends HostOperations {
             session,
             current,
             attached,
+            attachments: this.host.view.attachments,
             abort,
             cwd: vscode.Uri.parse(session.root).fsPath,
             valid: () => this.turnValid(client, current),
@@ -517,7 +517,7 @@ export class SessionController extends HostOperations {
       this.endOperation(operation);
     }
     if (outcome?.detached && outcome.draft !== undefined)
-      this.host.view.attachments.restore(this.owner(), outcome.selected, true);
+      await this.host.view.attachments.restore(this.owner(), outcome.selected, true);
     if (outcome?.send !== undefined)
       await this.promptNow(outcome.send, false, turnAttachments(outcome.selected));
     else if (outcome?.draft !== undefined) {
@@ -525,9 +525,9 @@ export class SessionController extends HostOperations {
       this.publish();
     }
   }
-  adopt(cloned: SavedSession, selected: Turn, before: boolean): void {
+  async adopt(cloned: SavedSession, selected: Turn, before: boolean): Promise<void> {
     this.liveId = this.savedId = cloned.id;
-    this.host.view.attachments.restore(cloned.id, selected, before);
+    await this.host.view.attachments.restore(cloned.id, selected, before);
     this.host.focused(this);
   }
   async retry(id: string): Promise<void> {

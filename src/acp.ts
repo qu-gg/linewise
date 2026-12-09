@@ -22,7 +22,6 @@ import type { MemoryOperation } from './memory-client.js';
 import { memoryCommand } from './memory-protocol.js';
 import type { MemorySuccess } from './memory-protocol.js';
 import type { TerminalManager } from './terminal.js';
-import type { ImagePayload } from './image-policy.js';
 import { ompVersionRequirement, supportsOmpVersion } from './omp-version.js';
 
 export interface OmpDeadlines {
@@ -75,26 +74,6 @@ interface StartOptions {
   extension?: string;
   sessionId?: string;
   sessionFile?: string;
-}
-
-export function promptBlocks(
-  text: string,
-  attached?:
-    | { uri: string; text: string; image?: ImagePayload }
-    | { uri: string; text: string; image?: ImagePayload }[],
-): ContentBlock[] {
-  const blocks: ContentBlock[] = [{ type: 'text', text }];
-  for (const snapshot of attached ? (Array.isArray(attached) ? attached : [attached]) : []) {
-    if (snapshot.image) {
-      blocks.push({ type: 'text', text: snapshot.text }, { type: 'image', ...snapshot.image });
-      continue;
-    }
-    blocks.push({
-      type: 'resource',
-      resource: { uri: snapshot.uri, mimeType: 'text/plain', text: snapshot.text },
-    });
-  }
-  return blocks;
 }
 
 export function safeError(error: unknown): string {

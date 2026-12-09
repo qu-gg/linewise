@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { OmpClient, promptBlocks } from '../acp.js';
+import { OmpClient } from '../acp.js';
+import { promptBlocks } from '../prompt-blocks.js';
 import { HostTools, toolConfiguration } from '../host-tools.js';
 import { TerminalManager } from '../terminal.js';
 
@@ -83,7 +84,7 @@ export async function nativeSession(
     client,
     pid: Number(await readFile(process.env.VS_OMP_FIXTURE_PID, 'utf8')),
     async prompt(text = 'BASH_FIXTURE') {
-      await client.prompt(promptBlocks(text));
+      await client.prompt(await promptBlocks(text));
       const context = JSON.parse(await readFile(process.env.VS_OMP_FIXTURE_CONTEXT!, 'utf8'));
       const reply = context.messages.findLast(
         (message: { role: string }) => message.role === 'toolResult',

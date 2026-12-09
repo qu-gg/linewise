@@ -5,7 +5,8 @@ import type { MemoryOperation } from '../memory-client.js';
 import type { MemoryFile, MemoryItem, MemorySuccess } from '../memory-protocol.js';
 import { OMP_TESTED_VERSION } from '../omp-version.js';
 import { promisify } from 'node:util';
-export { promptBlocks, safeError, selectOptions } from '../acp.js';
+export { safeError, selectOptions } from '../acp.js';
+export { promptBlocks } from '../prompt-blocks.js';
 
 export const transport = {
   client: undefined as OmpClient | undefined,

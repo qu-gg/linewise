@@ -73,15 +73,15 @@ export interface BoundSession {
   createdId?: string;
   previousOwner?: string;
 }
-function restoreStagedAttachments(
+async function restoreStagedAttachments(
   attachments: ContextAttachments | undefined,
   sessionId: string,
   previousOwner: string | undefined,
-): void {
+): Promise<void> {
   // Only a first connect moves the staged "new" draft onto the created identity.
   const staged = previousOwner ? [] : (attachments?.list(sessionId) ?? []);
   attachments?.clear(sessionId);
-  if (staged.length) attachments?.add('new', staged);
+  if (staged.length) await attachments?.add('new', staged);
 }
 async function applyConnectionBinding(
   client: OmpClient,
@@ -95,7 +95,7 @@ async function applyConnectionBinding(
     const historyFile = (await client.history()).fileName;
     if (historyFile) active.sessionFile = path.basename(historyFile);
   }
-  attachments?.bindSession(active.id, previousOwner, resumed);
+  await attachments?.bindSession(active.id, previousOwner, resumed);
   if (!existing.historyTransition) return false;
   reconcileHistory(existing, await client.history());
   return true;
@@ -157,7 +157,7 @@ export async function bindConnectedSession(
   } catch (error) {
     if (createdId) {
       store.data.sessions = store.data.sessions.filter((session) => session.id !== createdId);
-      restoreStagedAttachments(attachments, createdId, previousOwner);
+      await restoreStagedAttachments(attachments, createdId, previousOwner);
     }
     if (claimed) store.data.activeSessionId = previousOwner;
     throw error;
@@ -334,7 +334,7 @@ async function persistConnectedSession(
       store.data.sessions = store.data.sessions.filter(
         (session) => session.id !== binding.createdId,
       );
-      restoreStagedAttachments(view.attachments, binding.createdId, binding.previousOwner);
+      await restoreStagedAttachments(view.attachments, binding.createdId, binding.previousOwner);
     }
     if (dropped) store.data.sessions.push(dropped);
     throw error;

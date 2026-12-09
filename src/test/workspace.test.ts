@@ -89,6 +89,8 @@ test('workspace reads reject non-text, unsupported types, size and permission er
   seedFile(target, 'valid');
   fixture.disk.get(target)!.size = 1024 * 1024 + 1;
   await assert.rejects(files().read(target), /1 MiB/);
+  fixture.disk.get(target)!.size = 5 * 1024 * 1024 + 1;
+  await assert.rejects(files().read(target, 5 * 1024 * 1024), /5 MiB/);
   fixture.fileError = new FileSystemError('NoPermissions');
   await assert.rejects(files().read(target), /NoPermissions/);
 });
