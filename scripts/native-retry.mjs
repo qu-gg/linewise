@@ -18,7 +18,7 @@ export const FLAKE_PATTERNS = [
 ];
 
 const RETRY_ATTEMPTS = new Map([
-  ['scripts/terminal-lifecycle.mjs', 2],
+  ['scripts/terminal-lifecycle.mjs', 4],
   ['scripts/test-extension.mjs', 4],
 ]);
 

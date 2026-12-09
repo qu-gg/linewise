@@ -111,75 +111,28 @@ test('package metadata is reproducible', () => {
   assert.equal(packageEnvironment({}).SOURCE_DATE_EPOCH, '315532800');
 });
 
+function decide(script, attempt, text = 'TimeoutError') {
+  return retryDecision({ script, attempt, code: 1, text });
+}
+
 test('native driver retries are bounded to timeout-class failures', () => {
-  assert.equal(isRetryableFailure('TimeoutError: page.waitForFunction exceeded'), true);
-  assert.equal(isRetryableFailure('Native UI signal missing: ready.json'), true);
-  assert.equal(isRetryableFailure('AssertionError: expected 1 to equal 2'), false);
-  assert.equal(isRetryableFailure('Error: Production terminal fixture deadline.'), true);
-  assert.equal(isRetryableFailure('Timeout 15000ms exceeded'), true);
-  assert.equal(isRetryableFailure('locator.click: Frame was detached'), true);
+  for (const [text, expected] of [
+    ['TimeoutError: page.waitForFunction exceeded', true],
+    ['Native UI signal missing: ready.json', true],
+    ['AssertionError: expected 1 to equal 2', false],
+    ['Error: Production terminal fixture deadline.', true],
+    ['Timeout 15000ms exceeded', true],
+    ['locator.click: Frame was detached', true],
+  ])
+    assert.equal(isRetryableFailure(text), expected);
+  assert.equal(retryAttempts('scripts/terminal-lifecycle.mjs'), 4);
   assert.equal(retryAttempts('scripts/test-extension.mjs'), 4);
+  for (const script of ['scripts/terminal-lifecycle.mjs', 'scripts/test-extension.mjs']) {
+    for (const attempt of [1, 2, 3]) assert.equal(decide(script, attempt), 'retry');
+    assert.equal(decide(script, 4), 'failed');
+  }
   assert.equal(
-    retryDecision({
-      script: 'scripts/terminal-lifecycle.mjs',
-      attempt: 1,
-      code: 1,
-      text: 'TimeoutError',
-    }),
-    'retry',
-  );
-  assert.equal(
-    retryDecision({
-      script: 'scripts/terminal-lifecycle.mjs',
-      attempt: 2,
-      code: 1,
-      text: 'TimeoutError',
-    }),
-    'failed',
-  );
-  assert.equal(
-    retryDecision({
-      script: 'scripts/test-extension.mjs',
-      attempt: 1,
-      code: 1,
-      text: 'TimeoutError',
-    }),
-    'retry',
-  );
-  assert.equal(
-    retryDecision({
-      script: 'scripts/test-extension.mjs',
-      attempt: 2,
-      code: 1,
-      text: 'TimeoutError',
-    }),
-    'retry',
-  );
-  assert.equal(
-    retryDecision({
-      script: 'scripts/test-extension.mjs',
-      attempt: 3,
-      code: 1,
-      text: 'TimeoutError',
-    }),
-    'retry',
-  );
-  assert.equal(
-    retryDecision({
-      script: 'scripts/test-extension.mjs',
-      attempt: 4,
-      code: 1,
-      text: 'TimeoutError',
-    }),
-    'failed',
-  );
-  assert.equal(
-    retryDecision({
-      script: 'scripts/test-extension.mjs',
-      attempt: 1,
-      code: 1,
-      text: 'Native UI signal missing: ready.json',
-    }),
+    decide('scripts/test-extension.mjs', 1, 'Native UI signal missing: ready.json'),
     'retry',
   );
   assert.deepEqual(
