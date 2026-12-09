@@ -271,6 +271,13 @@ findQuery.addEventListener('input', () => {
   delete findQuery.dataset.found;
 });
 window.addEventListener('resize', applyZoom);
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    openFind();
+  }
+});
 window.addEventListener('message', (event) => {
   const message = event.data;
   if (!message || typeof message !== 'object') return;

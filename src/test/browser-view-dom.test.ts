@@ -98,3 +98,22 @@ test('browser view script acknowledges a live frame', async () => {
   assert.deepEqual(errors, []);
   dom.window.close();
 });
+
+test('browser view opens find from the document', async () => {
+  const { dom, errors } = viewDom();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const document = dom.window.document;
+  const allowed = document.body.dispatchEvent(
+    new dom.window.KeyboardEvent('keydown', {
+      key: 'f',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+  assert.equal(allowed, false);
+  assert.ok(document.getElementById('findbar')?.classList.contains('open'));
+  assert.equal(document.activeElement?.id, 'find-query');
+  assert.deepEqual(errors, []);
+  dom.window.close();
+});
