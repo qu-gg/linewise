@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.7
+
+Patch release for bounded owned-browser actions with actionable target diagnostics. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#212](https://github.com/qu-gg/linewise/pull/212) — fix(browser): bound action waits and report unmatched or blocked targets
+
+### Changes
+
+- Bound agent browser interactions to 5 s and open/navigation to 30 s by default, with optional `timeoutMs` (100-120000) per request.
+- Ambiguous selectors fail immediately with the match count and candidate summaries; hidden, disabled, covered or detached targets report tag/role/text, visibility, bounding box and Playwright's actionability reason while leaving the owned page open.
+- Allow `press` without a selector to send the key to the page instead of being rejected as an unsupported request.
+
 ## 0.2.6
 
 Patch release for inline-review navigation and minimap rendering, browser live-view polish, memory write approval, and larger context/image payloads. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
