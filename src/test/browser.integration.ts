@@ -10,7 +10,7 @@ const html = `<!doctype html><html><head><title>Owned Browser Fixture</title></h
 <button id="submit">Record</button></form><p id="result">Waiting</p>
 <input id="password" type="password" value="NEVER_EXPOSE_PASSWORD_VALUE">
 <button class="ambiguous">First</button><button class="ambiguous">Second</button>
-<button id="disabled" disabled>Wait</button><a id="next" href="/second">Next</a>
+<button id="disabled" disabled>Wait</button><button id="hidden" style="display:none">Hidden</button><a id="next" href="/second">Next</a>
 <button id="popup" onclick="window.open('/popup')">Popup</button>
 <button id="error" onclick="console.error('bounded fixture error')">Error</button>
 <script>document.getElementById('form').onsubmit = event => {
@@ -90,7 +90,24 @@ try {
   await call('click', { selector: '#submit' });
   assert.ok((await call('read')).text.includes('Exact owned answer:two'));
   await assert.rejects(call('fill', { selector: '#password', text: 'refused' }), /Password/);
-  await assert.rejects(call('click', { selector: '.ambiguous' }), /exactly one/);
+  await assert.rejects(
+    call('click', { selector: '.ambiguous', timeoutMs: 250 }),
+    (error: Error) =>
+      /matched 2 elements/.test(error.message) &&
+      /exactly one/.test(error.message) &&
+      /Candidates:/.test(error.message),
+  );
+  await assert.rejects(
+    call('click', { selector: '#hidden', timeoutMs: 300 }),
+    (error: Error) => /timed out after 300 ms/.test(error.message) && /hidden/.test(error.message),
+  );
+  await assert.rejects(
+    call('click', { selector: '#disabled', timeoutMs: 300 }),
+    (error: Error) =>
+      /timed out after 300 ms/.test(error.message) && /disabled/.test(error.message),
+  );
+  await call('press', { key: 'Tab' });
+  assert.ok((await call('read')).text.includes('Owned browser fixture'));
   await call('click', { selector: '#error' });
   assert.ok(
     (await call('console')).messages.some((message: string) =>

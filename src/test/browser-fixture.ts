@@ -40,7 +40,47 @@ function browserDocument(context: TestContext) {
   return dom;
 }
 
-function fakePage(state: { image: Buffer; actions: string[]; failFind?: boolean }) {
+type FakeState = { image: Buffer; actions: string[]; failFind?: boolean };
+
+function fakeLocator(state: FakeState, selector: string) {
+  const blocked = selector === '#blocked';
+  const item = (index: number) => ({
+    evaluate: async () => 'button',
+    getAttribute: async (name: string) => (name === 'role' ? 'button' : null),
+    textContent: async () => `${selector} candidate ${index}`,
+    isVisible: async () => !blocked,
+    isEnabled: async () => true,
+    boundingBox: async () => (blocked ? null : { x: 1, y: 2, width: 30, height: 40 }),
+  });
+  return {
+    count: async () => (selector === '.ambiguous' ? 2 : 1),
+    getAttribute: async (name: string) =>
+      name === 'type' && selector === '#password' ? 'password' : '',
+    boundingBox: async () => ({ x: 1, y: 2, width: 30, height: 40 }),
+    nth: item,
+    click: async (options?: { timeout?: number }) => {
+      if (blocked)
+        throw new Error(
+          `locator.click: Timeout ${options?.timeout}ms exceeded.\nwaiting for element to be visible, enabled and stable`,
+        );
+      state.actions.push(`click:${options?.timeout ?? 'default'}`);
+    },
+    hover: async () => {
+      state.actions.push('hover');
+    },
+    fill: async () => {
+      state.actions.push('fill');
+    },
+    press: async () => {
+      state.actions.push('press');
+    },
+    selectOption: async () => {
+      state.actions.push('select');
+    },
+  };
+}
+
+function fakePage(state: FakeState) {
   let url = 'about:blank';
   let closed = false;
   const listeners = new Map<string, (...args: never[]) => void>();
@@ -111,26 +151,7 @@ function fakePage(state: { image: Buffer; actions: string[]; failFind?: boolean 
     setViewportSize: async () => {
       state.actions.push('viewport');
     },
-    locator: (selector: string) => ({
-      count: async () => (selector === '.ambiguous' ? 2 : 1),
-      getAttribute: async () => (selector === '#password' ? 'password' : ''),
-      boundingBox: async () => ({ x: 1, y: 2, width: 30, height: 40 }),
-      click: async () => {
-        state.actions.push('click');
-      },
-      hover: async () => {
-        state.actions.push('hover');
-      },
-      fill: async () => {
-        state.actions.push('fill');
-      },
-      press: async () => {
-        state.actions.push('press');
-      },
-      selectOption: async () => {
-        state.actions.push('select');
-      },
-    }),
+    locator: (selector: string) => fakeLocator(state, selector),
     context: () => ({ newCDPSession: async () => cdp }),
     mouse: {
       click: async (x: number, y: number) => state.actions.push(`click:${x},${y}`),
