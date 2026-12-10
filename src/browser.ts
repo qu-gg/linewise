@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
-import { browserRequest } from './browser-policy.js';
+import { interact, navigationTimeout, type BrowserInteraction } from './browser-action.js';
+import { DEFAULT_BROWSER_NAVIGATION_TIMEOUT_MS, browserRequest } from './browser-policy.js';
 import type { BrowserPageRequest, BrowserRequest } from './browser-policy.js';
 import { findInPage, pageAccessibility, pageSelection } from './browser-inspect.js';
 import { agentScreenshot, viewImage } from './browser-image.js';
@@ -105,31 +106,6 @@ async function snapshot(page: Page) {
       limited: text.limited || controls.length >= 100,
     };
   });
-}
-
-async function interact(page: Page, input: BrowserRequest): Promise<void> {
-  if (!('selector' in input)) throw new Error('Unsupported browser interaction.');
-  const locator = page.locator(input.selector);
-  if ((await locator.count()) !== 1) throw new Error('Selector must match exactly one element.');
-  if ((await locator.getAttribute('type')) === 'password')
-    throw new Error('Password fields are not exposed to browser tools.');
-  switch (input.action) {
-    case 'click':
-      await locator.click();
-      break;
-    case 'hover':
-      await locator.hover();
-      break;
-    case 'fill':
-      await locator.fill(input.text);
-      break;
-    case 'press':
-      await locator.press(input.key);
-      break;
-    case 'select':
-      await locator.selectOption(input.values);
-      break;
-  }
 }
 
 function safePageUrl(value: string): string {
@@ -313,7 +289,7 @@ export class OwnedBrowser {
     for (const page of [...this.pages.values()].reverse()) if (!page.isClosed()) return page.url();
   }
 
-  private async open(url: string): Promise<string> {
+  private async open(url: string, timeout: number): Promise<string> {
     if (this.pages.size >= 4) throw new Error('At most four owned pages are allowed.');
     const context = await this.start();
     const page = await context.newPage();
@@ -339,7 +315,7 @@ export class OwnedBrowser {
       this.messages.delete(pageId);
     });
     try {
-      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
       this.options.changed?.();
       return JSON.stringify({
         pageId,
@@ -437,13 +413,22 @@ export class OwnedBrowser {
           else await page.keyboard.press(userKeyChord(input));
           break;
         case 'back':
-          await page.goBack({ waitUntil: 'domcontentloaded' });
+          await page.goBack({
+            waitUntil: 'domcontentloaded',
+            timeout: DEFAULT_BROWSER_NAVIGATION_TIMEOUT_MS,
+          });
           break;
         case 'forward':
-          await page.goForward({ waitUntil: 'domcontentloaded' });
+          await page.goForward({
+            waitUntil: 'domcontentloaded',
+            timeout: DEFAULT_BROWSER_NAVIGATION_TIMEOUT_MS,
+          });
           break;
         case 'reload':
-          await page.reload({ waitUntil: 'domcontentloaded' });
+          await page.reload({
+            waitUntil: 'domcontentloaded',
+            timeout: DEFAULT_BROWSER_NAVIGATION_TIMEOUT_MS,
+          });
           break;
         case 'viewport':
           await page.setViewportSize({ width: input.width, height: input.height });
@@ -501,16 +486,28 @@ export class OwnedBrowser {
   private async change(page: Page, input: BrowserRequest): Promise<void> {
     switch (input.action) {
       case 'navigate':
-        await page.goto(input.url, { waitUntil: 'domcontentloaded' });
+        await page.goto(input.url, {
+          waitUntil: 'domcontentloaded',
+          timeout: navigationTimeout(input),
+        });
         break;
       case 'back':
-        await page.goBack({ waitUntil: 'domcontentloaded' });
+        await page.goBack({
+          waitUntil: 'domcontentloaded',
+          timeout: navigationTimeout(input),
+        });
         break;
       case 'forward':
-        await page.goForward({ waitUntil: 'domcontentloaded' });
+        await page.goForward({
+          waitUntil: 'domcontentloaded',
+          timeout: navigationTimeout(input),
+        });
         break;
       case 'reload':
-        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.reload({
+          waitUntil: 'domcontentloaded',
+          timeout: navigationTimeout(input),
+        });
         break;
       case 'close':
         await page.close();
@@ -519,7 +516,7 @@ export class OwnedBrowser {
         await page.setViewportSize({ width: input.width, height: input.height });
         break;
       default:
-        await interact(page, input);
+        await interact(page, input as BrowserInteraction);
     }
     this.options.changed?.();
   }
@@ -564,7 +561,7 @@ export class OwnedBrowser {
       this.options.action?.(status);
       const result =
         input.action === 'open'
-          ? await this.open(input.url)
+          ? await this.open(input.url, navigationTimeout(input))
           : JSON.stringify(await this.inspect(page!, input));
       signal.throwIfAborted();
       this.assertCurrent();

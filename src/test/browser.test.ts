@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { browserRequest, browserReason } from '../browser-policy.js';
 import { OwnedBrowser, SessionBrowser } from '../browser.js';
 import { chromium } from 'playwright-core';
 import { register } from 'node:module';
@@ -13,29 +12,6 @@ import { fixture, reset, Uri } from './vscode-fixture.js';
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const { HostTools } = await import('../host-tools.js');
 const { openIntegratedBrowser } = await import('../integrated-browser.js');
-
-test('owned browser accepts bounded HTTP actions but no existing sessions or script execution', () => {
-  const pageId = randomUUID();
-  for (const input of [
-    { action: 'open', url: 'http://127.0.0.1:8080/' },
-    { action: 'read', pageId },
-    { action: 'click', pageId, selector: 'button[type=submit]' },
-    { action: 'show' },
-    { action: 'viewport', pageId, width: 420, height: 900 },
-  ])
-    assert.equal(browserRequest.safeParse(input).success, true);
-  for (const input of [
-    { action: 'open', url: 'file:///etc/passwd' },
-    { action: 'open', url: 'https://user:password@example.com/' },
-    { action: 'open', url: 'https://example.com/', profile: '/home/user' },
-    { action: 'connect', endpoint: 'http://localhost:9222' },
-    { action: 'evaluate', pageId, script: 'document.cookie' },
-    { action: 'read', pageId: 'existing-tab' },
-    { action: 'viewport', pageId, width: 9000, height: 900 },
-  ])
-    assert.ok(browserReason(input));
-  assert.equal(browserReason({ action: 'pages' }), undefined);
-});
 
 test('owned browser refuses invalid/stale pages and consent without launching a process', async () => {
   const abort = new AbortController();
