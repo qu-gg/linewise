@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.8
+
+Patch release for owned-browser persistence across Stop and failed prompts, restored 20 MiB agent screenshots, and clearer bounded bash controls. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#214](https://github.com/qu-gg/linewise/pull/214) — fix(browser): preserve owned pages across stops and widen bash waits
+
+### Changes
+
+- Keep owned-browser pages across Stop, aborted actions and failed prompts; only Close Owned Browser, session-owner changes, disconnect, reload, trust/history changes, or workspace-root changes revoke them.
+- Restore the 20 MiB agent screenshot path; the native result guard no longer caps screenshots at roughly 512 KiB.
+- Accept `waitMs` on bash `start` for bounded startup output and name the rejected bash field or action in validation errors.
+- Accept an optional `pageId` on `browser show` without changing its behavior.
+
 ## 0.2.7
 
 Patch release for bounded owned-browser actions with actionable target diagnostics. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
