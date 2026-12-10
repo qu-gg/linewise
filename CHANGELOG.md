@@ -1,12 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.2.6
+
+Patch release for inline-review navigation and minimap rendering, browser live-view polish, memory write approval, and larger context/image payloads. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#198](https://github.com/qu-gg/linewise/pull/198) — feat(memory): simplify onboarding and browsing
+- [#199](https://github.com/qu-gg/linewise/pull/199) — feat(memory): add a pre-write memory approval card
+- [#201](https://github.com/qu-gg/linewise/pull/201) — feat(memory): bypass approval in YOLO and show write badges
+- [#202](https://github.com/qu-gg/linewise/pull/202) — feat(browser): let agents open the owned browser view
+- [#203](https://github.com/qu-gg/linewise/pull/203) — feat(browser): modernize the live view surface
+- [#204](https://github.com/qu-gg/linewise/pull/204) — fix(ci): retry transient native UI acceptance failures
+- [#205](https://github.com/qu-gg/linewise/pull/205) — fix(ci): widen native UI retry coverage
+- [#206](https://github.com/qu-gg/linewise/pull/206) — fix(review): refit wrapped deleted zones and improve inline review navigation
+- [#207](https://github.com/qu-gg/linewise/pull/207) — feat(review): use native minimap for inline changes
+- [#209](https://github.com/qu-gg/linewise/pull/209) — feat(context): raise OMP payload limits with private artifacts
 
 ### Changes
 
-- Fix wrapped deleted lines in the inline review editor overlapping added lines after a layout change. Deleted zones now refit from their rendered rows, and the review header adds file/hunk position, Previous/Next navigation, and a native **Open Diff** action.
-- Replace the inline review editor's custom overview strip with Monaco's native minimap, whose gutter markers show added and removed regions while its slider and scroll navigation match the ordinary editor.
+- Simplify memory onboarding and browsing; gate host memory writes on an explicit approval card unless the session is YOLO, and show bounded write badges in the transcript.
+- Add the agent `browser show` action, then modernize the live view toolbar with find-in-page, fit/zoom, viewport presets and scroll-safe highlights.
+- Refit wrapped deleted lines in inline review, add file/hunk navigation and native diff handoff, and replace the custom overview strip with Monaco's native minimap.
 - Raise context-ingress limits without bloating session state: text snapshots to 5 MiB (16 MiB total), image inputs to 20 MiB, and a 24 MiB combined encoded-prompt budget. Large values are content-addressed private artifacts resolved at send/inspect time; pickers, clipboard paste, notebook images and agent browser screenshots use the shared image limit.
+- Retry only transient native UI acceptance failures within the bounded release gate while preserving the first-attempt evidence.
 
 ## 0.2.5
 
