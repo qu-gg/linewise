@@ -174,3 +174,53 @@ test('unrelated terminals and malformed messages never attach to a tool card', (
   assert.equal(output().textContent, 'Running...');
   assert.equal(element('.terminal-live').hidden, true);
 });
+
+test('stream frames fill a missing command into the summary and heading', () => {
+  update(
+    liveState({
+      turns: [liveTurn({ blocks: [terminalBlock({ command: undefined })] })],
+    }),
+  );
+  assert.equal(element('.terminal-heading code').textContent, '');
+  stream();
+  assert.equal(element('.terminal-heading code').textContent, 'long command');
+  assert.equal(element('.terminal-tool > summary .tool-target').textContent, 'long command');
+  assert.equal(element('.terminal-heading code').title, 'long command');
+});
+
+test('running terminals expose elapsed time, silence and a stuck state', async () => {
+  update(
+    liveState({
+      turns: [
+        liveTurn({
+          blocks: [terminalBlock({ command: undefined, receivedAt: Date.now() - 62_000 })],
+        }),
+      ],
+    }),
+  );
+  await Promise.resolve();
+  const summary = element('.terminal-tool > summary .tool-status');
+  assert.match(summary.textContent ?? '', /^Running 1:0\d$/);
+  assert.equal(element('.terminal-tool').classList.contains('stuck'), true);
+  stream({ output: '' });
+  assert.equal(element('.terminal-tool').classList.contains('stuck'), true);
+  assert.match(element('.terminal-meta').textContent ?? '', /elapsed 1:0\d/);
+  assert.match(element('.terminal-meta').textContent ?? '', /no output yet/);
+});
+
+test('fresh output clears the stuck state and records the last output age', () => {
+  update(
+    liveState({
+      turns: [
+        liveTurn({
+          blocks: [terminalBlock({ command: undefined, receivedAt: Date.now() - 62_000 })],
+        }),
+      ],
+    }),
+  );
+  stream({ output: '' });
+  assert.equal(element('.terminal-tool').classList.contains('stuck'), true);
+  stream({ output: 'progress' });
+  assert.equal(element('.terminal-tool').classList.contains('stuck'), false);
+  assert.match(element('.terminal-meta').textContent ?? '', /last output 0s ago/);
+});

@@ -7,6 +7,7 @@ Patch release for owned-browser persistence across Stop and failed prompts, rest
 ### Included PRs
 
 - [#214](https://github.com/qu-gg/linewise/pull/214) — fix(browser): preserve owned pages across stops and widen bash waits
+- [#216](https://github.com/qu-gg/linewise/pull/216) — feat(chat): show live progress and streamed commands on terminal cards
 
 ### Changes
 
@@ -14,6 +15,7 @@ Patch release for owned-browser persistence across Stop and failed prompts, rest
 - Restore the 20 MiB agent screenshot path; the native result guard no longer caps screenshots at roughly 512 KiB.
 - Accept `waitMs` on bash `start` for bounded startup output and name the rejected bash field or action in validation errors.
 - Accept an optional `pageId` on `browser show` without changing its behavior.
+- Terminal cards fill in the streamed command as soon as it is known, show elapsed running time and last-output age, mark cards that stay silent for 30 s, and expose reveal/stop controls on the collapsed summary.
 
 ## 0.2.7
 

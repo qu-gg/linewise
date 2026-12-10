@@ -176,7 +176,7 @@ function updateCompaction(
 function ensureToolBlock(current: Turn, id: string): ChatBlock {
   const found = current.blocks.find((candidate) => candidate.id === id);
   if (found) return found;
-  const block = { id, kind: 'tool' as const, text: '' };
+  const block = { id, kind: 'tool' as const, text: '', receivedAt: Date.now() };
   current.blocks.push(block);
   return block;
 }
