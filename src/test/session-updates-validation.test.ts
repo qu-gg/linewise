@@ -78,6 +78,7 @@ test('valid tool and plan updates bump the revision so live patches carry them',
     { sessionUpdate: 'tool_call', toolCallId: 'read', title: 'Read', status: 'in_progress' },
     [],
   );
+  assert.equal(typeof current.blocks[0]!.receivedAt, 'number');
   const started = current.revision;
   assert.equal(typeof started, 'number');
   updateTurn(

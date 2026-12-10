@@ -422,6 +422,32 @@ pre code {
 .terminal-truncated[hidden] {
   display: none;
 }
+.tool-target:empty {
+  display: none;
+}
+.terminal-meta {
+  display: flex;
+  gap: 5px;
+  padding: 2px 10px;
+  border-bottom: 1px solid var(--vscode-widget-border);
+  font-size: 10.5px;
+  color: var(--vscode-descriptionForeground);
+}
+.terminal-meta-sep {
+  opacity: 0.6;
+}
+.terminal-tool > summary .terminal-controls {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.terminal-tool.stuck .terminal-pane {
+  border-color: var(--vscode-editorWarning-foreground);
+}
+.terminal-tool.stuck .terminal-meta,
+.terminal-tool.stuck > summary .tool-status {
+  color: var(--vscode-editorWarning-foreground);
+}
 a,
 .file-link {
   color: var(--vscode-textLink-foreground);

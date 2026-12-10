@@ -144,12 +144,15 @@ function failureLine(block, escape, icon) {
   return `<div class="failure tool-failure" role="status">${icon('warning')}<span>${escape(block.toolName ?? block.title ?? 'Tool')} failed</span></div>`;
 }
 
-function terminalBadges(live, running, icon) {
-  const streaming = `<span class="terminal-live" ${live?.running ? '' : 'hidden'}>Live</span><span class="terminal-truncated" ${live?.truncated ? '' : 'hidden'}>Truncated</span>`;
-  const controls = running
+function terminalControls(running, icon) {
+  return running
     ? `<button type="button" class="icon-button terminal-controls" data-action="terminals" aria-label="Stop or Reveal Owned Terminal" title="Owned Terminals">${icon('terminal')}</button>`
     : '';
-  return `${streaming}${controls}`;
+}
+
+function terminalBadges(live, running, icon) {
+  const streaming = `<span class="terminal-live" ${live?.running ? '' : 'hidden'}>Live</span><span class="terminal-truncated" ${live?.truncated ? '' : 'hidden'}>Truncated</span>`;
+  return `${streaming}${terminalControls(running, icon)}`;
 }
 
 function terminalText(block, live, running) {
@@ -157,13 +160,23 @@ function terminalText(block, live, running) {
   return block.text || (running ? 'Running...' : 'No output.');
 }
 
-function toolSummary(visual, status, { escape, icon }) {
-  const target = visual.target
-    ? `<code class="tool-target" title="${escape(visual.target)}">${escape(visual.target)}</code>`
-    : '';
+function elapsedLabel(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function toolSummary(
+  visual,
+  status,
+  { escape, icon, controls = '', target = visual.target, placeholder = false },
+) {
+  const targetHtml =
+    target || placeholder
+      ? `<code class="tool-target" title="${escape(target ?? '')}">${escape(target ?? '')}</code>`
+      : '';
   const state = `<span class="tool-status ${status.key}"${status.key === 'passed' ? ' hidden' : ''}>${status.label}</span>`;
   const label = `${visual.action}${visual.target ? ` ${visual.target}` : ''}: ${status.label}`;
-  return `<summary aria-label="${escape(label)}">${icon(visual.icon)}<span class="tool-action">${escape(visual.action)}</span>${target}${state}</summary>`;
+  return `<summary aria-label="${escape(label)}">${icon(visual.icon)}<span class="tool-action">${escape(visual.action)}</span>${targetHtml}${controls}${state}</summary>`;
 }
 
 function terminalActivity(block, { escape, icon, itemButton, expanded }) {
@@ -174,7 +187,18 @@ function terminalActivity(block, { escape, icon, itemButton, expanded }) {
   const command = escape(block.command ?? block.title ?? '');
   const open = expanded[block.id] ?? running;
   const output = escape(terminalText(block, live, running));
-  return `<details class="tool terminal-tool status-${status.key}" data-terminal-block="${escape(block.id)}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}" ${open ? 'open' : ''}>${toolSummary(visual, status, { escape, icon })}<div class="terminal-pane" data-terminal-tool="${escape(block.id)}"><div class="terminal-heading">${icon('terminal')}<code>${command}</code>${terminalBadges(live, running, icon)}${itemButton('copyTool', 'copy', 'Copy Command Output', block.id)}</div>${failureLine(block, escape, icon)}<pre class="tool-output">${output}</pre></div></details>`; // keep terminal-pane/tool-output stable for live output
+  const started = block.receivedAt ?? '';
+  const elapsed = block.receivedAt ? elapsedLabel(Date.now() - block.receivedAt) : '0:00';
+  const meta = running
+    ? `<div class="terminal-meta" data-terminal-meta><span data-terminal-elapsed>elapsed ${elapsed}</span><span class="terminal-meta-sep">·</span><span data-terminal-age>no output yet</span></div>`
+    : '';
+  const summary = toolSummary(visual, status, {
+    escape,
+    icon,
+    controls: terminalControls(running, icon),
+    placeholder: running,
+  });
+  return `<details class="tool terminal-tool status-${status.key}" data-terminal-block="${escape(block.id)}" data-started="${escape(String(started))}" data-terminal-command="${block.command ? '1' : '0'}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}" ${open ? 'open' : ''}>${summary}<div class="terminal-pane" data-terminal-tool="${escape(block.id)}"><div class="terminal-heading">${icon('terminal')}<code>${command}</code>${terminalBadges(live, running, icon)}${itemButton('copyTool', 'copy', 'Copy Command Output', block.id)}</div>${meta}${failureLine(block, escape, icon)}<pre class="tool-output">${output}</pre></div></details>`; // keep terminal-pane/tool-output stable for live output
 }
 
 function toolActivity(block, { escape, icon, expanded }) {
