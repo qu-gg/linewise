@@ -5,6 +5,7 @@ import { PathGuard } from './path-guard.js';
 import type { EditorRequest } from './editor-policy.js';
 import { searchWorkspace, semanticSearchWorkspace } from './host-search.js';
 import { workspaceTaskMetadata } from './host-tasks.js';
+import { MAX_IMAGE_BYTES } from './attachment-policy.js';
 
 interface Scope {
   cwd: string;
@@ -261,8 +262,8 @@ async function notebookImage(
   if (!item) throw new Error('Notebook image output item is unavailable.');
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(item.mime))
     throw new Error('Notebook image supports PNG, JPEG or WebP only; no HTML/SVG rendering.');
-  if (!item.data.byteLength || item.data.byteLength > 524288)
-    throw new Error('Notebook image must contain at most 512 KiB.');
+  if (!item.data.byteLength || item.data.byteLength > MAX_IMAGE_BYTES)
+    throw new Error('Notebook image must contain at most 20 MiB.');
   const data = Buffer.from(item.data);
   const signatures: Record<string, boolean> = {
     'image/png': data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),

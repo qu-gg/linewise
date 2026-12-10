@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import path from 'node:path';
 import { ChatView, isChatRequest, isHousekeepingMessage } from './chat-view.js';
 import { ContextAttachments, isContextRequest } from './context.js';
 import { isQueueRequest, type QueueRequest } from './follow-ups.js';
@@ -11,6 +12,7 @@ import {
   type StateStore,
 } from './state.js';
 import { ReviewEditor, WorkspaceFiles } from './workspace.js';
+import { AttachmentStore } from './attachment-store.js';
 import { reviewSummary } from './review-presentation.js';
 import { promptRecents } from './session-presentation.js';
 import { TaskDebouncer } from './task-debouncer.js';
@@ -90,7 +92,7 @@ interface ViewActions {
 
 export class HostView {
   readonly chat: ChatView;
-  readonly attachments = new ContextAttachments();
+  readonly attachments: ContextAttachments;
   readonly files: WorkspaceFiles;
   readonly journal: ReviewJournal;
   private readonly editor: ReviewEditor;
@@ -137,9 +139,10 @@ export class HostView {
       actions.performance,
       actions.notifySystem,
     );
-    this.files = new WorkspaceFiles(
-      vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/'),
-    );
+    const attachments = new AttachmentStore(path.join(store.directory, 'attachments'));
+    this.attachments = new ContextAttachments(attachments);
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file('/');
+    this.files = new WorkspaceFiles(root, this.attachments);
     const roots = vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath) ?? [];
     this.workspaceRoots = roots;
     this.guard = new PathGuard(roots);
@@ -177,7 +180,6 @@ export class HostView {
         }),
     });
   }
-
   async initialize(): Promise<void> {
     await this.journal.refresh();
     const refresh = () => this.refreshes.schedule();
@@ -218,14 +220,12 @@ export class HostView {
       );
     }
   }
-
   addSnapshots(snapshots: Attachment[]): Promise<void> {
     return this.actions.idle('context', async () => {
-      this.attachments.add(this.owner(), snapshots);
+      await this.attachments.add(this.owner(), snapshots);
       this.chat.publish();
     });
   }
-
   contextPresentation() {
     const owner = this.owner();
     const uri = vscode.window.activeTextEditor?.document.uri;
@@ -249,7 +249,7 @@ export class HostView {
       if (!uri) throw new Error('Choose a file or open an editor to attach context.');
       const snapshot = await this.files.fileContext(uri);
       if (this.owner() !== owner) throw new Error('Context owner changed during capture.');
-      this.attachments.add(owner, [snapshot]);
+      await this.attachments.add(owner, [snapshot]);
       await vscode.commands.executeCommand('omp.chat.focus');
       this.chat.publish();
     });

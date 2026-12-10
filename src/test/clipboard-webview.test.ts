@@ -53,17 +53,19 @@ test('pasted clipboard images decode into one bounded batch and keep pasted text
   assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');
 });
 
-test('oversized pasted images stay local and explain the 512 KiB limit', async () => {
+test('oversized pasted images stay local and explain the 20 MiB limit', async () => {
   await paste({
     items: [
       {
         kind: 'file',
         type: 'image/png',
         getAsFile: () =>
-          new dom.window.File([new Uint8Array(524_289)], 'large.png', { type: 'image/png' }),
+          new dom.window.File([new Uint8Array(20 * 1024 * 1024 + 1)], 'large.png', {
+            type: 'image/png',
+          }),
       },
     ],
   });
   assert.equal(messages.length, 0);
-  assert.match(element('.attention').textContent!, /512 KiB/);
+  assert.match(element('.attention').textContent!, /20 MiB/);
 });

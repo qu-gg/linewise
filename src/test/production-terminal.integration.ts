@@ -11,7 +11,7 @@ import { HostTools } from '../host-tools.js';
 import { WorkspaceFiles } from '../workspace.js';
 import { PathGuard, ReviewJournal } from '../review.js';
 import { nativeSession } from './native-session.js';
-import { promptBlocks } from '../acp.js';
+import { promptBlocks } from '../prompt-blocks.js';
 
 function bounded<Value>(pending: PromiseLike<Value>): Promise<Value> {
   let timer: NodeJS.Timeout;
@@ -369,7 +369,7 @@ async function installedCase(home: string, failed: boolean) {
         signal: abort.signal,
         valid: () => true,
       },
-      () => session.client.prompt(promptBlocks('PTY_HANDOFF_FIXTURE')),
+      async () => session.client.prompt(await promptBlocks('PTY_HANDOFF_FIXTURE')),
     );
     void execution.catch(() => {});
     const owned = await observation.wait(execution);

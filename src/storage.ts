@@ -31,10 +31,20 @@ function sessionContent(saved: SavedSession) {
     serializedBytes: bytes(JSON.stringify(saved)),
     transcriptBytes: saved.transcript?.bytes ?? 0,
     attachmentCount: attachments.length,
-    attachmentTextBytes: attachments.reduce((total, attached) => total + bytes(attached.text), 0),
+    attachmentTextBytes: attachments.reduce(
+      (total, attached) =>
+        total +
+        (attached.artifact?.kind === 'text' ? attached.artifact.bytes : bytes(attached.text)),
+      0,
+    ),
     attachmentImageBytes: attachments.reduce(
       (total, attached) =>
-        total + (attached.image ? Buffer.byteLength(attached.image.data, 'base64') : 0),
+        total +
+        (attached.artifact?.kind === 'image'
+          ? attached.artifact.bytes
+          : attached.image
+            ? Buffer.byteLength(attached.image.data, 'base64')
+            : 0),
       0,
     ),
     lastActivityAt:

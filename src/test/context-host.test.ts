@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Document, fixture, Position, Range, seedFile, Uri } from './vscode-fixture.js';
 import { setup } from './extension-setup.js';
 import { transport } from './acp-fixture.js';
-import { imageContextSnapshot } from '../context.js';
+import { contextSnapshot, imageContextSnapshot } from '../context.js';
 
 test('active-editor offers expose identity only and reject stale, dismissed, foreign and already attached targets', async () => {
   const { ContextAttachments, contextSnapshot } = await import('../context.js');
@@ -29,7 +29,9 @@ test('active-editor offers expose identity only and reject stale, dismissed, for
   attachments.clear('second');
   assert.throws(() => attachments.offeredUri('second', other.id), /stale/);
   assert.ok(attachments.offer('second', resource));
-  attachments.add('second', [contextSnapshot('file', resource.label, resource.uri, 'captured')]);
+  await attachments.add('second', [
+    contextSnapshot('file', resource.label, resource.uri, 'captured'),
+  ]);
   assert.equal(attachments.offer('second', resource), undefined);
 });
 
@@ -53,15 +55,15 @@ test('test-only staging validates images through the current idle context owner'
 test('new-chat context only transfers to the initial fresh owner, never a resumed or switched session', async () => {
   const { ContextAttachments, contextSnapshot } = await import('../context.js');
   const attachments = new ContextAttachments();
-  attachments.add('new', [
+  await attachments.add('new', [
     contextSnapshot('file', 'file.txt', 'file:///workspace/file.txt', 'draft'),
   ]);
-  attachments.bindSession('resumed', undefined, true);
-  attachments.bindSession('switched', 'previous');
+  await attachments.bindSession('resumed', undefined, true);
+  await attachments.bindSession('switched', 'previous');
   assert.equal(attachments.list('new').length, 1);
   assert.deepEqual(attachments.list('resumed'), []);
   assert.deepEqual(attachments.list('switched'), []);
-  attachments.bindSession('fresh');
+  await attachments.bindSession('fresh');
   assert.equal(attachments.list('fresh')[0]!.text, 'draft');
   assert.deepEqual(attachments.list('new'), []);
 });
@@ -215,21 +217,21 @@ test('image picker cancellation, host mismatch, invalid signatures and file limi
     await assert.rejects(host.request({ type: 'attachContext' }));
   }
   const target = path.join(host.root, 'large.png');
-  seedFile(target, Buffer.alloc(524_289));
+  seedFile(target, Buffer.alloc(20 * 1024 * 1024 + 1));
   fixture.openFiles = [Uri.file(target)];
-  await assert.rejects(host.request({ type: 'attachContext' }), /512 KiB/);
+  await assert.rejects(host.request({ type: 'attachContext' }), /20 MiB/);
   fixture.openFiles = Array.from({ length: 9 }, (_, index) =>
     Uri.file(path.join(host.root, `missing-${index}.png`)),
   );
   await assert.rejects(host.request({ type: 'attachContext' }), /at most eight/);
-  const valid = Buffer.alloc(524_288);
+  const valid = Buffer.alloc(7 * 1024 * 1024);
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(valid);
   fixture.openFiles = Array.from({ length: 3 }, (_, index) => {
     const uri = Uri.file(path.join(host.root, `aggregate-${index}.png`));
     seedFile(uri.fsPath, valid);
     return uri;
   });
-  await assert.rejects(host.request({ type: 'attachContext' }), /at most 1 MiB/);
+  await assert.rejects(host.request({ type: 'attachContext' }), /at most 20 MiB/);
   assert.deepEqual(host.status()!.attachments, []);
 });
 
@@ -255,7 +257,7 @@ test('image preview filesystem copies immutable bytes, denies all mutations and 
     assert.throws(mutate, /NoPermissions/);
   for (let index = 0; index < 8; index++) snapshots.capture(image);
   assert.throws(() => snapshots.readFile(uri as any), /FileNotFound/);
-  const large = Buffer.alloc(524_288);
+  const large = Buffer.alloc(8 * 1024 * 1024);
   data.copy(large);
   const largeImage = { ...image, data: large.toString('base64') };
   const oldest = snapshots.capture(largeImage);
@@ -294,6 +296,27 @@ test('explicit multi-file snapshots can be inspected and removed and never rerea
   await host.request({ type: 'prompt', text: 'Use only selected context' });
   assert.deepEqual(host.status()!.attachments, []);
   assert.equal(host.storedState!().sessions[0]!.turns[0]!.attachments!.length, 1);
+});
+
+test('large text and image attachments inspect through private artifacts', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'connect' });
+  const big = 'x'.repeat(128_001);
+  await host.attachSnapshots!([
+    contextSnapshot('file', 'big.txt', Uri.file(path.join(host.root, 'big.txt')).toString(), big),
+  ]);
+  const textId = host.status()!.attachments[0]!.id;
+  await host.request({ type: 'inspectAttachment', id: textId });
+  assert.equal(fixture.documents.at(-1)!.text, big);
+  const png = Buffer.alloc(1024 * 1024);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png);
+  await host.attachSnapshots!([
+    imageContextSnapshot('big.png', Uri.file(path.join(host.root, 'big.png')).toString(), {
+      mimeType: 'image/png',
+      data: png.toString('base64'),
+    }),
+  ]);
+  await host.request({ type: 'inspectAttachment', id: host.status()!.attachments[1]!.id });
 });
 
 test('explicit resources and diagnostics exclude unrelated documents and out-of-workspace problems', async (context) => {
@@ -415,7 +438,12 @@ test('pasted image batches reject malformed, oversized, excessive and over-budge
   await assert.rejects(
     host.request({
       type: 'pasteImages',
-      images: [{ mimeType: 'image/png', data: Buffer.alloc(524_289).toString('base64') }],
+      images: [
+        {
+          mimeType: 'image/png',
+          data: Buffer.alloc(20 * 1024 * 1024 + 1).toString('base64'),
+        },
+      ],
     }),
     /Invalid sidebar message/,
   );
@@ -426,7 +454,7 @@ test('pasted image batches reject malformed, oversized, excessive and over-budge
     }),
     /Invalid sidebar message/,
   );
-  const full = Buffer.alloc(524_288);
+  const full = Buffer.alloc(7 * 1024 * 1024);
   valid.copy(full);
   await assert.rejects(
     host.request({
@@ -436,7 +464,7 @@ test('pasted image batches reject malformed, oversized, excessive and over-budge
         data: full.toString('base64'),
       })),
     }),
-    /1 MiB/,
+    /20 MiB/,
   );
   assert.equal(host.status()!.attachments.length, 1);
   assert.equal(host.status()!.attachments[0]!.id, host.status()!.attachments[0]!.id);

@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import type { TextFiles } from './review.js';
-import { contextSnapshot } from './context.js';
+import { contextSnapshot, type ContextAttachments } from './context.js';
 import type { Attachment } from './state.js';
+import { inspectAttachment } from './attachment-inspect.js';
 import type { Change } from './review-types.js';
 import { editedProposal } from './review-types.js';
 import { reviewImages } from './review-presentation.js';
@@ -10,7 +11,7 @@ import { canonicalFsPath, isInsideRoot } from './path-guard.js';
 import path from 'node:path';
 import { ImageSnapshots, pickImageContext, pickedImage } from './host-image-context.js';
 import { InlineReviewView, type EditorReviewHost } from './inline-review-view.js';
-
+import { MAX_TEXT_BYTES } from './attachment-policy.js';
 export class ReviewEditor implements vscode.CodeLensProvider, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeCodeLenses = this.changed.event;
@@ -164,7 +165,10 @@ export class WorkspaceFiles implements TextFiles {
   readonly reviewRequested = new vscode.EventEmitter<{ uri: vscode.Uri; hunkId?: string }>();
   readonly reviewChanges = new vscode.EventEmitter<vscode.Uri>();
   readonly imageSnapshots = new ImageSnapshots();
-  constructor(private readonly host: vscode.Uri) {}
+  constructor(
+    private readonly host: vscode.Uri,
+    private readonly attachments?: ContextAttachments,
+  ) {}
 
   locate(target: string): LocatedFile {
     const reference = referenceTarget(target);
@@ -243,6 +247,10 @@ export class WorkspaceFiles implements TextFiles {
     );
   }
 
+  async inspectContext(snapshot: Attachment): Promise<void> {
+    await inspectAttachment(snapshot, this.attachments, this.imageSnapshots);
+  }
+
   async pickContext(): Promise<Attachment[]> {
     const picked = await vscode.window.showQuickPick(
       [
@@ -295,8 +303,8 @@ export class WorkspaceFiles implements TextFiles {
     }
     if (!this.acceptsContext(uri)) throw new Error('Choose a file on the active workspace host.');
     if (/\.(png|jpe?g|webp)$/i.test(uri.path))
-      return (await pickedImage(this.host, uri, 1_048_576)).snapshot;
-    const text = await this.read(uri.fsPath);
+      return (await pickedImage(this.host, uri, 20 * 1024 * 1024)).snapshot;
+    const text = await this.read(uri.fsPath, MAX_TEXT_BYTES);
     if (text === null) throw new Error('The selected file no longer exists.');
     return contextSnapshot('file', path.basename(uri.path), uri.toString(), text);
   }
@@ -342,22 +350,6 @@ export class WorkspaceFiles implements TextFiles {
     );
   }
 
-  async inspectContext(attachment: Attachment): Promise<void> {
-    if (attachment.image) {
-      await vscode.commands.executeCommand(
-        'vscode.open',
-        this.imageSnapshots.capture(attachment.image),
-        { preview: true },
-      );
-      return;
-    }
-    const document = await vscode.workspace.openTextDocument({
-      content: attachment.text,
-      language: 'plaintext',
-    });
-    await vscode.window.showTextDocument(document, { preview: true });
-  }
-
   uri(target: string): vscode.Uri {
     return vscode.Uri.from({
       scheme: this.host.scheme,
@@ -378,13 +370,13 @@ export class WorkspaceFiles implements TextFiles {
     );
   }
 
-  async read(target: string): Promise<string | null> {
+  async read(target: string, limit = 1024 * 1024): Promise<string | null> {
     const uri = this.uri(target);
     const document = vscode.workspace.textDocuments.find(
       (candidate) => candidate.uri.toString() === uri.toString(),
     );
     try {
-      const text = await this.diskText(uri);
+      const text = await this.diskText(uri, limit);
       return this.bufferedText(target, text, document);
     } catch (error) {
       if (
@@ -459,10 +451,10 @@ export class WorkspaceFiles implements TextFiles {
     return document?.getText() ?? text;
   }
 
-  private async diskText(uri: vscode.Uri): Promise<string> {
+  private async diskText(uri: vscode.Uri, limit = 1024 * 1024): Promise<string> {
     const metadata = await vscode.workspace.fs.stat(uri);
-    if (metadata.type !== vscode.FileType.File || metadata.size > 1024 * 1024)
-      throw new Error('Only regular text files up to 1 MiB are supported.');
+    if (metadata.type !== vscode.FileType.File || metadata.size > limit)
+      throw new Error(`Only regular text files up to ${limit / (1024 * 1024)} MiB are supported.`);
     const bytes = await vscode.workspace.fs.readFile(uri);
     if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
       throw new Error('UTF-8 BOM files are not supported by this feasibility build.');

@@ -179,7 +179,8 @@ async function printProbe(owned, options, extra, reportFile) {
 }
 
 async function acpProbe(owned, extra, reportFile, options) {
-  const { OmpClient, promptBlocks } = await import('../dist/acp.js');
+  const { OmpClient } = await import('../dist/acp.js');
+  const { promptBlocks } = await import('../dist/prompt-blocks.js');
   const refused = async () => {
     throw new Error('Offline discovery refuses host tools.');
   };
@@ -236,7 +237,7 @@ async function acpProbe(owned, extra, reportFile, options) {
     process.env = previous;
     let blocked = false;
     try {
-      await client.prompt(promptBlocks(options.command ?? '/vs-omp-customization-probe'));
+      await client.prompt(await promptBlocks(options.command ?? '/vs-omp-customization-probe'));
     } catch {
       blocked = true;
     }

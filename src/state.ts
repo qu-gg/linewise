@@ -6,10 +6,12 @@ import { childEntry } from './child-registry.js';
 import { questionAnswers } from './questions.js';
 import { historySnapshotSchema, type HistorySnapshot } from './history.js';
 import { retentionPolicy } from './storage-policy.js';
-import { imageSchema } from './image-policy.js';
+import { imageInputSchema, imageSchema } from './image-policy.js';
+import { attachment } from './attachment-state.js';
 import { approvalGrants, permissionMode } from './terminal-policy.js';
 import { usageSchema, type Usage } from './usage-schema.js';
 import { recordChunkMetrics, streamMetrics } from './stream-metrics.js';
+export type { Attachment, AttachmentArtifact } from './attachment-state.js';
 const recentTurns = 32;
 const transcriptDirectory = 'transcripts';
 const transcriptName = /^[a-f0-9]{32}\.json$/;
@@ -37,19 +39,6 @@ const block = z.object({
     .max(100)
     .optional(),
 });
-const attachment = z
-  .object({
-    id: z.string().optional(),
-    kind: z.enum(['selection', 'file', 'resource', 'diagnostics', 'image', 'browser']).optional(),
-    label: z.string(),
-    uri: z.string(),
-    text: z.string().max(128_000),
-    image: imageSchema.optional(),
-  })
-  .refine(
-    (value) => (value.kind === 'image') === Boolean(value.image),
-    'Image attachment kind and payload must agree.',
-  );
 const turn = z.object({
   id: z.string(),
   prompt: z.string(),
@@ -152,7 +141,6 @@ const state = z.object({
 export type ChatBlock = z.infer<typeof block>;
 export type Turn = z.infer<typeof turn>;
 export type SavedSession = z.infer<typeof session>;
-export type Attachment = z.infer<typeof attachment>;
 export function sessionTurnCount(saved: SavedSession | undefined): number {
   return Math.max(saved?.turns.length ?? 0, saved?.turnCount ?? 0);
 }
@@ -347,7 +335,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
     .object({
       v: z.literal(1),
       type: z.literal('pasteImages'),
-      images: z.array(imageSchema).min(1).max(8),
+      images: z.array(imageInputSchema).min(1).max(8),
     })
     .strict(),
   z.object({

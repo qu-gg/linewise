@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { decodeImage, imagePayload, type ImagePayload } from './image-policy.js';
 import { imageContextSnapshot } from './context.js';
 import type { Attachment } from './state.js';
+import { MAX_ATTACHMENTS, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES } from './attachment-policy.js';
 import path from 'node:path';
 
 export class ImageSnapshots implements vscode.FileSystemProvider {
@@ -19,7 +20,7 @@ export class ImageSnapshots implements vscode.FileSystemProvider {
     const uri = vscode.Uri.parse(`omp-image:/${randomUUID()}.${extension}`);
     this.entries.set(uri.toString(), data);
     this.bytes += data.byteLength;
-    while (this.entries.size > 8 || this.bytes > 1_048_576) {
+    while (this.entries.size > 8 || this.bytes > MAX_TOTAL_IMAGE_BYTES) {
       const oldest = this.entries.keys().next().value!;
       this.bytes -= this.entries.get(oldest)!.byteLength;
       this.entries.delete(oldest);
@@ -71,11 +72,12 @@ export async function pickImageContext(host: vscode.Uri): Promise<Attachment[]> 
     openLabel: 'Attach Images',
     filters: { Images: ['png', 'jpg', 'jpeg', 'webp'] },
   });
-  if ((picked?.length ?? 0) > 8) throw new Error('Choose at most eight image snapshots.');
+  if ((picked?.length ?? 0) > MAX_ATTACHMENTS)
+    throw new Error('Choose at most eight image snapshots.');
   const snapshots: Attachment[] = [];
   let bytes = 0;
   for (const uri of picked ?? []) {
-    const image = await pickedImage(host, uri, 1_048_576 - bytes);
+    const image = await pickedImage(host, uri, MAX_TOTAL_IMAGE_BYTES - bytes);
     bytes += image.bytes;
     snapshots.push(image.snapshot);
   }
@@ -86,9 +88,9 @@ export async function pickedImage(host: vscode.Uri, uri: vscode.Uri, remaining: 
   if (uri.scheme !== host.scheme || uri.authority !== host.authority)
     throw new Error('Choose an image on the active workspace host.');
   const metadata = await vscode.workspace.fs.stat(uri);
-  if (metadata.type !== vscode.FileType.File || metadata.size > 524_288)
-    throw new Error('Choose regular images up to 512 KiB.');
-  if (metadata.size > remaining) throw new Error('Choose images totaling at most 1 MiB.');
+  if (metadata.type !== vscode.FileType.File || metadata.size > MAX_IMAGE_BYTES)
+    throw new Error('Choose regular images up to 20 MiB.');
+  if (metadata.size > remaining) throw new Error('Choose images totaling at most 20 MiB.');
   const mime: Record<string, string> = {
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
@@ -99,7 +101,7 @@ export async function pickedImage(host: vscode.Uri, uri: vscode.Uri, remaining: 
   if (!type) throw new Error('Choose PNG, JPEG or WebP images only.');
   const data = await vscode.workspace.fs.readFile(uri);
   const image = imagePayload(type, data);
-  if (data.byteLength > remaining) throw new Error('Choose images totaling at most 1 MiB.');
+  if (data.byteLength > remaining) throw new Error('Choose images totaling at most 20 MiB.');
   return {
     snapshot: imageContextSnapshot(path.basename(uri.path), uri.toString(), image),
     bytes: data.byteLength,

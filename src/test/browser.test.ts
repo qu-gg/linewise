@@ -10,7 +10,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { engine, nativeBrowserTool } from './browser-fixture.js';
 import { fixture, reset, Uri } from './vscode-fixture.js';
-
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const { HostTools } = await import('../host-tools.js');
 const { openIntegratedBrowser } = await import('../integrated-browser.js');
@@ -318,9 +317,10 @@ test('owned browser exercises bounded reads, all permitted interactions, console
   for (const action of ['back', 'forward', 'reload']) await call(action);
   await call('viewport', { width: 420, height: 800 });
   await call('navigate', { url: 'https://example.com/next' });
-  assert.equal((await call('screenshot')).data, state.image.toString('base64'));
   state.image = Buffer.alloc(512 * 1024 + 1);
-  await assert.rejects(call('screenshot'), /512 KiB/);
+  assert.equal((await call('screenshot')).data, state.image.toString('base64'));
+  state.image = Buffer.alloc(20 * 1024 * 1024 + 1);
+  await assert.rejects(call('screenshot'), /20 MiB/);
   const page = state.pages[0];
   assert.ok(page);
   for (let count = 0; count < 70; count++)
