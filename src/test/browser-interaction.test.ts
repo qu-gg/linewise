@@ -15,6 +15,7 @@ test('owned browser accepts bounded HTTP actions but no existing sessions or scr
     { action: 'press', pageId, key: 'Tab' },
     { action: 'navigate', pageId, url: 'http://127.0.0.1:8080/', timeoutMs: 120000 },
     { action: 'show' },
+    { action: 'show', pageId },
     { action: 'viewport', pageId, width: 420, height: 900 },
   ])
     assert.equal(browserRequest.safeParse(input).success, true);
@@ -29,6 +30,7 @@ test('owned browser accepts bounded HTTP actions but no existing sessions or scr
     { action: 'click', pageId, selector: 'button', timeoutMs: 99 },
     { action: 'open', url: 'https://example.com/', timeoutMs: 120001 },
     { action: 'press', pageId, key: 'Meta' },
+    { action: 'show', pageId: 'existing-tab' },
   ])
     assert.ok(browserReason(input));
   assert.equal(browserReason({ action: 'pages' }), undefined);

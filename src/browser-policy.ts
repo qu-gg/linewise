@@ -27,7 +27,7 @@ const address = z
 
 export const browserRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('pages') }).strict(),
-  z.object({ action: z.literal('show') }).strict(),
+  z.object({ action: z.literal('show'), pageId: pageId.optional() }).strict(),
   z.object({ action: z.literal('open'), url: address, timeoutMs }).strict(),
   z.object({ action: z.literal('navigate'), pageId, url: address, timeoutMs }).strict(),
   z.object({ action: z.literal('read'), pageId }).strict(),

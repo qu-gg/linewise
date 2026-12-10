@@ -1,9 +1,12 @@
 import path from 'node:path';
 import { z } from 'zod';
+import { MAX_IMAGE_BYTES } from './attachment-policy.js';
 import type { NativeEditApi } from './native-edit.js';
 import { browserRequest } from './browser-policy.js';
 import { exchangeResult } from './mutations.js';
 import { providerObjectSchema } from './tool-schema.js';
+
+const MAX_IMAGE_BASE64_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 
 export function installNativeBrowser(api: Pick<NativeEditApi, 'registerTool'>): void {
   api.registerTool({
@@ -36,7 +39,7 @@ export function installNativeBrowser(api: Pick<NativeEditApi, 'registerTool'>): 
         .object({
           data: z
             .string()
-            .max(700000)
+            .max(MAX_IMAGE_BASE64_CHARS)
             .regex(/^[A-Za-z0-9+/=]+$/),
           mimeType: z.literal('image/png'),
           untrusted: z.literal(true),

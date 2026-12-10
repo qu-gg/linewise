@@ -93,22 +93,23 @@ async function applyInteraction(
   locator: Locator,
   input: BrowserInteraction,
   timeout: number,
+  signal?: AbortSignal,
 ): Promise<void> {
   switch (input.action) {
     case 'click':
-      await locator.click({ timeout });
+      await locator.click({ timeout, signal });
       return;
     case 'hover':
-      await locator.hover({ timeout });
+      await locator.hover({ timeout, signal });
       return;
     case 'fill':
-      await locator.fill(input.text, { timeout });
+      await locator.fill(input.text, { timeout, signal });
       return;
     case 'press':
-      await locator.press(input.key, { timeout });
+      await locator.press(input.key, { timeout, signal });
       return;
     case 'select':
-      await locator.selectOption(input.values, { timeout });
+      await locator.selectOption(input.values, { timeout, signal });
   }
 }
 
@@ -130,7 +131,11 @@ async function interactionError(
   );
 }
 
-export async function interact(page: Page, input: BrowserInteraction): Promise<void> {
+export async function interact(
+  page: Page,
+  input: BrowserInteraction,
+  signal?: AbortSignal,
+): Promise<void> {
   if (input.action === 'press' && !input.selector) {
     await page.keyboard.press(input.key);
     return;
@@ -138,7 +143,7 @@ export async function interact(page: Page, input: BrowserInteraction): Promise<v
   const locator = page.locator(await singleSelector(page, input));
   const timeout = input.timeoutMs ?? DEFAULT_BROWSER_INTERACTION_TIMEOUT_MS;
   try {
-    await applyInteraction(locator, input, timeout);
+    await applyInteraction(locator, input, timeout, signal);
   } catch (error) {
     throw await interactionError(input, locator, timeout, error);
   }

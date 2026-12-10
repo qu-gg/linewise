@@ -628,7 +628,7 @@ export class SessionController extends HostOperations {
     this.abortActiveTurn();
     try {
       this.clearGrants();
-      await this.finishTools();
+      await this.finishTools(this.tools, true);
     } finally {
       this.publish();
     }
@@ -695,8 +695,8 @@ export class SessionController extends HostOperations {
     );
   }
 
-  private async finishTools(tools = this.tools): Promise<void> {
-    const result = await finishToolScope(tools);
+  private async finishTools(tools = this.tools, preserveBrowser = false): Promise<void> {
+    const result = await finishToolScope(tools, preserveBrowser);
     if (result.status === 'clean') {
       this.cleanupMessage = '';
       return;
