@@ -96,7 +96,7 @@ export async function nativeSessionBrowser(root: vscode.Uri): Promise<void> {
     assert.match(await unshared.locator('#result').innerText(), /UNSHARED_CONTROL/);
     assert.equal(unshared.isClosed(), false);
     console.log(
-      'PASS: native cross-prompt browser retains form state, revokes exact owner/stale IDs, stops in-flight work and leaves separate unshared control page untouched.',
+      'PASS: native cross-prompt browser retains form state, revokes exact owner/stale IDs, stops in-flight work without closing the owned page and leaves separate unshared control page untouched.',
     );
   } finally {
     await tools.finish();
@@ -110,17 +110,20 @@ export async function nativeSessionBrowser(root: vscode.Uri): Promise<void> {
 async function stoppedSessionBrowser(
   tools: HostTools,
   scope: (signal?: AbortSignal, owner?: string) => Parameters<HostTools['run']>[0],
-  invoke: (input: BrowserRequest) => Promise<{ pageId: string; pages: unknown[] }>,
+  invoke: (
+    input: BrowserRequest,
+  ) => Promise<{ pageId: string; pages: { pageId: string }[]; text: string }>,
   url: string,
   watchdog: AbortSignal,
 ): Promise<void> {
   const abort = new AbortController();
+  let stoppedPage = '';
   await assert.rejects(
     tools.run(scope(AbortSignal.any([watchdog, abort.signal])), async () => {
-      const { pageId } = await invoke({ action: 'open', url });
+      stoppedPage = (await invoke({ action: 'open', url })).pageId;
       const timer = setTimeout(() => abort.abort(new Error('Stopped native session browser')), 100);
       try {
-        await invoke({ action: 'click', pageId, selector: '#disabled' });
+        await invoke({ action: 'click', pageId: stoppedPage, selector: '#disabled' });
       } finally {
         clearTimeout(timer);
       }
@@ -128,6 +131,10 @@ async function stoppedSessionBrowser(
     /Stopped|abort|closed/i,
   );
   await tools.run(scope(), async () => {
-    assert.deepEqual((await invoke({ action: 'pages' })).pages, []);
+    assert.equal((await invoke({ action: 'pages' })).pages[0]?.pageId, stoppedPage);
+    assert.match(
+      (await invoke({ action: 'read', pageId: stoppedPage })).text,
+      /Session browser fixture/,
+    );
   });
 }
