@@ -124,6 +124,8 @@ test('shell schema advertises only owned server operations and explicit host Nod
     { command: 'pwd' },
     { command: 'console.log(process.version)', runtime: 'node' },
     { command: 'node server.mjs', action: 'start', timeout: null, cwd: '.', pty: false },
+    { command: 'node server.mjs', action: 'start', waitMs: 10000 },
+    { action: 'output', jobId: randomUUID(), waitMs: 10000 },
     { action: 'output', jobId: randomUUID() },
     { action: 'wait', jobId: randomUUID() },
     { action: 'stop', jobId: randomUUID() },
@@ -150,6 +152,9 @@ test('shell schema advertises only owned server operations and explicit host Nod
     { action: 'output', jobId: '../../foreign' },
     { action: 'wait', jobId: '../../foreign' },
     { action: 'wait', jobId: randomUUID(), waitMs: 1 },
+    { command: 'pwd', action: 'run', waitMs: 10000 },
+    { command: 'pwd', action: 'start', jobId: randomUUID() },
+    { action: 'start', waitMs: 10000 },
   ])
     assert.equal(shellRequest.safeParse(input).success, false);
   assert.equal(shellPermission({ command: 'pwd', timeout: null }), '{"command":"pwd"}');
@@ -219,10 +224,12 @@ test(
       const server = await current.execute({
         action: 'start',
         runtime: 'node',
+        waitMs: 3000,
         command:
           'import http from "node:http"; const server=http.createServer((_request,response)=>response.end("managed-ok")); server.listen(0,"127.0.0.1",()=>console.log(JSON.stringify({port:server.address().port,pid:process.pid})));',
       });
       assert.match(server.jobId, /^[a-f0-9-]{36}$/);
+      assert.ok(JSON.parse(server.output).port);
       const response = await current.execute({
         runtime: 'node',
         command: `const id=${JSON.stringify(server.jobId)};console.log("owned:"+id);`,

@@ -276,11 +276,17 @@ test('guard accepts owned job controls and ignores flattened run fields', () => 
       }),
       undefined,
     );
-    for (const input of [
-      { action, jobId: 'foreign' },
-      { action, jobId: randomUUID(), waitMs: 1 },
-    ])
-      assert.match(guardReason({ toolName: 'bash', input })!, /valid owned jobId/);
+    assert.match(
+      guardReason({ toolName: 'bash', input: { action, jobId: 'foreign' } })!,
+      /"jobId"/,
+    );
+    assert.match(
+      guardReason({
+        toolName: 'bash',
+        input: { action, jobId: randomUUID(), waitMs: 1 },
+      })!,
+      /waitMs/,
+    );
   }
 });
 

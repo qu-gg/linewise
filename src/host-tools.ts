@@ -113,7 +113,6 @@ export class HostTools {
   }
   async run<Result>(scope: ToolScope, action: () => Promise<Result>): Promise<Result> {
     this.begin(scope);
-    let completed = false;
     try {
       const active = this.current(scope.sessionId);
       await this.browsers.bind(JSON.stringify([scope.sessionId, scope.owner, scope.cwd]));
@@ -130,10 +129,9 @@ export class HostTools {
         await startChildRegistry(active, this.mutationDirectory, this.onChildren);
       const result = await action();
       active.signal.throwIfAborted();
-      completed = true;
       return result;
     } finally {
-      await this.finish(completed);
+      await this.finish(true);
     }
   }
   private current(sessionId: string): ActiveScope {

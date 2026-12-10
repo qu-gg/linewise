@@ -14,7 +14,7 @@ export interface ToolScope {
 export interface ToolCleanupTarget {
   readonly cleanupFailed: boolean;
   readonly cleanupCause?: unknown;
-  finish(): Promise<void>;
+  finish(preserveBrowser?: boolean): Promise<void>;
 }
 
 export type ToolCleanupResult =
@@ -31,11 +31,12 @@ export function cleanupFailureMessage(tools: ToolCleanupTarget, error?: unknown)
 /** Finish a tool scope, or report the quarantined scope for a fresh reconnect. */
 export async function finishToolScope(
   tools: ToolCleanupTarget | undefined,
+  preserveBrowser = false,
 ): Promise<ToolCleanupResult> {
   if (!tools) return { status: 'clean' };
   if (tools.cleanupFailed) return { status: 'failed', message: cleanupFailureMessage(tools) };
   try {
-    await tools.finish();
+    await tools.finish(preserveBrowser);
     return { status: 'clean' };
   } catch (error) {
     return { status: 'failed', message: cleanupFailureMessage(tools, error), cause: error };

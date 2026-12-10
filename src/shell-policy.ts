@@ -11,8 +11,13 @@ const controlBase = z
 
 export const shellRequest = z.union([
   shellInput.extend({
-    action: z.enum(['run', 'start']).optional(),
+    action: z.literal('run').optional(),
     runtime: z.enum(['shell', 'node']).optional(),
+  }),
+  shellInput.extend({
+    action: z.literal('start'),
+    runtime: z.enum(['shell', 'node']).optional(),
+    waitMs: z.number().int().min(0).max(10000).optional(),
   }),
   controlBase.extend({
     action: z.enum(['output', 'stop']),

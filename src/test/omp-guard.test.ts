@@ -10,7 +10,7 @@ import type { GuardEvent } from '../omp-guard.js';
 
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 // omp-guard imports vscode, so it must load after the test loader is registered.
-const { default: installGuard } = await import('../omp-guard.js');
+const { default: installGuard, guardReason } = await import('../omp-guard.js');
 
 async function directoryReads(directory: string, read: (target: string) => Promise<unknown>) {
   await mkdir(path.join(directory, 'folder.txt'));
@@ -32,6 +32,22 @@ async function directoryReads(directory: string, read: (target: string) => Promi
   for (const target of ['private', 'alias.txt', 'outside', path.dirname(directory)])
     assert.ok(await read(target));
 }
+
+test('bash guard names rejected fields and accepts bounded start waits', () => {
+  const reason = (input: Record<string, unknown>) => guardReason({ toolName: 'bash', input });
+  assert.equal(reason({ command: 'pwd' }), undefined);
+  assert.equal(reason({ command: 'pwd', action: 'start', waitMs: 10000 }), undefined);
+  assert.match(
+    reason({ command: 'pwd', action: 'start', jobId: randomUUID(), waitMs: 10000 }) ?? '',
+    /jobId/,
+  );
+  assert.match(reason({ command: 'pwd', action: 'run', waitMs: 10000 }) ?? '', /waitMs/);
+  assert.match(reason({ action: 'start', waitMs: 10000 }) ?? '', /non-empty "command"/);
+  assert.match(reason({ command: 'pwd', service: true }) ?? '', /Unknown bash field/);
+  assert.match(reason({ command: 'pwd', timeout: 121 }) ?? '', /0-120 seconds/);
+  assert.match(reason({ action: 'wait', jobId: randomUUID(), waitMs: 1 }) ?? '', /waitMs/);
+  assert.match(reason({ action: 'output' }) ?? '', /requires the owned "jobId"/);
+});
 
 type ToolGuard = (
   event: GuardEvent,

@@ -289,7 +289,7 @@ export class OwnedBrowser {
     for (const page of [...this.pages.values()].reverse()) if (!page.isClosed()) return page.url();
   }
 
-  private async open(url: string, timeout: number): Promise<string> {
+  private async open(url: string, timeout: number, signal?: AbortSignal): Promise<string> {
     if (this.pages.size >= 4) throw new Error('At most four owned pages are allowed.');
     const context = await this.start();
     const page = await context.newPage();
@@ -315,7 +315,7 @@ export class OwnedBrowser {
       this.messages.delete(pageId);
     });
     try {
-      await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout, signal });
       this.options.changed?.();
       return JSON.stringify({
         pageId,
@@ -329,13 +329,13 @@ export class OwnedBrowser {
     }
   }
 
-  private async inspect(page: Page, input: BrowserRequest): Promise<unknown> {
+  private async inspect(page: Page, input: BrowserRequest, signal: AbortSignal): Promise<unknown> {
     if (input.action === 'read') return { ...(await snapshot(page)), untrusted: true };
     if (input.action === 'console')
       return { messages: this.messages.get(input.pageId), untrusted: true };
     if (input.action === 'screenshot')
       return { data: await agentScreenshot(page), mimeType: 'image/png', untrusted: true };
-    await this.change(page, input);
+    await this.change(page, input, signal);
     return {
       pageId: 'pageId' in input ? input.pageId : undefined,
       url: page.url(),
@@ -483,30 +483,34 @@ export class OwnedBrowser {
     return findInPage(page, input);
   }
 
-  private async change(page: Page, input: BrowserRequest): Promise<void> {
+  private async change(page: Page, input: BrowserRequest, signal: AbortSignal): Promise<void> {
     switch (input.action) {
       case 'navigate':
         await page.goto(input.url, {
           waitUntil: 'domcontentloaded',
           timeout: navigationTimeout(input),
+          signal,
         });
         break;
       case 'back':
         await page.goBack({
           waitUntil: 'domcontentloaded',
           timeout: navigationTimeout(input),
+          signal,
         });
         break;
       case 'forward':
         await page.goForward({
           waitUntil: 'domcontentloaded',
           timeout: navigationTimeout(input),
+          signal,
         });
         break;
       case 'reload':
         await page.reload({
           waitUntil: 'domcontentloaded',
           timeout: navigationTimeout(input),
+          signal,
         });
         break;
       case 'close':
@@ -516,7 +520,7 @@ export class OwnedBrowser {
         await page.setViewportSize({ width: input.width, height: input.height });
         break;
       default:
-        await interact(page, input as BrowserInteraction);
+        await interact(page, input as BrowserInteraction, signal);
     }
     this.options.changed?.();
   }
@@ -532,7 +536,7 @@ export class OwnedBrowser {
     if (this.busy) throw new Error('Another owned-browser action is still pending.');
     this.busy = true;
     const abort = () => {
-      void this.dispose().catch(() => {});
+      if (this.options.signal.aborted) void this.dispose().catch(() => {});
     };
     signal.addEventListener('abort', abort, { once: true });
     let status: BrowserActionStatus | undefined;
@@ -561,8 +565,8 @@ export class OwnedBrowser {
       this.options.action?.(status);
       const result =
         input.action === 'open'
-          ? await this.open(input.url, navigationTimeout(input))
-          : JSON.stringify(await this.inspect(page!, input));
+          ? await this.open(input.url, navigationTimeout(input), signal)
+          : JSON.stringify(await this.inspect(page!, input, signal));
       signal.throwIfAborted();
       this.assertCurrent();
       this.options.action?.({ ...status, phase: 'end' });
@@ -684,9 +688,6 @@ export class SessionBrowser {
         };
       }
       return await this.current.browser.execute(value, options);
-    } catch (error) {
-      if (options.signal.aborted) await this.revoke();
-      throw error;
     } finally {
       this.busy = false;
     }

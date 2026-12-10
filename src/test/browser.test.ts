@@ -441,6 +441,7 @@ test('registered browser uses the actual prompt broker, explicit consent and ima
     );
     valid = true;
   });
+
   abort.abort(new Error('Stopped broker'));
   await assert.rejects(invoke({ action: 'pages' }), /Stopped broker/);
   await tools.finish();

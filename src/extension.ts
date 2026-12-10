@@ -440,9 +440,9 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     );
     const failure = results.find((result) => result.status === 'rejected');
     this.publish();
+    await this.closeBrowser();
     if (failure?.status === 'rejected') throw failure.reason;
   }
-
   async dispose(): Promise<void> {
     this.view.chat.dispose();
     this.performance.dispose();

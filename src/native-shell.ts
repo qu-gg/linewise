@@ -14,7 +14,7 @@ export function installNativeShell(api: Pick<NativeEditApi, 'registerTool'>): vo
     strict: false,
     description:
       'Run host-approved commands. Approval and execution have no timeout by default. A positive timeout (up to 120 seconds) opts into a post-approval execution deadline; 0, null or omission means no deadline. ' +
-      'Default action run waits for completion. Use action start for a managed background job or foreground server, then action output, wait or stop with its jobId. ' +
+      'Default action run waits for completion. Use action start for a managed background job or foreground server, optionally with waitMs up to 10000 to wait for initial startup output, then action output, wait or stop with its jobId. ' +
       'Use action wait once when ready for completion: it holds without a deadline or repeated status queries and returns final bounded output/status. You may do other permitted work before waiting. Completed handles remain until stop or prompt cleanup. ' +
       'Use output waitMs up to 10000 to wait for initial startup output. Managed servers are owned by this prompt and are stopped on completion, Stop or disconnect. Do not detach with &, nohup or setsid. ' +
       'For JavaScript or Playwright use runtime node: command is JavaScript ESM source, executed by the host Node 20+ runtime rather than shell node. ' +

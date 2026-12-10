@@ -62,8 +62,13 @@ export async function executeShell(
     toolCallId,
   );
   const request = { sessionId, ...handle };
-  if (input.action === 'start')
-    return JSON.stringify({ jobId: handle.terminalId, ...manager.output(request) });
+  if (input.action === 'start') {
+    const output =
+      'waitMs' in input && input.waitMs
+        ? await manager.waitForOutput(request, input.waitMs)
+        : manager.output(request);
+    return JSON.stringify({ jobId: handle.terminalId, ...output });
+  }
   try {
     await manager.waitForExit(request);
     return JSON.stringify(manager.output(request));
