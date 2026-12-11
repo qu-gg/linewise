@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.1
+
+Patch release for responsive streaming transcripts and clearer bash job-control cards. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#221](https://github.com/qu-gg/linewise/pull/221) — fix(chat): label bash job-control cards
+- [#222](https://github.com/qu-gg/linewise/pull/222) — fix(chat): keep transcript scrolling responsive during streaming
+- [#223](https://github.com/qu-gg/linewise/pull/223) — test(native): resume the restored normal session row
+
+### Changes
+
+- Coalesce streaming transcript patches into one animation frame, preserve the reader's offset when not following, and disable browser scroll anchoring so fast turns cannot pin the view above the live edge.
+- Label bash `wait`, `output`, `stop`, `reveal` and `takeover` calls with their job id instead of rendering an empty command card; existing persisted cards get the same label.
+
 ## 0.3.0
 
 Minor release for a bounded archive and storage model. Archived sessions now page full transcripts to disk instead of retaining inline turns, state pressure reclaims the oldest unpinned archive, and the session manager exposes the approved inline archive group. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
