@@ -39,6 +39,7 @@ export function createConnection(
     children?: ConstructorParameters<typeof HostTools>[6];
     memory?: MemoryPresentation;
     showBrowser?: () => Promise<void>;
+    toolInput?: ConstructorParameters<typeof HostTools>[9];
   },
   grants?: ConstructorParameters<typeof HostTools>[5],
 ) {
@@ -52,6 +53,7 @@ export function createConnection(
     handlers.children,
     handlers.memory,
     handlers.showBrowser,
+    handlers.toolInput,
   );
   tools.setPermissions(permissions, true);
   const client = new OmpClient(
@@ -281,6 +283,7 @@ export interface ConnectionHost {
   log(message: string): void;
   children(turnId: string, children: ChildEntry[]): void;
   showBrowser(): Promise<void>;
+  toolInput(turnId: string, toolCallId: string, input: unknown): void;
   clearPending(): void;
   refreshRoutes(sessionId: string): void;
 }
@@ -373,6 +376,7 @@ export async function establishConnection(host: ConnectionHost): Promise<BoundSe
       children: host.children,
       memory: startup.memory,
       showBrowser: () => host.showBrowser(),
+      toolInput: host.toolInput,
     },
     host.grants,
   );

@@ -18,7 +18,7 @@ import type {
 import { sessionRoots, type SessionRoots, type SessionSlot } from './session-roots.js';
 import { branchSession, type BranchHost, type BranchOutcome } from './conversation.js';
 import { runPrompt, startTurn } from './session-prompt.js';
-import { applyNotification } from './session-presentation.js';
+import { applyNativeToolInput, applyNotification } from './session-presentation.js';
 import { hostSnapshot } from './host-snapshot.js';
 import type { HostView, SessionStatus } from './host-view.js';
 import { HostOperations, type Operation } from './host-operations.js';
@@ -356,6 +356,8 @@ export class SessionController extends HostOperations {
       children: (turnId, children) =>
         setTurnChildren(turnId, children, this.currentTurn, this.session(), () => this.publish()),
       showBrowser: () => this.host.showBrowser(this),
+      toolInput: (turnId, toolCallId, input) =>
+        applyNativeToolInput(this.currentTurn, turnId, toolCallId, input) && this.publish(),
       update: (notification) => this.update(notification),
       closed: (closed, owned) => this.clientClosed(closed, owned),
       setClient: (client, tools) => {

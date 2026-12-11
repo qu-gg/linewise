@@ -42,13 +42,16 @@ import type { ChildRegistry, ChildEntry } from './child-registry.js';
 import type { ToolScope } from './cleanup-recovery.js';
 import { readBridged, startChildRegistry, stopChildRegistry, writeBridged } from './host-child.js';
 import { approveMemoryWrite } from './host-memory.js';
+import { emitToolInput } from './native-tool-input.js';
 type ActiveScope = ToolScope & {
   reads: Set<string>;
+  publishedToolInputs: Set<string>;
   manager?: TerminalManager;
   broker?: MutationBroker;
   registry?: ChildRegistry;
   abort: AbortController;
 };
+
 export const toolConfiguration = {
   tools: { xdev: false, approvalMode: 'write', approval: { task: 'allow' } },
   bash: { direnv: 'off', autoBackground: { enabled: false } },
@@ -74,6 +77,11 @@ export class HostTools {
     private readonly onChildren: (turnId: string, children: ChildEntry[]) => void = () => {},
     private readonly memory?: MemoryPresentation,
     private readonly showBrowser?: () => Promise<void>,
+    private readonly onToolInput: (
+      turnId: string,
+      toolCallId: string,
+      input: unknown,
+    ) => void = () => {},
   ) {}
   begin(scope: ToolScope): void {
     setNodeRuntimeMode(this.nodeRuntime());
@@ -83,6 +91,7 @@ export class HostTools {
     this.scope = {
       ...scope,
       reads: new Set(),
+      publishedToolInputs: new Set(),
       abort,
       signal: AbortSignal.any([scope.signal, abort.signal]),
     };
@@ -208,6 +217,14 @@ export class HostTools {
   ): Promise<string | null> {
     this.assertCurrent(scope);
     if ('request' in mutation) {
+      emitToolInput(
+        scope.turnId,
+        scope.publishedToolInputs,
+        toolCallId,
+        mutation,
+        origin,
+        this.onToolInput,
+      );
       const result = await this.nativeService(scope, mutation, toolCallId);
       this.assertCurrent(scope);
       return result;

@@ -1,10 +1,21 @@
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 import { selectOptions, type OmpClient } from './acp.js';
 import { providerOf } from './model-picker.js';
-import { updateTurn } from './session-updates.js';
+import { applyToolInput, updateTurn } from './session-updates.js';
 import { parseUsage, sessionTurnCount, type SavedSession, type Turn } from './state.js';
 import type { HistorySnapshot } from './history.js';
 import type { AppliedRoute } from './model-route.js';
+
+export function applyNativeToolInput(
+  current: Turn | undefined,
+  turnId: string,
+  toolCallId: string,
+  input: unknown,
+): boolean {
+  if (!current || current.id !== turnId) return false;
+  applyToolInput(current, toolCallId, input);
+  return true;
+}
 
 export function applyNotification(
   client: OmpClient,

@@ -16,6 +16,7 @@ Patch release for owned-browser persistence across Stop and failed prompts, rest
 - Accept `waitMs` on bash `start` for bounded startup output and name the rejected bash field or action in validation errors.
 - Accept an optional `pageId` on `browser show` without changing its behavior.
 - Terminal cards fill in the streamed command as soon as it is known, show elapsed running time and last-output age, mark cards that stay silent for 30 s, and expose reveal/stop controls on the collapsed summary.
+- Native bash, browser, fetch, editor, task, ask and memory tool blocks receive their command or bound request input from the host before execution, so transcripts name the action without waiting for a terminal stream.
 
 ## 0.2.7
 
