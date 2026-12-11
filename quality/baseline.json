@@ -16,9 +16,9 @@
       }
     },
     "media/main.js": {
-      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint. SES-03 stamps the current session id on prompt, queue and Stop messages so the host cannot infer a target from mutable focus.",
+      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint. SES-03 stamps the current session id on prompt, queue and Stop messages so the host cannot infer a target from mutable focus. Fast-turn scroll handling preserves the reader's transcript offset and coalesces streaming patches into the same animation-frame gate.",
       "max": {
-        "fileLines": 541
+        "fileLines": 546
       }
     },
     "src/session-controller.ts": {

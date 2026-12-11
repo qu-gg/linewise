@@ -179,8 +179,9 @@ function render() {
 function patchTranscript(transcript) {
   const focused = captureFocus(app);
   const follow = followTranscript(transcript);
+  const scroll = transcript.scrollTop;
   reconcileTurns(transcript, state, transcriptUi(), turnCache);
-  if (follow) transcript.scrollTop = transcript.scrollHeight;
+  transcript.scrollTop = follow ? transcript.scrollHeight : scroll;
   restoreFocus(app, focused);
   announce(state);
 }
@@ -454,13 +455,7 @@ function pruneDrafts(ids) {
   }
 }
 
-function receiveState(incoming) {
-  pruneDrafts(incoming.sessionIds);
-  switchDraft(incoming);
-  settleThoughts(incoming.turns);
-  remember();
-  diagnostics = incoming.diagnostics === true;
-  state = incoming.changes === undefined ? { ...incoming, changes: state.changes } : incoming;
+function scheduleRender() {
   if (pendingRender) return;
   pendingRender = true;
   requestAnimationFrame(() => {
@@ -471,6 +466,16 @@ function receiveState(incoming) {
   });
 }
 
+function receiveState(incoming) {
+  pruneDrafts(incoming.sessionIds);
+  switchDraft(incoming);
+  settleThoughts(incoming.turns);
+  remember();
+  diagnostics = incoming.diagnostics === true;
+  state = incoming.changes === undefined ? { ...incoming, changes: state.changes } : incoming;
+  scheduleRender();
+}
+
 function receivePatch(patch) {
   if (patch.chrome) state = { ...state, ...patch.chrome };
   if (patch.hiddenTurns !== undefined) state.hiddenTurns = patch.hiddenTurns;
@@ -478,7 +483,7 @@ function receivePatch(patch) {
     state.turns = mergeTurnPatches(state.turns, patch.turns);
     settleThoughts(state.turns);
   }
-  renderUpdate();
+  scheduleRender();
 }
 
 function focusTerminals(sessionId) {

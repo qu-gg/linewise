@@ -124,6 +124,25 @@ test('block patches merge changed blocks without resending the turn', () => {
   assert.doesNotMatch(text, /Old second block/);
 });
 
+test('stream patches preserve a reader offset and follow only at the transcript bottom', () => {
+  update({ turns: [turn()], sessionId: 'scroll-session', busy: true });
+  const transcript = element('.transcript');
+  Object.defineProperty(transcript, 'scrollHeight', { configurable: true, value: 1000 });
+  Object.defineProperty(transcript, 'clientHeight', { configurable: true, value: 100 });
+  transcript.scrollTop = 300;
+  message({
+    type: 'statePatch',
+    state: { turns: [{ ...turn(), revision: 2 }] },
+  });
+  assert.equal(transcript.scrollTop, 300);
+  transcript.scrollTop = 960;
+  message({
+    type: 'statePatch',
+    state: { turns: [{ ...turn(), revision: 3 }] },
+  });
+  assert.equal(transcript.scrollTop, 1000);
+});
+
 test('confirmed session removal clears its remembered draft without clearing the active composer', () => {
   update({ sessionId: 'old-session', sessionIds: ['old-session', 'active-session'] });
   input('#prompt', 'private old draft');
