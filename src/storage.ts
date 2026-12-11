@@ -1,3 +1,4 @@
+import { protections } from './session-protection.js';
 import {
   sessionActivityAt,
   sessionTurnCount,
@@ -6,14 +7,6 @@ import {
 } from './state.js';
 
 type StoredState = StateStore['data'];
-type Protection =
-  | 'active'
-  | 'connected'
-  | 'running'
-  | 'pending-review'
-  | 'history-recovery'
-  | 'recovery-archive'
-  | 'user-archive';
 
 function bytes(value: string): number {
   return Buffer.byteLength(value, 'utf8');
@@ -27,6 +20,8 @@ function sessionContent(saved: SavedSession) {
   return {
     id: saved.id,
     label: saved.label,
+    archivedAt: saved.archivedAt,
+    pinned: saved.pinnedAt !== undefined,
     turns: sessionTurnCount(saved),
     serializedBytes: bytes(JSON.stringify(saved)),
     transcriptBytes: saved.transcript?.bytes ?? 0,
@@ -57,27 +52,6 @@ function sessionContent(saved: SavedSession) {
       (name): name is string => name !== undefined,
     ),
   };
-}
-
-function protections(data: StoredState, liveIds: readonly string[] = []) {
-  const result = new Map<string, Set<Protection>>();
-  const protect = (id: string, reason: Protection) => {
-    const reasons = result.get(id) ?? new Set<Protection>();
-    reasons.add(reason);
-    result.set(id, reasons);
-  };
-  if (data.activeSessionId !== undefined) protect(data.activeSessionId, 'active');
-  for (const id of liveIds) if (id !== data.activeSessionId) protect(id, 'connected');
-  for (const change of data.changes) protect(change.sessionId, 'pending-review');
-  for (const saved of data.sessions) {
-    if (saved.archivedAt !== undefined) protect(saved.id, 'user-archive');
-    if (saved.turns.some((current) => current.status === 'running')) protect(saved.id, 'running');
-    if (saved.historyTransition) {
-      protect(saved.id, 'history-recovery');
-      protect(saved.historyTransition.archiveId, 'recovery-archive');
-    }
-  }
-  return result;
 }
 
 function reviewTextBytes(changes: StoredState['changes']): number {

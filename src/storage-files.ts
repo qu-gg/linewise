@@ -69,6 +69,27 @@ export async function scanArtifacts(store: StateStore): Promise<StoredArtifact[]
   return result;
 }
 
+export async function directoryBytes(
+  directory: string,
+  limit = retentionPolicy.maximumStorageScanFiles,
+): Promise<number> {
+  let entries;
+  try {
+    entries = await readdir(directory);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+    throw error;
+  }
+  if (entries.length > limit) throw new Error('Storage exceeds the scan budget.');
+  let total = 0;
+  for (const name of entries) {
+    const info = await lstat(path.join(directory, name));
+    if (!info.isFile() || info.isSymbolicLink()) continue;
+    total += info.size;
+  }
+  return total;
+}
+
 export class NativeBudgetError extends Error {
   readonly code = 'native-budget';
 

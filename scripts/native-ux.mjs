@@ -291,16 +291,15 @@ async function driveManager(page, workspace, output) {
     true,
   );
   await renameAndArchive(frame, workspace, id);
-  await frame.locator('[data-session="filters"]').click();
-  await frame.locator('#session-show-archived').check();
+  await frame.locator('[data-session="toggleArchive"]').click();
+  await frame.locator('.session-archive-list .session-row').first().waitFor({ state: 'visible' });
   await frame.locator('#session-search').fill('Native UX named session');
   await reloadWebviews(page);
   frame = await approvalFrame(page, '.session-manager');
   assert.equal(await frame.locator('#session-search').inputValue(), 'Native UX named session');
-  await frame.locator('[data-session="filters"]').click();
-  assert.equal(await frame.locator('#session-show-archived').isChecked(), true);
-  await frame.locator('[data-session="filters"]').click();
-  const row = frame.locator(`.session-row:has([data-id="${id}"])`);
+  if ((await frame.locator('.session-archive-list').count()) === 0)
+    await frame.locator('[data-session="toggleArchive"]').click();
+  const row = frame.locator('.session-archive-list .session-row').first();
   await row.waitFor({ state: 'visible' });
   await managerCheckpoint(workspace, 'recreated');
   await capture(page, output, 'manager-archived');

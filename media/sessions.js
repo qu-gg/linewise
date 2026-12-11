@@ -10,8 +10,8 @@ let display = {
   filter: '',
   editing: null,
   searchOpen: false,
-  filtersOpen: false,
-  showArchived: false,
+  archiveOpen: false,
+  confirmRemove: null,
   sidebarOpen: true,
 };
 
@@ -19,21 +19,19 @@ export const managerState = () => ({
   open: display.open,
   filter: display.filter,
   searchOpen: display.searchOpen,
-  showArchived: display.showArchived,
+  archiveOpen: display.archiveOpen,
   sidebarOpen: display.sidebarOpen,
 });
 
 export function showSessions(open = true) {
   if (open) {
     display.sidebarOpen = true;
-    display.filtersOpen = false;
     display.searchOpen = true;
     display.open = !isWide();
     return;
   }
   display.open = false;
   display.searchOpen = false;
-  display.filtersOpen = false;
   display.filter = '';
 }
 
@@ -132,6 +130,53 @@ function sessionRow(session, ui) {
   return `<li class="session-row ${session.active ? 'active' : ''}">${body}<div class="session-row-actions">${sessionActions(session, ui)}</div></li>`;
 }
 
+const MEGABYTE = 1024 * 1024;
+const megabytes = (bytes) => `${(bytes / MEGABYTE).toFixed(1)} MB`;
+
+function archiveRow(session, ui) {
+  const unavailable = session.available === false;
+  const confirming = display.confirmRemove === session.id;
+  const keep = session.pinned
+    ? control('unkeepSession', 'pin', 'Stop keeping session', session.id, ui, false, true)
+    : control('keepSession', 'pin', 'Keep Session', session.id, ui, unavailable);
+  const remove = `<button type="button" class="icon-button ${confirming ? 'danger' : ''}" data-session="removeSession" data-id="${ui.escape(session.id)}" title="${confirming ? 'Confirm remove session' : 'Remove Session'}" aria-label="${confirming ? 'Confirm remove session' : 'Remove Session'}">${ui.icon(confirming ? 'warning' : 'trash')}</button>`;
+  return `<li class="session-row">
+    <button type="button" class="session-open" data-session="openSession" data-id="${ui.escape(session.id)}" title="${ui.escape(session.root)}">${ui.icon('archive')}<span class="session-row-text compact"><strong>${ui.escape(session.title)}</strong><small>(${megabytes(session.archiveBytes ?? 0)})</small></span></button>
+    <div class="session-row-actions">${control('restoreSession', 'discard', 'Restore Session', session.id, ui, unavailable)}${keep}${remove}</div>
+  </li>`;
+}
+
+function archiveUsage(archived, state) {
+  const bytes =
+    state.archive?.bytes ??
+    archived.reduce((total, session) => total + (session.archiveBytes ?? 0), 0);
+  const budget = state.archive?.budgetBytes ?? 256 * MEGABYTE;
+  const level = bytes >= budget ? 'error' : bytes >= budget * 0.8 ? 'warn' : '';
+  return { bytes, budget, level };
+}
+
+function archiveGroup(sessions, state, ui) {
+  const archived = sessions.filter((session) => session.archived);
+  if (!archived.length) return '';
+  const { bytes, budget, level } = archiveUsage(archived, state);
+  const open = display.archiveOpen;
+  const toggle = control(
+    'toggleArchive',
+    open ? 'chevron-down' : 'chevron-right',
+    open ? 'Hide archived sessions' : 'Show archived sessions',
+    '',
+    ui,
+    false,
+    open,
+  );
+  const rows = open ? archived.map((session) => archiveRow(session, ui)).join('') : '';
+  const list = rows ? `<ul class="session-list session-archive-list">${rows}</ul>` : '';
+  return `<section class="session-group session-archive" data-group="archive">
+    <h3 class="session-archive-head"><span class="label">Archive <span class="session-archive-usage ${level}">(${megabytes(bytes)} / ${megabytes(budget)})</span></span>${toggle}</h3>
+    ${list}
+  </section>`;
+}
+
 function section(id, label, sessions, state, ui) {
   return `<section class="session-group" data-group="${id}" aria-label="${ui.escape(label)}"><h3><span>${ui.escape(label)}</span><span class="session-group-count">${sessions.length}</span></h3><ul class="session-list">${sessions.map((session) => sessionRow(session, ui)).join('')}</ul></section>`;
 }
@@ -177,21 +222,20 @@ function visibleSession(session, query, ui) {
 
 function listing(state, ui) {
   if (!state.sessions) return '<p class="session-empty" role="status">Loading sessions...</p>';
+  if (
+    display.confirmRemove &&
+    !state.sessions.some((session) => session.id === display.confirmRemove && session.archived)
+  )
+    display.confirmRemove = null;
   const query = display.filter.toLocaleLowerCase();
   const sessions = state.sessions.filter((session) => visibleSession(session, query, ui));
   const groups = timeGroups(sessions.filter((session) => !session.archived)).map((group) =>
     section(group.id, group.label, group.sessions, state, ui),
   );
-  const archived = sessions.filter((session) => session.archived);
-  if (display.showArchived && archived.length)
-    groups.push(section('archived', 'Archived', archived, state, ui));
+  const archive = archiveGroup(sessions, state, ui);
+  if (archive) groups.push(archive);
   if (groups.length) return groups.join('');
-  const message = query
-    ? 'No matching sessions.'
-    : display.showArchived
-      ? 'No sessions.'
-      : 'No recent sessions.';
-  return `<p class="session-empty" role="status">${message}</p>`;
+  return `<p class="session-empty" role="status">${query ? 'No matching sessions.' : 'No sessions.'}</p>`;
 }
 
 function acknowledgeTitle(state) {
@@ -207,17 +251,13 @@ function panelHeader(state, ui, kind) {
     kind === 'session-sidebar'
       ? control('collapse', 'layout-sidebar-right-off', 'Hide Sessions Sidebar', '', ui)
       : control('close', 'close', 'Close Sessions', '', ui);
-  return `<header><h2 id="sessions-heading">Sessions</h2><span class="session-header-actions">${stop}${control('refresh', 'refresh', 'Refresh Sessions', '', ui)}${control('toggleSearch', 'search', 'Search Sessions', '', ui, false, display.searchOpen)}${control('filters', 'filter', 'Filter Sessions', '', ui, false, display.filtersOpen)}${tail}</span></header>`;
+  return `<header><h2 id="sessions-heading">Sessions</h2><span class="session-header-actions">${stop}${control('refresh', 'refresh', 'Refresh Sessions', '', ui)}${control('toggleSearch', 'search', 'Search Sessions', '', ui, false, display.searchOpen)}${tail}</span></header>`;
 }
 
 function searchFields(ui) {
-  const search = display.searchOpen
+  return display.searchOpen
     ? `<label class="session-search">${ui.icon('search')}<input id="session-search" type="search" aria-label="Search Sessions" placeholder="Search sessions" value="${ui.escape(display.filter)}"></label>`
     : '';
-  const filters = display.filtersOpen
-    ? `<div class="session-filters" role="group" aria-label="Session Filters"><label><input id="session-show-archived" type="checkbox" ${display.showArchived ? 'checked' : ''}><span>Show archived</span></label></div>`
-    : '';
-  return `${search}${filters}`;
 }
 
 function sessionNotice(state, ui, kind) {
@@ -263,8 +303,17 @@ function actionsFor(send, state, id) {
       display.searchOpen = !display.searchOpen;
       if (!display.searchOpen) display.filter = '';
     },
-    filters: () => {
-      display.filtersOpen = !display.filtersOpen;
+    toggleArchive: () => {
+      display.archiveOpen = !display.archiveOpen;
+      if (!display.archiveOpen) display.confirmRemove = null;
+    },
+    removeSession: () => {
+      if (display.confirmRemove !== id) {
+        display.confirmRemove = id;
+        return;
+      }
+      display.confirmRemove = null;
+      send('removeSession', { id });
     },
     rename: () => {
       if (saved) display.editing = { id: saved.id, text: saved.title, pending: false };
@@ -285,7 +334,7 @@ function focusTarget(action) {
   const targets = {
     rename: () => document.querySelector('#session-title'),
     toggleSearch: () => display.searchOpen && document.querySelector('#session-search'),
-    filters: () => display.filtersOpen && document.querySelector('#session-show-archived'),
+    toggleArchive: () => document.querySelector('[data-session="toggleArchive"]'),
     collapse: () => document.querySelector('[data-action="sessions"]'),
   };
   return targets[action]?.() ?? null;
@@ -316,9 +365,10 @@ function escapeLevel() {
     display.editing = null;
     return display.searchOpen ? '#session-search' : '[data-session="toggleSearch"]';
   }
-  if (display.filtersOpen) {
-    display.filtersOpen = false;
-    return '[data-session="filters"]';
+  if (display.confirmRemove) {
+    const id = display.confirmRemove;
+    display.confirmRemove = null;
+    return `[data-session="removeSession"][data-id="${id}"]`;
   }
   if (display.searchOpen) {
     display.searchOpen = false;
@@ -347,7 +397,7 @@ function closeLevel(event, send, render) {
 }
 
 export function bindSessions(send, render, state, remembered) {
-  if (remembered) display = { ...display, ...remembered, editing: null, filtersOpen: false };
+  if (remembered) display = { ...display, ...remembered, editing: null };
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-session]');
     if (!button || button.disabled) return;
@@ -361,12 +411,6 @@ export function bindSessions(send, render, state, remembered) {
     }
     if (event.target.id === 'session-title' && display.editing)
       display.editing.text = event.target.value;
-  });
-  document.addEventListener('change', (event) => {
-    if (event.target.id === 'session-show-archived') {
-      display.showArchived = event.target.checked;
-      render();
-    }
   });
   document.addEventListener('keydown', (event) => {
     if (!display.open && !(isWide() && display.sidebarOpen)) return;

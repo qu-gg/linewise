@@ -32,10 +32,12 @@ import {
   parseOmpVersion,
   supportsOmpVersion,
 } from './omp-version.js';
+import { retentionPolicy } from './storage-policy.js';
 import {
   editSession,
   inspectSession,
   isSessionRequest,
+  removeSession,
   sessionList,
   type SessionRequest,
 } from './sessions.js';
@@ -84,6 +86,7 @@ interface ViewActions {
   retire: (id: string) => Promise<void>;
   status: (id: string) => SessionStatus | undefined;
   liveCount: () => number;
+  liveSessionIds: () => readonly string[];
   grantsFor: (owner: string) => SessionGrants | undefined;
   clearGrants: (owner: string) => void;
   notifySystem?: SystemNotifier;
@@ -421,14 +424,22 @@ export class HostView {
 
   sessionPresentation() {
     const live = this.actions.liveCount();
+    const sessions = sessionList(this.store.data, (id) => this.attachments.count(id));
     return {
       sessionIds: this.store.data.sessions.map((session) => session.id),
-      sessions: sessionList(this.store.data, (id) => this.attachments.count(id)).map((session) => ({
+      sessions: sessions.map((session) => ({
         ...session,
         ...(this.actions.status(session.id) ?? { connected: false, busy: false, running: false }),
         approvalCount: this.chat.approvals.count(session.id),
         questionCount: this.chat.questions.count(session.id),
       })),
+      archive: {
+        bytes: sessions.reduce(
+          (total, session) => total + (session.archived ? session.archiveBytes : 0),
+          0,
+        ),
+        budgetBytes: retentionPolicy.maximumStorageBytes,
+      },
       promptHistory: promptRecents(this.store.data.sessions, this.active()),
       canNewSession: this.actions.newSessionAvailable(),
       liveSessions: live,
@@ -458,9 +469,17 @@ export class HostView {
       });
       return;
     }
+    if (action === 'removeSession') return this.removeArchived(request);
     if (action === 'archiveSession') await this.actions.retire(request.id);
     await this.actions.windowIdle(async () => {
       await editSession(this.store, request.id, action, request.title);
+      this.chat.publish();
+    });
+  }
+
+  private async removeArchived(request: SessionRequest): Promise<void> {
+    await this.actions.windowIdle(async () => {
+      await removeSession(this.store, request.id, this.actions.liveSessionIds());
       this.chat.publish();
     });
   }

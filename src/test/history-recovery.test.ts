@@ -2,6 +2,7 @@ import test from 'node:test';
 import type { TestContext } from 'node:test';
 import type { ExtensionContext } from 'vscode';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setup } from './extension-setup.js';
 import { OmpClient, transport } from './acp-fixture.js';
@@ -403,11 +404,16 @@ for (const stage of stages) {
       assert.equal(source.turns.at(-1)!.status, 'cancelled');
     if (!['archive', 'intent', 'fork-save'].includes(stage)) {
       const archive = saved.sessions.find((session) => session.id === 'archive')!;
+      assert.equal(archive.turns.length, 0);
+      assert.ok(archive.transcript);
+      const transcript = JSON.parse(
+        await readFile(path.join(host.storage, 'transcripts', archive.transcript!.file), 'utf8'),
+      ) as Array<{ prompt: string; history?: { sessionId: string } }>;
       assert.deepEqual(
-        archive.turns.map((turn) => turn.prompt),
+        transcript.map((turn) => turn.prompt),
         ['past', 'future'],
       );
-      assert.ok(archive.turns.every((turn) => turn.history?.sessionId === 'archive'));
+      assert.ok(transcript.every((turn) => turn.history?.sessionId === 'archive'));
     }
     assert.equal(saved.activeSessionId, 'native-session');
   });

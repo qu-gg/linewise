@@ -154,6 +154,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       retire: (id) => this.retire(id),
       status: (id) => this.controllerFor(id)?.status(),
       liveCount: () => this.liveSessionIds().length,
+      liveSessionIds: () => this.liveSessionIds(),
       grantsFor: (owner) => this.controllerFor(owner)?.sessionGrants,
       clearGrants: (owner) => this.controllerFor(owner)?.clearOwnedGrants(),
       notifySystem: (payload) =>

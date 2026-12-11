@@ -8,7 +8,7 @@ import { StateStore } from '../state.js';
 import { fileFaults } from './fs-fault-fixture.js';
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const { StorageMaintenance, retentionCandidates } = await import('../retention.js');
-const { removeArtifacts, retentionPolicy } = await import('../storage-files.js');
+const { directoryBytes, removeArtifacts, retentionPolicy } = await import('../storage-files.js');
 
 async function setup(context: import('node:test').TestContext) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-retention-service-'));
@@ -194,5 +194,95 @@ test('retention candidates include an oversized split transcript and removal del
   await service.remove(await service.planRemoval(['old']));
   await assert.rejects(stat(path.join(service.store.directory, 'transcripts', file)), {
     code: 'ENOENT',
+  });
+});
+
+const DAY = 86_400_000;
+
+async function archiveQueue(context: import('node:test').TestContext) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-archive-queue-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const store = new StateStore(directory);
+  await store.load();
+  const now = Date.now();
+  store.data.archivePolicyStartedAt = now - 20 * DAY;
+  for (const [id, agedBy, pinned] of [
+    ['old', 10, false],
+    ['pinned', 10, true],
+    ['new', 2, false],
+  ] as const) {
+    store.data.sessions.push({
+      id,
+      label: id,
+      root: 'file:///workspace',
+      sessionFile: `${id}.jsonl`,
+      archivedAt: now - agedBy * DAY,
+      ...(pinned ? { pinnedAt: now - DAY } : {}),
+      turns: [
+        {
+          id: `${id}-turn`,
+          prompt: id,
+          status: 'completed',
+          startedAt: now - agedBy * DAY,
+          endedAt: now - agedBy * DAY + 1,
+          blocks: [],
+        },
+      ],
+    });
+  }
+  await store.save();
+  return store;
+}
+
+test('archive retention removes expired unpinned rows and keeps pinned rows', async (context) => {
+  const store = await archiveQueue(context);
+  const service = new StorageMaintenance(store, () => [], {
+    maximumStorageBytes: 1024 * 1024 * 1024,
+    archivedRetentionDays: 7,
+    autoEvictArchived: false,
+    graceMs: 0,
+  });
+  assert.deepEqual((await service.reconcile()).removed, ['old']);
+  assert.deepEqual(
+    store.data.sessions.map((session) => session.id),
+    ['pinned', 'new'],
+  );
+});
+
+test('total footprint eviction follows the archive queue and skips pinned rows', async (context) => {
+  const store = await archiveQueue(context);
+  const service = new StorageMaintenance(store, () => [], {
+    maximumStorageBytes: 1,
+    archivedRetentionDays: 0,
+    autoEvictArchived: true,
+    graceMs: 0,
+  });
+  assert.deepEqual((await service.reconcile()).removed, ['old', 'new']);
+  assert.deepEqual(
+    store.data.sessions.map((session) => session.id),
+    ['pinned'],
+  );
+});
+
+test('the upgrade grace window defers all archive deletion', async (context) => {
+  const store = await archiveQueue(context);
+  store.data.archivePolicyStartedAt = Date.now();
+  const service = new StorageMaintenance(store, () => [], {
+    maximumStorageBytes: 1,
+    archivedRetentionDays: 7,
+    autoEvictArchived: true,
+    graceMs: DAY,
+  });
+  assert.deepEqual((await service.reconcile()).removed, []);
+  assert.equal(store.data.sessions.length, 3);
+});
+
+test('directory scans treat missing paths as empty and surface other read failures', async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-directory-bytes-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  assert.equal(await directoryBytes(path.join(directory, 'missing')), 0);
+  await writeFile(path.join(directory, 'file'), 'x');
+  await assert.rejects(directoryBytes(path.join(directory, 'file')), (error: unknown) => {
+    return (error as NodeJS.ErrnoException).code === 'ENOTDIR';
   });
 });

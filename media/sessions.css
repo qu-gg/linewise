@@ -261,3 +261,41 @@
     pointer-events: auto;
   }
 }
+
+.session-archive-head {
+  align-items: center;
+}
+.session-archive-head .label {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 5px;
+}
+.session-archive-usage {
+  font-variant-numeric: tabular-nums;
+}
+.session-archive-usage.warn {
+  color: var(--vscode-editorWarning-foreground);
+}
+.session-archive-usage.error {
+  color: var(--vscode-errorForeground);
+}
+.session-archive-head .icon-button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+}
+.session-row-text.compact {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+}
+.session-row-text.compact small {
+  margin-top: 0;
+}
+.session-archive-list .session-row-actions {
+  background: transparent;
+}
+.session-row-actions .icon-button.danger {
+  color: var(--vscode-errorForeground);
+}

@@ -413,6 +413,25 @@
           "default": -1,
           "scope": "machine",
           "markdownDescription": "Absolute token reserve OMP keeps below the compaction trigger. `-1` (default) leaves OMP's reserve policy unchanged. Whole numbers from 1000 to 1000000."
+        },
+        "omp.storage.maximumTotalMiB": {
+          "type": "number",
+          "default": 256,
+          "minimum": 128,
+          "maximum": 1024,
+          "description": "Total on-disk budget for state, transcripts, artifacts, and native session files. The oldest unpinned archived session is removed first."
+        },
+        "omp.storage.archivedRetentionDays": {
+          "type": "number",
+          "default": 7,
+          "minimum": 0,
+          "maximum": 90,
+          "description": "Days an archived session is kept before automatic removal. Zero disables the archive time limit."
+        },
+        "omp.storage.autoEvictArchived": {
+          "type": "boolean",
+          "default": true,
+          "description": "Remove the oldest unpinned archived session when total storage exceeds its budget."
         }
       }
     }
