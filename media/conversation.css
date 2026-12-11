@@ -158,6 +158,7 @@ select:hover:not(:disabled) {
   overflow-x: hidden;
   padding: 4px 12px 12px;
   scrollbar-gutter: stable;
+  overflow-anchor: none;
 }
 .turn {
   margin: 16px 0 24px;
