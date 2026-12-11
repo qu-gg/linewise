@@ -65,6 +65,13 @@
         "halsteadVolume": 32694.82
       }
     },
+    "src/test/ux.integration.ts": {
+      "reason": "The native reopen gate verifies archived sessions by transcript pointer before Restore and by the full restored turn history afterward, matching the v0.3.0 storage model.",
+      "max": {
+        "fileLines": 503,
+        "halsteadVolume": 30307.288
+      }
+    },
     "src/extension.ts": {
       "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring. WEB-09 wires the agent show callback to the existing owned-browser panel.",
       "max": {

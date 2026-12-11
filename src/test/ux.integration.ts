@@ -31,6 +31,8 @@ export async function prepareUXReopen(api: Api, root: vscode.Uri) {
     (entry) => entry.title === 'Native UX named session',
   )!;
   assert.ok(session);
+  const turnsHash = historyDigest(session.turns);
+  const turnCount = session.turns.length;
   await api.request!({ v: 1, type: 'archiveSession', id: session.id });
   const saved = api.storedState!().sessions.find((entry) => entry.id === session.id)!;
   assert.ok(saved.archivedAt !== undefined);
@@ -40,7 +42,8 @@ export async function prepareUXReopen(api: Api, root: vscode.Uri) {
       id: saved.id,
       title: saved.title,
       archivedAt: saved.archivedAt,
-      turnsHash: historyDigest(saved.turns),
+      turnsHash,
+      turnCount,
       changeIds: api.storedState!().changes.map((entry) => entry.id),
       providerHash: digest(await readFile(process.env.VS_OMP_FIXTURE_CONTEXT!, 'utf8')),
     }),
@@ -56,7 +59,7 @@ export async function verifyUXReopen(api: Api, root: vscode.Uri) {
   const saved = before.sessions.find((entry) => entry.id === expected.id)!;
   assert.equal(saved.title, expected.title);
   assert.equal(saved.archivedAt, expected.archivedAt);
-  assert.equal(historyDigest(saved.turns), expected.turnsHash);
+  assert.equal(saved.transcript?.turns ?? saved.turns.length, expected.turnCount);
   assert.deepEqual(
     before.changes.map((entry) => entry.id),
     expected.changeIds,
