@@ -118,6 +118,17 @@ test('native tool input populates a block without resetting status or title', ()
   assert.ok((current.revision ?? 0) > revision);
 });
 
+test('native bash control input labels the job when there is no command', () => {
+  const current = turn();
+  applyToolInput(current, 'bash', {
+    action: 'wait',
+    jobId: '12345678-1234-1234-1234-123456789abc',
+    waitMs: 10000,
+  });
+  assert.equal(current.blocks[0]!.command, 'wait job 12345678');
+  assert.match(current.blocks[0]!.input!, /"jobId": "12345678-/);
+});
+
 test('native tool input is bounded before it enters a block', () => {
   const current = turn();
   applyToolInput(current, 'bash', { command: 'x'.repeat(20_000) });
