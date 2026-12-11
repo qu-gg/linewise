@@ -297,7 +297,8 @@ async function driveManager(page, workspace, output) {
   await reloadWebviews(page);
   frame = await approvalFrame(page, '.session-manager');
   assert.equal(await frame.locator('#session-search').inputValue(), 'Native UX named session');
-  await frame.locator('[data-session="toggleArchive"]').click();
+  if ((await frame.locator('.session-archive-list').count()) === 0)
+    await frame.locator('[data-session="toggleArchive"]').click();
   const row = frame.locator('.session-archive-list .session-row').first();
   await row.waitFor({ state: 'visible' });
   await managerCheckpoint(workspace, 'recreated');
