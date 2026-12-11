@@ -312,11 +312,12 @@ async function driveManager(page, workspace, output) {
   assert.equal(await frame.locator('#prompt').inputValue(), draft);
   await frame.locator('[data-action="sessions"]').click();
   await row.getByRole('button', { name: 'Restore Session', exact: true }).click();
-  await frame.locator('[data-group="archived"] .session-row').waitFor({ state: 'hidden' });
+  await frame.locator('.session-archive-list').waitFor({ state: 'hidden' });
   await managerCheckpoint(workspace, 'restored');
-  await row.waitFor({ state: 'visible' });
+  const restored = frame.locator(`.session-row:has([data-id="${id}"])`);
+  await restored.waitFor({ state: 'visible' });
   await capture(page, output, 'manager-restored');
-  await row.getByRole('button', { name: 'Resume Session', exact: true }).click();
+  await restored.getByRole('button', { name: 'Resume Session', exact: true }).click();
   await frame.locator('.session-manager').waitFor({ state: 'hidden' });
   await frame.waitForFunction(
     () => globalThis.document.querySelector('.host-status')?.textContent === 'Local',
