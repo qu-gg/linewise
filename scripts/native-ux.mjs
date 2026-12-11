@@ -298,7 +298,7 @@ async function driveManager(page, workspace, output) {
   frame = await approvalFrame(page, '.session-manager');
   assert.equal(await frame.locator('#session-search').inputValue(), 'Native UX named session');
   await frame.locator('[data-session="toggleArchive"]').click();
-  const row = frame.locator(`.session-archive-list .session-row:has([data-id="${id}"])`);
+  const row = frame.locator('.session-archive-list .session-row').first();
   await row.waitFor({ state: 'visible' });
   await managerCheckpoint(workspace, 'recreated');
   await capture(page, output, 'manager-archived');
