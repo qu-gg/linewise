@@ -9,6 +9,7 @@ import { fixture, reset, Uri } from './vscode-fixture.js';
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const { HostTools } = await import('../host-tools.js');
 const { exchangeResult } = await import('../mutations.js');
+const { emitToolInput } = await import('../native-tool-input.js');
 
 test('native request mutations publish input once and skip subagent calls', async (context) => {
   reset();
@@ -52,5 +53,31 @@ test('native request mutations publish input once and skip subagent calls', asyn
   );
   assert.deepEqual(published, [
     { turnId: 'turn', toolCallId: 'call-main', input: { action: 'pages' } },
+  ]);
+});
+
+test('shell control calls publish their action and job instead of an empty command', () => {
+  const published: unknown[] = [];
+  emitToolInput(
+    'turn',
+    new Set(),
+    'call-control',
+    {
+      op: 'shell',
+      request: {
+        action: 'output',
+        jobId: '12345678-1234-1234-1234-123456789abc',
+        waitMs: 1000,
+      },
+    },
+    undefined,
+    (_turn, _call, input) => published.push(input),
+  );
+  assert.deepEqual(published, [
+    {
+      action: 'output',
+      jobId: '12345678-1234-1234-1234-123456789abc',
+      waitMs: 1000,
+    },
   ]);
 });

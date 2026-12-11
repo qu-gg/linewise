@@ -179,12 +179,26 @@ function toolSummary(
   return `<summary aria-label="${escape(label)}">${icon(visual.icon)}<span class="tool-action">${escape(visual.action)}</span>${targetHtml}${controls}${state}</summary>`;
 }
 
+function terminalCommand(block) {
+  if (block.command) return block.command;
+  if (typeof block.input === 'string') {
+    try {
+      const input = JSON.parse(block.input);
+      if (typeof input.action === 'string' && typeof input.jobId === 'string')
+        return `${input.action} job ${input.jobId.slice(0, 8)}`;
+    } catch {
+      // Not a job control payload.
+    }
+  }
+  return block.title ?? '';
+}
+
 function terminalActivity(block, { escape, icon, itemButton, expanded }) {
   const status = toolStatus(block);
   const visual = toolVisual(block);
   const running = status.key === 'running';
   const live = running ? liveFor(block.id) : undefined;
-  const command = escape(block.command ?? block.title ?? '');
+  const command = escape(terminalCommand(block));
   const open = expanded[block.id] ?? running;
   const output = escape(terminalText(block, live, running));
   const started = block.receivedAt ?? '';

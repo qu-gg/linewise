@@ -188,6 +188,24 @@ test('stream frames fill a missing command into the summary and heading', () => 
   assert.equal(element('.terminal-heading code').title, 'long command');
 });
 
+test('terminal control calls label their job when the command is absent', () => {
+  update(
+    liveState({
+      turns: [
+        liveTurn({
+          blocks: [
+            terminalBlock({
+              command: undefined,
+              input: '{"action":"output","jobId":"12345678-1234-1234-1234-123456789abc"}',
+            }),
+          ],
+        }),
+      ],
+    }),
+  );
+  assert.equal(element('.terminal-heading code').textContent, 'output job 12345678');
+});
+
 test('running terminals expose elapsed time, silence and a stuck state', async () => {
   update(
     liveState({

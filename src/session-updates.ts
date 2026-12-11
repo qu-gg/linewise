@@ -247,15 +247,24 @@ function updateTool(
   bump(current);
 }
 
+const shellControls = new Set(['output', 'stop', 'wait', 'reveal', 'takeover']);
+
+function shellControlLabel(input: Record<string, unknown>): string | undefined {
+  if (typeof input.action !== 'string' || !shellControls.has(input.action)) return undefined;
+  const job = typeof input.jobId === 'string' ? input.jobId.slice(0, 8) : '';
+  return `${input.action} job${job ? ` ${job}` : ''}`;
+}
+
 function toolInput(block: ChatBlock, input: unknown, name?: string | null) {
   block.toolName = name?.slice(0, 100) ?? block.toolName;
-  if (
-    typeof input === 'object' &&
-    input !== null &&
-    'command' in input &&
-    typeof input.command === 'string'
-  )
-    block.command = input.command.slice(0, 16_000);
+  if (typeof input === 'object' && input !== null) {
+    if ('command' in input && typeof input.command === 'string')
+      block.command = input.command.slice(0, 16_000);
+    else {
+      const label = shellControlLabel(input as Record<string, unknown>);
+      if (label) block.command = label;
+    }
+  }
   if (input !== undefined) {
     try {
       block.input = JSON.stringify(input, null, 2).slice(0, 16_000);
