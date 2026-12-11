@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+Minor release for a bounded archive and storage model. Archived sessions now page full transcripts to disk instead of retaining inline turns, state pressure reclaims the oldest unpinned archive, and the session manager exposes the approved inline archive group. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#219](https://github.com/qu-gg/linewise/pull/219) — feat(storage): bound archived sessions and add inline archive controls
+
+### Changes
+
+- Archiving spills full turns to `transcripts/` and leaves only a pointer in `state.json`; restoring hydrates the complete transcript before resuming.
+- The 64 MiB state budget spills older live turns and then removes the oldest unpinned archived session. Active, connected, running, pending-review, recovery, and pinned sessions are never removed automatically.
+- A 256 MiB total footprint budget covers state, transcripts, attachments and native OMP files, with a 7-day archive TTL and a 24-hour upgrade grace window. `Keep` pins a session out of automatic removal.
+- Add `omp.storage.maximumTotalMiB`, `omp.storage.archivedRetentionDays` and `omp.storage.autoEvictArchived`, plus the inline archive group with usage, chevron, archived rows and two-step Remove.
+
 ## 0.2.9
 
 Patch release for live terminal-card progress and native tool input publication. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
