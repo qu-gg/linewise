@@ -4,7 +4,13 @@ import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/
 import os from 'node:os';
 import path from 'node:path';
 import { StateStore, cloneSession, type SavedSession, type Turn } from '../state.js';
-import { editSession, inspectSession, reconcileActiveSession, sessionList } from '../sessions.js';
+import {
+  editSession,
+  inspectSession,
+  reconcileActiveSession,
+  removeSession,
+  sessionList,
+} from '../sessions.js';
 import { PROMPT_HISTORY_LIMIT, promptRecents } from '../session-presentation.js';
 import { planSessionRemoval, inspectStorage } from '../storage.js';
 import { setup } from './extension-setup.js';
@@ -110,13 +116,17 @@ test('legacy sessions gain reversible archive and title metadata without changin
   await reopened.load();
   assert.equal(reopened.data.sessions[0]!.title, 'Renamed session');
   assert.equal(sessionList(reopened.data)[0]!.archived, true);
-  assert.throws(() => planSessionRemoval(reopened.data, ['original']), /protected/);
-  assert.deepEqual(inspectStorage(reopened.data).sessions[0]!.protectedBy, ['user-archive']);
-  await editSession(reopened, 'original', 'restoreSession');
   assert.deepEqual(
-    { ...reopened.data.sessions[0], title: undefined, archivedAt: undefined },
-    { ...original, title: undefined, archivedAt: undefined },
+    planSessionRemoval(reopened.data, ['original']).map((saved) => saved.id),
+    ['original'],
   );
+  assert.deepEqual(inspectStorage(reopened.data).sessions[0]!.protectedBy, []);
+  await editSession(reopened, 'original', 'restoreSession');
+  const restored = reopened.data.sessions[0]!;
+  assert.equal(restored.title, 'Renamed session');
+  assert.equal(restored.archivedAt, undefined);
+  assert.equal(restored.pinnedAt, undefined);
+  assert.deepEqual(restored.turns, original.turns);
   const cloned = cloneSession(
     { ...original, title: 'Source title', archivedAt: 1 },
     'copy',
@@ -480,4 +490,176 @@ test('prompt recall keeps same-root recents newest-first, deduplicated, and boun
   assert.equal(bounded.at(-1), 'prompt 10');
   assert.deepEqual(promptRecents([active], active), []);
   assert.deepEqual(promptRecents([], undefined), []);
+});
+
+test('archiving pages full turns to a transcript and restore hydrates the pointer', async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-archive-spill-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const store = new StateStore(directory);
+  await store.load();
+  const turns: Turn[] = [0, 1, 2].map((index) => ({
+    id: `turn-${index}`,
+    prompt: `prompt ${index}`,
+    status: 'completed',
+    startedAt: index,
+    endedAt: index + 1,
+    blocks: [{ id: `block-${index}`, kind: 'text', text: `answer ${index}` }],
+  }));
+  store.data.sessions.push({
+    id: 'archive-me',
+    label: 'Archive me',
+    root: 'file:///workspace',
+    turns,
+  });
+  await store.save();
+  await editSession(store, 'archive-me', 'archiveSession');
+  const raw = JSON.parse(await readFile(path.join(directory, 'state.json'), 'utf8'));
+  const saved = raw.sessions[0] as SavedSession;
+  assert.equal(saved.turns.length, 0);
+  assert.ok(saved.transcript);
+  assert.deepEqual(
+    JSON.parse(await readFile(path.join(directory, 'transcripts', saved.transcript!.file), 'utf8')),
+    turns,
+  );
+  const reopened = new StateStore(directory);
+  await reopened.load();
+  assert.equal(reopened.data.sessions[0]!.turns.length, 0);
+  await reopened.hydrate(reopened.data.sessions[0]);
+  await editSession(reopened, 'archive-me', 'restoreSession');
+  assert.deepEqual(reopened.data.sessions[0]!.turns, turns);
+});
+
+test('state budget evicts the oldest unpinned archive and keeps protected sessions', async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-state-evict-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const store = new StateStore(directory, 1100);
+  const attachment = 'c'.repeat(64) + '.txt';
+  const old: SavedSession = {
+    id: 'old',
+    label: 'o'.repeat(300),
+    root: 'file:///workspace',
+    turns: [
+      {
+        id: 'old-turn',
+        prompt: 'old',
+        status: 'completed' as const,
+        startedAt: 1,
+        blocks: [],
+        attachments: [
+          {
+            label: 'old',
+            uri: 'file:///workspace/old.txt',
+            text: 'old',
+            artifact: {
+              id: attachment,
+              kind: 'text' as const,
+              mimeType: 'text/plain',
+              bytes: 4,
+            },
+          },
+        ],
+      },
+    ],
+    archivedAt: 1,
+  };
+  store.data.sessions.push(
+    { id: 'active', label: 'a'.repeat(300), root: 'file:///workspace', turns: [] },
+    old,
+    {
+      id: 'pinned',
+      label: 'p'.repeat(300),
+      root: 'file:///workspace',
+      turns: [],
+      archivedAt: 2,
+      pinnedAt: 1,
+    },
+  );
+  await mkdir(path.join(directory, 'attachments'), { recursive: true });
+  await writeFile(path.join(directory, 'attachments', attachment), 'old');
+  await store.save();
+  assert.ok(old.transcript);
+  await assert.rejects(stat(path.join(directory, 'transcripts', old.transcript!.file)), {
+    code: 'ENOENT',
+  });
+  await assert.rejects(stat(path.join(directory, 'attachments', attachment)), { code: 'ENOENT' });
+  assert.deepEqual(
+    store.data.sessions.map((session) => session.id),
+    ['active', 'pinned'],
+  );
+  const reopened = new StateStore(store.directory);
+  await reopened.load();
+  assert.deepEqual(
+    reopened.data.sessions.map((session) => session.id),
+    ['active', 'pinned'],
+  );
+});
+
+test('removeSession deletes only archived unpinned payloads and shared attachments', async (context) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-archive-remove-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const store = new StateStore(directory);
+  await store.load();
+  for (const name of ['transcripts', 'omp-sessions', 'attachments'])
+    await mkdir(path.join(directory, name));
+  const artifact = (character: string) => `${character.repeat(64)}.txt`;
+  const shared = artifact('a');
+  const unique = artifact('b');
+  const attachment = (id: string) => ({
+    label: id,
+    uri: `file:///${id}`,
+    text: '',
+    artifact: { id, kind: 'text' as const, mimeType: 'text/plain', bytes: 4 },
+  });
+  const turn = (prompt: string, ids: string[]): Turn => ({
+    id: `${prompt}-turn`,
+    prompt,
+    status: 'completed',
+    startedAt: 1,
+    blocks: [],
+    attachments: ids.map(attachment),
+  });
+  store.data.sessions.push(
+    {
+      id: 'kept',
+      label: 'Kept',
+      root: 'file:///workspace',
+      turns: [turn('kept', [shared])],
+    },
+    {
+      id: 'remove',
+      label: 'Remove',
+      root: 'file:///workspace',
+      archivedAt: 1,
+      sessionFile: 'remove.jsonl',
+      transcript: { file: 'remove.json', turns: 1, bytes: 2 },
+      turns: [{ ...turn('remove', [unique, shared]), attachment: attachment(unique) }],
+    },
+    {
+      id: 'pinned',
+      label: 'Pinned',
+      root: 'file:///workspace',
+      archivedAt: 2,
+      pinnedAt: 1,
+      turns: [],
+    },
+  );
+  await store.save();
+  const transcript = store.data.sessions.find((session) => session.id === 'remove')!.transcript!;
+  await writeFile(path.join(directory, 'transcripts', transcript.file), '[]');
+  await writeFile(path.join(directory, 'omp-sessions', 'remove.jsonl'), 'native');
+  await writeFile(path.join(directory, 'attachments', unique), 'unique');
+  await writeFile(path.join(directory, 'attachments', shared), 'shared');
+  await assert.rejects(removeSession(store, 'kept'), /Only archived/);
+  await assert.rejects(removeSession(store, 'remove', ['remove']), /protected/);
+  assert.equal((await removeSession(store, 'pinned')).id, 'pinned');
+  assert.equal((await removeSession(store, 'remove')).id, 'remove');
+  await assert.rejects(stat(path.join(directory, 'transcripts', transcript.file)), {
+    code: 'ENOENT',
+  });
+  await assert.rejects(stat(path.join(directory, 'omp-sessions', 'remove.jsonl')), {
+    code: 'ENOENT',
+  });
+  await assert.rejects(stat(path.join(directory, 'attachments', unique)), { code: 'ENOENT' });
+  assert.equal(await readFile(path.join(directory, 'attachments', shared), 'utf8'), 'shared');
+  await assert.rejects(removeSession(store, 'missing'), /no longer exists/);
 });

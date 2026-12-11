@@ -58,23 +58,37 @@
         "fileLines": 503
       }
     },
+    "src/test/sessions.test.ts": {
+      "reason": "Archive spill, state-budget eviction and archived removal tests exercise transcript paging, pinned protection and shared attachment cleanup against the real StateStore.",
+      "max": {
+        "fileLines": 665,
+        "halsteadVolume": 32694.82
+      }
+    },
     "src/extension.ts": {
       "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring. WEB-09 wires the agent show callback to the existing owned-browser panel.",
       "max": {
-        "fileLines": 543
+        "fileLines": 544
       }
     },
     "src/state.ts": {
-      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript, with a small bounded Halstead increase. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions.",
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript. Archive spill, state-budget eviction, pinned protection and the total-footprint queue add bounded storage policy beside the existing state index. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions.",
       "max": {
-        "fileLines": 662,
-        "halsteadVolume": 35867.664
+        "fileLines": 769,
+        "halsteadVolume": 43113.991,
+        "halsteadEffort": 5046958.756
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard. UX-OS injects the system notifier without coupling attention policy to process creation.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard. UX-OS injects the system notifier without coupling attention policy to process creation. Archive rows route manual removal through the same window-idle gate and publish the archive byte summary.",
       "max": {
-        "fileLines": 594
+        "fileLines": 613
+      }
+    },
+    "src/host-view.ts::HostView.manageSession#1": {
+      "reason": "Session management distinguishes resume, open, archived removal, archive, rename, Keep and restore while preserving the window-idle gate and owner checks.",
+      "max": {
+        "cyclomatic": 11
       }
     },
     "src/host-tools.ts": {

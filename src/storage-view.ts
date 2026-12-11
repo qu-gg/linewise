@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { StateStore } from './state.js';
 import { reconcileActiveSession } from './sessions.js';
 import { planSessionRemoval } from './storage.js';
-import { StorageMaintenance, retentionCandidates } from './retention.js';
+import { StorageMaintenance, defaultStoragePolicy, retentionCandidates } from './retention.js';
 import { retentionPolicy } from './storage-policy.js';
 import { hostLabel, identifyHost } from './host-identity.js';
 import { assertHostStorage, hostStorageDirectory } from './host-storage.js';
@@ -122,10 +122,32 @@ export async function initializeStorage(
   const identity = workspaceHost(context);
   const directory = hostStorageDirectory(identity, context.storageUri, context.globalStorageUri);
   await assertHostStorage(directory, identity);
-  const store = new StateStore(directory, retentionPolicy.maximumStateBytes, onPersist);
+  const config = vscode.workspace.getConfiguration('omp.storage');
+  const totalMiB = Math.max(128, Math.min(1024, config.get<number>('maximumTotalMiB', 256)));
+  const retentionDays = Math.max(0, Math.min(90, config.get<number>('archivedRetentionDays', 7)));
+  const policy = {
+    ...defaultStoragePolicy,
+    maximumStorageBytes: Math.round(totalMiB * 1024 * 1024),
+    archivedRetentionDays: retentionDays,
+    autoEvictArchived: config.get<boolean>('autoEvictArchived', true),
+  };
+  let service: StorageMaintenance | undefined;
+  let lastReconcile = 0;
+  const store = new StateStore(
+    directory,
+    retentionPolicy.maximumStateBytes,
+    (ms, bytes) => {
+      onPersist?.(ms, bytes);
+      if (!service || Date.now() - lastReconcile < 60_000) return;
+      lastReconcile = Date.now();
+      void service.reconcile().catch(() => {});
+    },
+    liveSessions,
+  );
   await store.load();
   reconcileActiveSession(store.data);
-  const service = new StorageMaintenance(store, liveSessions);
+  service = new StorageMaintenance(store, liveSessions, policy);
+  await service.reconcile().catch(() => {});
   const run = (action: () => Promise<void>) => {
     if (!runner || identity.kind === 'remote' || process.platform !== 'linux')
       throw new Error(

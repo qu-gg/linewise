@@ -8,11 +8,6 @@ const key = (selector: string, value: string) =>
   element(selector).dispatchEvent(
     new dom.window.KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }),
   );
-const checkbox = (checked: boolean) => {
-  const field = element<HTMLInputElement>('#session-show-archived');
-  field.checked = checked;
-  field.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-};
 const now = Date.now();
 const sessions = [
   {
@@ -73,8 +68,11 @@ const wideSessions = () => [
   },
 ];
 
-test('session picker searches, filters archived sessions, and switches without generation or deletion', () => {
-  update({ sessions });
+test('session picker searches the archive header, expands archived sessions, and switches without generation or deletion', () => {
+  update({
+    sessions,
+    archive: { bytes: 4 * 1024 * 1024, budgetBytes: 256 * 1024 * 1024 },
+  });
   message({ type: 'showSessions' });
   assert.equal(dom.window.document.activeElement, element('#session-search'));
   assert.equal(element('.session-open strong').textContent, '<First>');
@@ -82,18 +80,15 @@ test('session picker searches, filters archived sessions, and switches without g
   assert.equal(element('.session-diff').textContent, '+2-1');
   assert.match(element('.session-time').textContent!, /2 days ago/);
   assert.equal(dom.window.document.querySelector('.session-open First'), null);
+  assert.match(element('.session-archive-usage').textContent!, /4\.0 MB \/ 256\.0 MB/);
+  assert.equal(dom.window.document.querySelector('.session-archive-list'), null);
   input('#session-search', 'missing');
   assert.match(element('.session-empty').textContent!, /No matching/);
   input('#session-search', '');
-  action('filters');
-  checkbox(true);
-  assert.equal(
-    element('.session-group[data-group="archived"] .session-open strong').textContent,
-    'Archived title',
-  );
+  action('toggleArchive');
+  assert.equal(element('.session-archive-list .session-open strong').textContent, 'Archived title');
   action('restoreSession');
-  checkbox(false);
-  assert.equal(dom.window.document.querySelector('.session-group[data-group="archived"]'), null);
+  action('toggleArchive');
   action('archiveSession');
   action('refresh');
   assert.deepEqual(messages, [
@@ -271,14 +266,22 @@ test('an empty session with an unsent draft remains reachable in the picker', ()
   assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');
 });
 
-test('escape dismisses the session filter menu without closing the picker', () => {
-  update({ sessions });
+test('archive rows keep and restore immediately, and require a second click to remove', () => {
+  update({
+    sessions,
+    archive: { bytes: 4 * 1024 * 1024, budgetBytes: 256 * 1024 * 1024 },
+  });
   message({ type: 'showSessions' });
-  action('filters');
-  assert.ok(element('#session-show-archived'));
-  key('[data-session="filters"]', 'Escape');
-  assert.equal(dom.window.document.querySelector('#session-show-archived'), null);
-  assert.ok(element('.session-manager'));
+  action('toggleArchive');
+  action('keepSession');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'keepSession', id: 'two' });
+  action('removeSession');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'keepSession', id: 'two' });
+  assert.ok(element('[data-session="removeSession"]').classList.contains('danger'));
+  action('removeSession');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'removeSession', id: 'two' });
+  action('restoreSession');
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'restoreSession', id: 'two' });
   action('close');
 });
 
@@ -428,15 +431,13 @@ test('wide panels show a persistent, collapsible sessions sidebar with grouped a
     /4 days ago/,
   );
   assert.match(element('.session-group[data-group="older"] .session-time').textContent!, /month/);
-  assert.equal(dom.window.document.querySelector('.session-group[data-group="archived"]'), null);
-  action('filters');
-  checkbox(true);
-  assert.equal(
-    element('.session-group[data-group="archived"] .session-open strong').textContent,
-    'Archived item',
-  );
+  assert.ok(element('.session-archive'));
+  if (dom.window.document.querySelector('.session-archive-list')) action('toggleArchive');
+  assert.equal(dom.window.document.querySelector('.session-archive-list'), null);
+  action('toggleArchive');
+  assert.equal(element('.session-archive-list .session-open strong').textContent, 'Archived item');
   action('restoreSession');
-  checkbox(false);
+  action('toggleArchive');
   action('new');
   assert.ok(element('.session-sidebar'));
   assert.deepEqual(messages, [

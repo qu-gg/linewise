@@ -63,6 +63,8 @@ test('legacy v1 roundtrip preserves review images and attachment aliases without
   await store.load();
   const expected = structuredClone(legacy);
   expected.sessions[0]!.turns[0]!.status = 'cancelled';
+  (expected as { archivePolicyStartedAt?: number }).archivePolicyStartedAt =
+    store.data.archivePolicyStartedAt;
   assert.deepEqual(store.data, expected);
   await store.save();
   await store.load();

@@ -1,5 +1,8 @@
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
 import { changeLineStats } from './review-presentation.js';
 import { actionableChange } from './review-actionable.js';
+import { protections, protectionSummary } from './session-protection.js';
 import {
   sessionActivityAt,
   sessionTitle,
@@ -43,9 +46,10 @@ export function dropEmptySession(
   return replace;
 }
 
-export type SessionAction = 'renameSession' | 'archiveSession' | 'restoreSession';
+export type SessionAction =
+  'renameSession' | 'archiveSession' | 'restoreSession' | 'keepSession' | 'unkeepSession';
 export interface SessionRequest {
-  type: SessionAction | 'openSession' | 'resumeSession';
+  type: SessionAction | 'openSession' | 'resumeSession' | 'removeSession';
   id: string;
   title?: string;
 }
@@ -54,8 +58,11 @@ export function isSessionRequest(request: { type: string }): request is SessionR
     'renameSession',
     'archiveSession',
     'restoreSession',
+    'keepSession',
+    'unkeepSession',
     'openSession',
     'resumeSession',
+    'removeSession',
   ].includes(request.type);
 }
 
@@ -75,6 +82,8 @@ function listedSession(
     title: (saved.title ?? (empty ? 'New Session' : saved.label)).slice(0, 200),
     root: saved.root,
     archived: saved.archivedAt !== undefined,
+    pinned: saved.pinnedAt !== undefined,
+    archiveBytes: saved.transcript?.bytes ?? Buffer.byteLength(JSON.stringify(saved), 'utf8'),
     active: data.activeSessionId === saved.id,
     empty,
     titled: saved.title !== undefined,
@@ -116,6 +125,9 @@ export async function editSession(
   title?: string,
 ) {
   const renamed = action === 'renameSession' ? sessionTitle.parse(title) : undefined;
+  const saved = store.data.sessions.find((session) => session.id === id);
+  if (saved?.transcript && (action === 'archiveSession' || action === 'restoreSession'))
+    await store.hydrate(saved);
   await store.updateSessions((data) => {
     const saved = data.sessions.find((session) => session.id === id);
     if (!saved) throw new Error('The selected session no longer exists.');
@@ -126,9 +138,73 @@ export async function editSession(
     return data.sessions.map((session) => {
       if (session.id !== id) return session;
       if (action === 'renameSession') return { ...session, title: renamed };
-      return { ...session, archivedAt: action === 'archiveSession' ? Date.now() : undefined };
+      if (action === 'keepSession') return { ...session, pinnedAt: Date.now() };
+      if (action === 'unkeepSession') return { ...session, pinnedAt: undefined };
+      return {
+        ...session,
+        archivedAt: action === 'archiveSession' ? Date.now() : undefined,
+        pinnedAt: undefined,
+      };
     });
   });
+}
+
+function attachmentIds(saved: SavedSession): string[] {
+  const ids = new Set<string>();
+  for (const turn of saved.turns) {
+    for (const attached of turn.attachments ?? [])
+      if (attached.artifact) ids.add(attached.artifact.id);
+    if (turn.attachment?.artifact) ids.add(turn.attachment.artifact.id);
+  }
+  return [...ids];
+}
+
+export async function removeSession(
+  store: StateStore,
+  id: string,
+  liveIds: readonly string[] = [],
+): Promise<SavedSession> {
+  const selected = store.data.sessions.find((session) => session.id === id);
+  if (!selected) throw new Error('The selected session no longer exists.');
+  if (selected.archivedAt === undefined)
+    throw new Error('Only archived sessions can be removed from the archive.');
+  const reasons = protections(store.data, liveIds).get(id);
+  const blocking = reasons ? [...reasons].filter((reason) => reason !== 'pinned') : [];
+  if (blocking.length)
+    throw new Error(`The archived session is protected (${protectionSummary(blocking)}).`);
+  const transcript = selected.transcript;
+  const native = [selected.sessionFile, selected.historyTransition?.before.fileName].filter(
+    (name): name is string => name !== undefined,
+  );
+  const attachments = attachmentIds(selected);
+  await store.updateSessions((data) => data.sessions.filter((session) => session.id !== id));
+  await removePayloads(store, transcript, native, attachments);
+  return selected;
+}
+
+async function removePayloads(
+  store: StateStore,
+  transcript: SavedSession['transcript'],
+  native: readonly string[],
+  attachments: readonly string[],
+): Promise<void> {
+  if (transcript) await unlinkQuietly(path.join(store.directory, 'transcripts', transcript.file));
+  for (const name of native) {
+    if (/^[\w.-]+\.jsonl$/.test(name))
+      await unlinkQuietly(path.join(store.directory, 'omp-sessions', name));
+  }
+  const referenced = new Set<string>();
+  for (const session of store.data.sessions) {
+    for (const artifact of attachmentIds(session)) referenced.add(artifact);
+  }
+  for (const artifact of attachments) {
+    if (!referenced.has(artifact))
+      await unlinkQuietly(path.join(store.directory, 'attachments', artifact));
+  }
+}
+
+async function unlinkQuietly(file: string): Promise<void> {
+  await rm(file, { force: true }).catch(() => {});
 }
 
 export async function inspectSession(store: StateStore, id: string) {

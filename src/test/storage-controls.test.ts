@@ -131,3 +131,17 @@ test('retired host maintenance cannot borrow replacement-host ownership', async 
   assert.equal(replacement.status()!.error, '');
   assert.equal(replacement.status()!.sessionIds.length, 0);
 });
+
+test('archived removal routes through the host window and deletes the selected session', async (context) => {
+  const host = await setup(context, undefined, {
+    version: 1,
+    sessions: [
+      { id: 'archived', root: 'file:///workspace', label: 'Old', archivedAt: 1, turns: [] },
+    ],
+    changes: [],
+    activeSessionId: undefined,
+  });
+  await host.request({ type: 'removeSession', id: 'archived' });
+  assert.deepEqual(host.storedState!().sessions, []);
+  assert.equal(host.status()!.error, '');
+});

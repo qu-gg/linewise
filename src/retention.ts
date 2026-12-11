@@ -1,16 +1,32 @@
 import { createHash } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { rm, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { protections } from './session-protection.js';
 import { inspectStorage, planSessionRemoval } from './storage.js';
 import {
   assertKnownOwnership,
+  directoryBytes,
   readArtifact,
   removeArtifacts,
   retentionPolicy,
   scanArtifacts,
   writePrivateExport,
 } from './storage-files.js';
-import type { StateStore } from './state.js';
+import type { SavedSession, StateStore } from './state.js';
+
+export interface StoragePolicy {
+  maximumStorageBytes: number;
+  archivedRetentionDays: number;
+  autoEvictArchived: boolean;
+  graceMs: number;
+}
+
+export const defaultStoragePolicy: StoragePolicy = {
+  maximumStorageBytes: retentionPolicy.maximumStorageBytes,
+  archivedRetentionDays: retentionPolicy.archivedRetentionDays,
+  autoEvictArchived: true,
+  graceMs: retentionPolicy.archivePolicyGraceMs,
+};
 
 export function retentionCandidates(
   store: StateStore,
@@ -44,13 +60,35 @@ function revision(store: StateStore): string {
 }
 
 export class StorageMaintenance {
+  private reconciling = false;
+
   constructor(
     readonly store: StateStore,
     private readonly live: () => readonly string[] = () => [],
+    private readonly policy: StoragePolicy = defaultStoragePolicy,
   ) {}
 
   liveSessionIds(): readonly string[] {
     return this.live();
+  }
+
+  async footprint() {
+    const state = await stat(path.join(this.store.directory, 'state.json'))
+      .then((info) => info.size)
+      .catch(() => 0);
+    const [transcripts, attachments, artifacts] = await Promise.all([
+      directoryBytes(path.join(this.store.directory, 'transcripts')),
+      directoryBytes(path.join(this.store.directory, 'attachments')),
+      scanArtifacts(this.store),
+    ]);
+    const native = artifacts.reduce((sum, file) => sum + file.size, 0);
+    return {
+      state,
+      transcripts,
+      attachments,
+      native,
+      total: state + transcripts + attachments + native,
+    };
   }
 
   async inspect() {
@@ -58,11 +96,86 @@ export class StorageMaintenance {
     const live = this.live();
     return {
       ...inspectStorage(this.store.data, live),
+      footprint: await this.footprint(),
       nativeArtifactSizes: 'regular-jsonl-only',
       nativeArtifactBytes: artifacts.reduce((sum, file) => sum + file.size, 0),
       artifacts,
       retentionPlan: retentionCandidates(this.store, Date.now(), live),
     };
+  }
+
+  async reconcile(now = Date.now()): Promise<{ removed: string[]; total: number }> {
+    if (this.reconciling) return { removed: [], total: 0 };
+    this.reconciling = true;
+    try {
+      const footprint = await this.footprint();
+      const ids = this.selectRemovals(now, footprint.total);
+      if (!ids.length) return { removed: [], total: footprint.total };
+      await this.remove(await this.planRemoval(ids));
+      return { removed: ids, total: (await this.footprint()).total };
+    } finally {
+      this.reconciling = false;
+    }
+  }
+
+  private selectRemovals(now: number, total: number): string[] {
+    const started = this.store.data.archivePolicyStartedAt ?? now;
+    if (now - started < this.policy.graceMs) return [];
+    const archived = this.archiveQueue();
+    const selected = new Set<string>();
+    this.selectExpired(archived, selected, now, started);
+    const projected = this.projectedBytes(archived, selected, total);
+    this.selectOverCapacity(archived, selected, projected);
+    return [...selected].slice(0, retentionPolicy.maximumRemovalFiles);
+  }
+
+  private archiveQueue(): SavedSession[] {
+    const protectedIds = protections(this.store.data, this.live());
+    return this.store.data.sessions
+      .filter((saved) => saved.archivedAt !== undefined && !protectedIds.has(saved.id))
+      .sort((left, right) => left.archivedAt! - right.archivedAt!);
+  }
+
+  private selectExpired(
+    archived: readonly SavedSession[],
+    selected: Set<string>,
+    now: number,
+    started: number,
+  ): void {
+    const ttl = this.policy.archivedRetentionDays * 86_400_000;
+    if (ttl <= 0) return;
+    for (const saved of archived) {
+      if (now - Math.max(saved.archivedAt!, started) >= ttl) selected.add(saved.id);
+    }
+  }
+
+  private projectedBytes(
+    archived: readonly SavedSession[],
+    selected: ReadonlySet<string>,
+    total: number,
+  ): number {
+    let projected = total;
+    for (const saved of archived) {
+      if (selected.has(saved.id)) projected -= saved.transcript?.bytes ?? 0;
+    }
+    return projected;
+  }
+
+  private selectOverCapacity(
+    archived: readonly SavedSession[],
+    selected: Set<string>,
+    projected: number,
+  ): number {
+    if (!this.policy.autoEvictArchived || projected <= this.policy.maximumStorageBytes)
+      return projected;
+    const target = this.policy.maximumStorageBytes * retentionPolicy.totalEvictionTarget;
+    for (const saved of archived) {
+      if (projected <= target) break;
+      if (selected.has(saved.id)) continue;
+      selected.add(saved.id);
+      projected -= saved.transcript?.bytes ?? 0;
+    }
+    return projected;
   }
 
   async planRemoval(ids: readonly string[]) {

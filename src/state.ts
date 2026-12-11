@@ -11,6 +11,7 @@ import { attachment } from './attachment-state.js';
 import { approvalGrants, permissionMode } from './terminal-policy.js';
 import { usageSchema, type Usage } from './usage-schema.js';
 import { recordChunkMetrics, streamMetrics } from './stream-metrics.js';
+import { protections, protectionSummary } from './session-protection.js';
 export type { Attachment, AttachmentArtifact } from './attachment-state.js';
 const recentTurns = 32;
 const transcriptDirectory = 'transcripts';
@@ -71,6 +72,7 @@ const session = z.object({
   label: z.string(),
   title: sessionTitle.optional(),
   archivedAt: z.number().finite().nonnegative().optional(),
+  pinnedAt: z.number().finite().nonnegative().optional(),
   turns: z.array(turn),
   turnCount: z.number().int().nonnegative().optional(),
   lastActivityAt: z.number().finite().nonnegative().optional(),
@@ -137,6 +139,7 @@ const state = z.object({
   changes: z.array(change),
   activeSessionId: z.string().optional(),
   lastModel: z.string().max(300).optional(),
+  archivePolicyStartedAt: z.number().finite().nonnegative().optional(),
 });
 export type ChatBlock = z.infer<typeof block>;
 export type Turn = z.infer<typeof turn>;
@@ -188,6 +191,7 @@ export function cloneSession(
     label,
     title: undefined,
     archivedAt: undefined,
+    pinnedAt: undefined,
     sessionFile: snapshot.fileName,
     turns: structuredClone(source.turns.slice(0, count)),
     historyTransition: undefined,
@@ -416,6 +420,9 @@ export const webviewMessage = z.discriminatedUnion('type', [
       'resumeSession',
       'archiveSession',
       'restoreSession',
+      'keepSession',
+      'unkeepSession',
+      'removeSession',
     ]),
     id: z.string().min(1).max(100),
     text: z.string().max(1_048_576).optional(),
@@ -482,11 +489,13 @@ export class StateStore {
   private readonly transcripts: string;
   private readonly transcriptSignatures = new Map<string, string>();
   private readonly hydratedSessions = new Set<string>();
+  private readonly windows = new Map<string, number>();
 
   constructor(
     readonly directory: string,
     private readonly maximumBytes: number = retentionPolicy.maximumStateBytes,
     private readonly onPersist?: (ms: number, bytes: number) => void,
+    private readonly liveSessions: () => readonly string[] = () => [],
   ) {
     this.transcripts = path.join(directory, transcriptDirectory);
   }
@@ -496,6 +505,7 @@ export class StateStore {
     try {
       const source = await readFile(path.join(this.directory, 'state.json'), 'utf8');
       this.data = state.parse(JSON.parse(source));
+      this.data.archivePolicyStartedAt ??= Date.now();
       this.persistedBytes = Buffer.byteLength(source);
       this.hydratedSessions.clear();
       const active = this.data.sessions.find((saved) => saved.id === this.data.activeSessionId);
@@ -510,6 +520,7 @@ export class StateStore {
           'OMP state could not be loaded. Existing review snapshots have not been overwritten.',
           { cause: error },
         );
+      this.data.archivePolicyStartedAt ??= Date.now();
     }
   }
   /** Load the full transcript for a session whose older turns are paged to disk. */
@@ -590,12 +601,18 @@ export class StateStore {
     return Buffer.byteLength(source);
   }
 
+  private keepWindow(saved: SavedSession): number {
+    if (saved.archivedAt !== undefined) return 0;
+    return this.windows.get(saved.id) ?? recentTurns;
+  }
+
   private async persistedSessions(): Promise<SavedSession[]> {
     const sessions: SavedSession[] = [];
     for (const saved of this.data.sessions) {
       const pointer = saved.transcript;
       const hydrated = !pointer || this.hydratedSessions.has(saved.id);
-      if (saved.turns.length > recentTurns) {
+      const keep = this.keepWindow(saved);
+      if (saved.turns.length > keep) {
         const file = transcriptNameFor(saved.id);
         const signature = transcriptSignature(saved.turns);
         let bytes = pointer?.bytes ?? 0;
@@ -613,30 +630,132 @@ export class StateStore {
       }
       if (saved.transcript || saved.turnCount !== undefined)
         saved.lastActivityAt = sessionActivityAt(saved);
-      sessions.push({ ...saved, turns: saved.turns.slice(-recentTurns) });
+      sessions.push({ ...saved, turns: keep ? saved.turns.slice(-keep) : [] });
     }
     return sessions;
+  }
+
+  private async stateSnapshot(): Promise<{ snapshot: string; bytes: number }> {
+    const sessions = await this.persistedSessions();
+    const snapshot = JSON.stringify({ ...this.data, sessions });
+    return { snapshot, bytes: Buffer.byteLength(snapshot) };
+  }
+
+  private spillLive(keep: number): void {
+    const candidates = this.data.sessions
+      .filter((saved) => saved.archivedAt === undefined && saved.turns.length > keep)
+      .sort((left, right) => (sessionActivityAt(left) ?? 0) - (sessionActivityAt(right) ?? 0));
+    for (const saved of candidates) this.windows.set(saved.id, keep);
+  }
+
+  private evictionCandidates(): SavedSession[] {
+    const protectedIds = protections(this.data, this.liveSessions());
+    return this.data.sessions
+      .filter((saved) => saved.archivedAt !== undefined && !protectedIds.has(saved.id))
+      .sort(
+        (left, right) =>
+          left.archivedAt! - right.archivedAt! ||
+          (sessionActivityAt(left) ?? 0) - (sessionActivityAt(right) ?? 0),
+      );
+  }
+
+  private attachmentIds(saved: SavedSession): string[] {
+    const ids = new Set<string>();
+    for (const turn of saved.turns) {
+      for (const attached of turn.attachments ?? [])
+        if (attached.artifact) ids.add(attached.artifact.id);
+      if (turn.attachment?.artifact) ids.add(turn.attachment.artifact.id);
+    }
+    return [...ids];
+  }
+
+  private async cleanupEvicted(evicted: readonly SavedSession[]): Promise<void> {
+    for (const saved of evicted) {
+      if (saved.transcript)
+        await rm(path.join(this.transcripts, saved.transcript.file), { force: true }).catch(
+          () => {},
+        );
+      this.transcriptSignatures.delete(saved.id);
+      this.hydratedSessions.delete(saved.id);
+    }
+    const referenced = new Set<string>();
+    for (const saved of this.data.sessions) {
+      for (const id of this.attachmentIds(saved)) referenced.add(id);
+    }
+    for (const saved of evicted) {
+      for (const id of this.attachmentIds(saved)) {
+        if (!referenced.has(id))
+          await rm(path.join(this.directory, 'attachments', id), { force: true }).catch(() => {});
+      }
+    }
+  }
+
+  private protectedError(): Error {
+    const summary = [...protections(this.data, this.liveSessions()).entries()]
+      .slice(0, 6)
+      .map(([id, reasons]) => `${id.slice(0, 8)} (${protectionSummary(reasons)})`)
+      .join(', ');
+    return new Error(
+      `OMP state exceeds its storage budget and every remaining session is protected${summary ? `: ${summary}` : ''}. Export or delete a session to continue.`,
+    );
+  }
+
+  private async budgetSnapshot(): Promise<{ snapshot: string; bytes: number }> {
+    const soft = this.maximumBytes * retentionPolicy.stateSoftWatermark;
+    let result = await this.stateSnapshot();
+    for (const keep of [16, 8]) {
+      if (result.bytes <= soft) break;
+      this.spillLive(keep);
+      result = await this.stateSnapshot();
+    }
+    return result;
+  }
+
+  private async evictForBudget(
+    initial: { snapshot: string; bytes: number },
+    evicted: SavedSession[],
+  ): Promise<{ snapshot: string; bytes: number }> {
+    const queue = this.evictionCandidates();
+    const target = this.maximumBytes * retentionPolicy.stateEvictionTarget;
+    let result = initial;
+    while (result.bytes > this.maximumBytes && queue.length) {
+      const victim = queue.shift()!;
+      evicted.push(victim);
+      this.windows.delete(victim.id);
+      this.data.sessions = this.data.sessions.filter((saved) => saved.id !== victim.id);
+      if (this.data.activeSessionId === victim.id) this.data.activeSessionId = undefined;
+      result = await this.stateSnapshot();
+      if (result.bytes <= target) break;
+    }
+    return result;
   }
 
   private async persist(): Promise<void> {
     const started = performance.now();
     let bytes = 0;
+    const previousSessions = this.data.sessions;
+    const previousActive = this.data.activeSessionId;
+    const evicted: SavedSession[] = [];
     try {
-      const sessions = await this.persistedSessions();
-      const snapshot = JSON.stringify({ ...this.data, sessions });
-      bytes = Buffer.byteLength(snapshot);
-      if (bytes > this.maximumBytes && bytes > this.persistedBytes)
-        throw new Error(
-          'OMP state exceeds its storage budget. Export or remove inactive sessions before continuing.',
-        );
+      let result = await this.budgetSnapshot();
+      bytes = result.bytes;
+      result = await this.evictForBudget(result, evicted);
+      bytes = result.bytes;
+      if (result.bytes > this.maximumBytes && result.bytes > this.persistedBytes)
+        throw this.protectedError();
       const temporary = path.join(this.directory, `state-${randomUUID()}.tmp`);
       try {
-        await writeFile(temporary, snapshot, { mode: 0o600, flag: 'wx' });
+        await writeFile(temporary, result.snapshot, { mode: 0o600, flag: 'wx' });
         await rename(temporary, path.join(this.directory, 'state.json'));
-        this.persistedBytes = bytes;
+        this.persistedBytes = result.bytes;
       } finally {
         await rm(temporary, { force: true });
       }
+      await this.cleanupEvicted(evicted);
+    } catch (error) {
+      this.data.sessions = previousSessions;
+      this.data.activeSessionId = previousActive;
+      throw error;
     } finally {
       this.onPersist?.(performance.now() - started, bytes);
     }
