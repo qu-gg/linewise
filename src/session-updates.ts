@@ -264,3 +264,10 @@ function toolInput(block: ChatBlock, input: unknown, name?: string | null) {
     }
   }
 }
+
+export function applyToolInput(current: Turn, toolCallId: string, input: unknown): void {
+  if (!toolCallId || input === undefined) return;
+  const block = ensureToolBlock(current, toolCallId);
+  toolInput(block, input);
+  bump(current);
+}

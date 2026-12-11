@@ -4,7 +4,7 @@ import type { SessionNotification } from '@agentclientprotocol/sdk';
 import type { OmpClient } from '../acp.js';
 import { applyNotification } from '../session-presentation.js';
 import type { SavedSession, Turn } from '../state.js';
-import { updateTurn } from '../session-updates.js';
+import { applyToolInput, updateTurn } from '../session-updates.js';
 
 const client = { sessionId: 'session', configOptions: [] } as unknown as OmpClient;
 const session = { id: 'session', turns: [] } as unknown as SavedSession;
@@ -97,4 +97,29 @@ test('valid tool and plan updates bump the revision so live patches carry them',
   );
   assert.ok((current.revision ?? 0) > (started ?? 0) + 1);
   assert.equal(current.blocks.find((block) => block.id === 'read')?.status, 'completed');
+});
+
+test('native tool input populates a block without resetting status or title', () => {
+  const current = turn();
+  applyToolInput(current, 'bash', { command: 'echo hi' });
+  assert.equal(current.blocks[0]!.command, 'echo hi');
+  assert.equal(current.blocks[0]!.status, undefined);
+  updateTurn(
+    current,
+    { sessionUpdate: 'tool_call', toolCallId: 'bash', title: 'bash', status: 'in_progress' },
+    [],
+  );
+  const revision = current.revision ?? 0;
+  applyToolInput(current, 'bash', { command: 'echo hi' });
+  assert.equal(current.blocks.length, 1);
+  assert.equal(current.blocks[0]!.title, 'bash');
+  assert.equal(current.blocks[0]!.status, 'in_progress');
+  assert.equal(current.blocks[0]!.command, 'echo hi');
+  assert.ok((current.revision ?? 0) > revision);
+});
+
+test('native tool input is bounded before it enters a block', () => {
+  const current = turn();
+  applyToolInput(current, 'bash', { command: 'x'.repeat(20_000) });
+  assert.equal(current.blocks[0]!.command?.length, 16_000);
 });
