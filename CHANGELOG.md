@@ -8,6 +8,7 @@ Patch release for owned-browser persistence across Stop and failed prompts, rest
 
 - [#214](https://github.com/qu-gg/linewise/pull/214) — fix(browser): preserve owned pages across stops and widen bash waits
 - [#216](https://github.com/qu-gg/linewise/pull/216) — feat(chat): show live progress and streamed commands on terminal cards
+- [#217](https://github.com/qu-gg/linewise/pull/217) — feat(chat): publish native tool input before execution
 
 ### Changes
 
