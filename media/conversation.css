@@ -446,7 +446,8 @@ pre code {
   border-color: var(--vscode-editorWarning-foreground);
 }
 .terminal-tool.stuck .terminal-meta,
-.terminal-tool.stuck > summary .tool-status {
+.terminal-tool.stuck > summary .tool-status,
+.tool.stuck > summary .tool-status {
   color: var(--vscode-editorWarning-foreground);
 }
 a,

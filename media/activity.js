@@ -215,12 +215,26 @@ function terminalActivity(block, { escape, icon, itemButton, expanded }) {
   return `<details class="tool terminal-tool status-${status.key}" data-terminal-block="${escape(block.id)}" data-started="${escape(String(started))}" data-terminal-command="${block.command ? '1' : '0'}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}" ${open ? 'open' : ''}>${summary}<div class="terminal-pane" data-terminal-tool="${escape(block.id)}"><div class="terminal-heading">${icon('terminal')}<code>${command}</code>${terminalBadges(live, running, icon)}${itemButton('copyTool', 'copy', 'Copy Command Output', block.id)}</div>${meta}${failureLine(block, escape, icon)}<pre class="tool-output">${output}</pre></div></details>`; // keep terminal-pane/tool-output stable for live output
 }
 
+function browserClock(block, status) {
+  const start = Number(block.receivedAt);
+  if (
+    block.toolName !== 'browser' ||
+    status.key !== 'running' ||
+    !Number.isFinite(start) ||
+    start <= 0
+  )
+    return;
+  return { start, shown: { ...status, label: `Running ${elapsedLabel(Date.now() - start)}` } };
+}
+
 function toolActivity(block, { escape, icon, expanded }) {
   const status = toolStatus(block);
   const visual = toolVisual(block);
   const command = block.command ?? block.input;
   const open = expanded[block.id] ?? status.key === 'running';
-  return `<details class="tool status-${status.key}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}" ${open ? 'open' : ''}>${toolSummary(visual, status, { escape, icon })}${failureLine(block, escape, icon)}${command ? `<pre class="command">${escape(command)}</pre>` : ''}${block.text ? `<pre class="tool-output">${escape(block.text)}</pre>` : ''}</details>`;
+  const clock = browserClock(block, status);
+  const started = clock ? ` data-tool-started="${escape(String(clock.start))}"` : '';
+  return `<details class="tool status-${status.key}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}"${started} ${open ? 'open' : ''}>${toolSummary(visual, clock?.shown ?? status, { escape, icon })}${failureLine(block, escape, icon)}${command ? `<pre class="command">${escape(command)}</pre>` : ''}${block.text ? `<pre class="tool-output">${escape(block.text)}</pre>` : ''}</details>`;
 }
 
 const imageFormats = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/webp': 'WebP' };
