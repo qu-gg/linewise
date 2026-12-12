@@ -256,6 +256,32 @@ test('running browser actions expose elapsed time and a stuck state', async () =
   assert.equal(element('.tool[data-tool-status="passed"] .tool-status').textContent, 'Passed');
 });
 
+test('pending tools render cancelled when their turn fails', async () => {
+  update(
+    liveState({
+      turns: [
+        liveTurn({
+          status: 'failed',
+          blocks: [
+            {
+              id: 'browser-pending',
+              kind: 'tool',
+              toolName: 'browser',
+              status: 'pending',
+              input: '{"action":"click"}',
+              text: '',
+              receivedAt: Date.now(),
+            },
+          ],
+        }),
+      ],
+    }),
+  );
+  await Promise.resolve();
+  assert.equal(element('.tool .tool-status').textContent, 'Cancelled');
+  assert.equal(dom.window.document.querySelector('[data-tool-started]'), null);
+});
+
 test('fresh output clears the stuck state and records the last output age', () => {
   update(
     liveState({

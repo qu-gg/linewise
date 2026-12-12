@@ -10,14 +10,11 @@ const toolStates = {
   denied: { key: 'denied', label: 'Denied', icon: 'error' },
 };
 
-export function toolStatus(block) {
-  return (
-    toolStates[block.status] ?? {
-      key: 'running',
-      label: 'Running',
-      icon: 'loading codicon-modifier-spin',
-    }
-  );
+export function toolStatus(block, turn) {
+  const known = toolStates[block.status];
+  if (known) return known;
+  if (turn && ['failed', 'cancelled'].includes(turn.status)) return toolStates.cancelled;
+  return { key: 'running', label: 'Running', icon: 'loading codicon-modifier-spin' };
 }
 
 function memoryInput(block) {
@@ -193,8 +190,8 @@ function terminalCommand(block) {
   return block.title ?? '';
 }
 
-function terminalActivity(block, { escape, icon, itemButton, expanded }) {
-  const status = toolStatus(block);
+function terminalActivity(block, { escape, icon, itemButton, expanded }, turn) {
+  const status = toolStatus(block, turn);
   const visual = toolVisual(block);
   const running = status.key === 'running';
   const live = running ? liveFor(block.id) : undefined;
@@ -227,8 +224,8 @@ function browserClock(block, status) {
   return { start, shown: { ...status, label: `Running ${elapsedLabel(Date.now() - start)}` } };
 }
 
-function toolActivity(block, { escape, icon, expanded }) {
-  const status = toolStatus(block);
+function toolActivity(block, { escape, icon, expanded }, turn) {
+  const status = toolStatus(block, turn);
   const visual = toolVisual(block);
   const command = block.command ?? block.input;
   const open = expanded[block.id] ?? status.key === 'running';
@@ -311,5 +308,7 @@ export function activity(block, current, ui) {
   if (block.kind === 'plan')
     return `<div class="plan-block" role="group" aria-label="Plan"><pre class="plan">${ui.escape(block.text)}</pre></div>`;
   if (block.kind === 'image') return imageActivity(block, ui);
-  return block.toolKind === 'execute' ? terminalActivity(block, ui) : toolActivity(block, ui);
+  return block.toolKind === 'execute'
+    ? terminalActivity(block, ui, current)
+    : toolActivity(block, ui, current);
 }
