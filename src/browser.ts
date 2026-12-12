@@ -329,13 +329,18 @@ export class OwnedBrowser {
     }
   }
 
-  private async inspect(page: Page, input: BrowserRequest, signal: AbortSignal): Promise<unknown> {
+  private async inspect(
+    page: Page,
+    input: BrowserRequest,
+    signal: AbortSignal,
+    allowPassword: boolean,
+  ): Promise<unknown> {
     if (input.action === 'read') return { ...(await snapshot(page)), untrusted: true };
     if (input.action === 'console')
       return { messages: this.messages.get(input.pageId), untrusted: true };
     if (input.action === 'screenshot')
       return { data: await agentScreenshot(page), mimeType: 'image/png', untrusted: true };
-    await this.change(page, input, signal);
+    await this.change(page, input, signal, allowPassword);
     return {
       pageId: 'pageId' in input ? input.pageId : undefined,
       url: page.url(),
@@ -483,7 +488,12 @@ export class OwnedBrowser {
     return findInPage(page, input);
   }
 
-  private async change(page: Page, input: BrowserRequest, signal: AbortSignal): Promise<void> {
+  private async change(
+    page: Page,
+    input: BrowserRequest,
+    signal: AbortSignal,
+    allowPassword: boolean,
+  ): Promise<void> {
     switch (input.action) {
       case 'navigate':
         await page.goto(input.url, {
@@ -520,7 +530,7 @@ export class OwnedBrowser {
         await page.setViewportSize({ width: input.width, height: input.height });
         break;
       default:
-        await interact(page, input as BrowserInteraction, signal);
+        await interact(page, input as BrowserInteraction, signal, allowPassword);
     }
     this.options.changed?.();
   }
@@ -547,11 +557,11 @@ export class OwnedBrowser {
           ownedOnly: true,
         });
       const page = input.action === 'open' ? undefined : this.page(input.pageId);
-      if (
-        !['read', 'console', 'screenshot', 'close'].includes(input.action) &&
-        !(await operation.approve(input, signal))
-      )
-        throw new Error('Owned-browser action was not approved.');
+      let approved = true;
+      if (!['read', 'console', 'screenshot', 'close'].includes(input.action)) {
+        approved = await operation.approve(input, signal);
+        if (!approved) throw new Error('Owned-browser action was not approved.');
+      }
       signal.throwIfAborted();
       this.assertCurrent();
       const selector = 'selector' in input ? input.selector : undefined;
@@ -566,7 +576,7 @@ export class OwnedBrowser {
       const result =
         input.action === 'open'
           ? await this.open(input.url, navigationTimeout(input), signal)
-          : JSON.stringify(await this.inspect(page!, input, signal));
+          : JSON.stringify(await this.inspect(page!, input, signal, approved));
       signal.throwIfAborted();
       this.assertCurrent();
       this.options.action?.({ ...status, phase: 'end' });

@@ -36,7 +36,7 @@ const warnings = {
   yolo: {
     title: 'Enable YOLO?',
     action: 'Enable YOLO',
-    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. Web `fetch` reads are auto-approved. File review, outside-file approvals, tool restrictions and Stop stay unchanged. Mutating browser actions skip their per-action card, but browser schema, page ownership, the four-page cap, password refusal and revocation still apply. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
+    body: 'Commands run with your host permissions, without an OS sandbox, and can delete files or send data. Shell expansions, redirects and destructive project operations are auto-approved. A small dangerous-command denylist and explicit deny/ask rules remain, but hidden actions in scripts, variables or interpreters cannot be detected reliably. Web `fetch` reads are auto-approved. File review, outside-file approvals, tool restrictions and Stop stay unchanged. Mutating browser actions skip their per-action card, including click or type into password fields; browser schema, page ownership, the four-page cap and revocation still apply, and password values are never read back. This choice lasts for this workbench window and resets on extension reload or workspace trust change. Edit and Continue, Retry and forks keep it.',
   },
 };
 
