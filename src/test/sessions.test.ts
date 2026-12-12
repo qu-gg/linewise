@@ -643,6 +643,15 @@ test('removeSession deletes only archived unpinned payloads and shared attachmen
       turns: [],
     },
   );
+  store.data.changes.push({
+    id: 'review',
+    sessionId: 'remove',
+    path: '/workspace/file.txt',
+    before: '',
+    after: 'x',
+    state: 'pending',
+    updatedAt: 1,
+  });
   await store.save();
   const transcript = store.data.sessions.find((session) => session.id === 'remove')!.transcript!;
   await writeFile(path.join(directory, 'transcripts', transcript.file), '[]');
@@ -661,5 +670,6 @@ test('removeSession deletes only archived unpinned payloads and shared attachmen
   });
   await assert.rejects(stat(path.join(directory, 'attachments', unique)), { code: 'ENOENT' });
   assert.equal(await readFile(path.join(directory, 'attachments', shared), 'utf8'), 'shared');
+  assert.deepEqual(store.data.changes, []);
   await assert.rejects(removeSession(store, 'missing'), /no longer exists/);
 });

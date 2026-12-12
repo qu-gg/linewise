@@ -169,7 +169,9 @@ export async function removeSession(
   if (selected.archivedAt === undefined)
     throw new Error('Only archived sessions can be removed from the archive.');
   const reasons = protections(store.data, liveIds).get(id);
-  const blocking = reasons ? [...reasons].filter((reason) => reason !== 'pinned') : [];
+  const blocking = reasons
+    ? [...reasons].filter((reason) => reason !== 'pinned' && reason !== 'pending-review')
+    : [];
   if (blocking.length)
     throw new Error(`The archived session is protected (${protectionSummary(blocking)}).`);
   const transcript = selected.transcript;
@@ -177,7 +179,10 @@ export async function removeSession(
     (name): name is string => name !== undefined,
   );
   const attachments = attachmentIds(selected);
-  await store.updateSessions((data) => data.sessions.filter((session) => session.id !== id));
+  await store.updateSessions((data) => {
+    data.changes = data.changes.filter((change) => change.sessionId !== id);
+    return data.sessions.filter((session) => session.id !== id);
+  });
   await removePayloads(store, transcript, native, attachments);
   return selected;
 }
