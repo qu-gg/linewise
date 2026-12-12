@@ -289,7 +289,8 @@ test('owned browser exercises bounded reads, all permitted interactions, console
       ...(action === 'select' ? { values: ['one'] } : {}),
     });
   await assert.rejects(call('click', { selector: '.ambiguous' }), /exactly one/);
-  await assert.rejects(call('fill', { selector: '#password', text: 'refused' }), /Password/);
+  await call('fill', { selector: '#password', text: 'approved-secret' });
+  assert.ok(state.actions.includes('fill:approved-secret'));
   for (const action of ['back', 'forward', 'reload']) await call(action);
   await call('viewport', { width: 420, height: 800 });
   await call('navigate', { url: 'https://example.com/next' });

@@ -89,7 +89,8 @@ try {
   await call('press', { selector: '#name', key: 'Tab' });
   await call('click', { selector: '#submit' });
   assert.ok((await call('read')).text.includes('Exact owned answer:two'));
-  await assert.rejects(call('fill', { selector: '#password', text: 'refused' }), /Password/);
+  await call('fill', { selector: '#password', text: 'approved-secret' });
+  assert.doesNotMatch((await call('read')).text, /approved-secret/);
   await assert.rejects(
     call('click', { selector: '.ambiguous', timeoutMs: 250 }),
     (error: Error) =>
@@ -185,7 +186,7 @@ try {
       forms: true,
       history: true,
       exactSelectors: true,
-      passwordRefused: true,
+      passwordApproved: true,
       actualPNGs: true,
       Stop: true,
       disposed: true,
