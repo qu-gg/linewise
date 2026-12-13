@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.2
+
+Patch release for owned-browser safety and cleanup: approved password-field interaction, bounded browser actions, duplicate-paste prevention, and manual removal of archived sessions with historical review records. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#225](https://github.com/qu-gg/linewise/pull/225) — fix(archive): allow manual removal with historical review records
+- [#226](https://github.com/qu-gg/linewise/pull/226) — feat(browser): allow approved password-field interaction
+- [#227](https://github.com/qu-gg/linewise/pull/227) — fix(browser): bound stalled actions and show elapsed time
+- [#228](https://github.com/qu-gg/linewise/pull/228) — fix(browser): prevent duplicate text on paste
+
+### Changes
+
+- Allow approved owned-browser interactions to target password fields without exposing their values; password/file fields remain unavailable to pick-to-chat.
+- Show elapsed time and a 30-second stuck state on running browser cards. An approved action now has an end-to-end settle deadline, closes the owned page on expiry, and cannot leave the tool call pending; pending cards settle to Cancelled when their turn fails.
+- Ignore native paste input in the hidden browser IME after the host paste is requested, preventing clipboard text from being inserted twice.
+- Permit manual removal of archived sessions even when their historical review records are retained, while keeping pinned, pending-review and connected sessions protected.
+
 ## 0.3.1
 
 Patch release for responsive streaming transcripts and clearer bash job-control cards. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
