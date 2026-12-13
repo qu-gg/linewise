@@ -59,10 +59,10 @@
       }
     },
     "src/test/sessions.test.ts": {
-      "reason": "Archive spill, state-budget eviction and archived removal tests exercise transcript paging, pinned protection and shared attachment cleanup against the real StateStore.",
+      "reason": "Archive spill, state-budget eviction and archived removal tests exercise transcript paging, pinned protection, shared attachment cleanup and review-record removal against the real StateStore.",
       "max": {
-        "fileLines": 665,
-        "halsteadVolume": 32694.82
+        "fileLines": 675,
+        "halsteadVolume": 33067.695
       }
     },
     "src/test/ux.integration.ts": {
