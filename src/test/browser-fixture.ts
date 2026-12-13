@@ -40,7 +40,7 @@ function browserDocument(context: TestContext) {
   return dom;
 }
 
-type FakeState = { image: Buffer; actions: string[]; failFind?: boolean };
+type FakeState = { image: Buffer; actions: string[]; failFind?: boolean; hangClick?: boolean };
 
 function fakeLocator(state: FakeState, selector: string) {
   const blocked = selector === '#blocked';
@@ -63,13 +63,14 @@ function fakeLocator(state: FakeState, selector: string) {
         throw new Error(
           `locator.click: Timeout ${options?.timeout}ms exceeded.\nwaiting for element to be visible, enabled and stable`,
         );
+      if (state.hangClick) await new Promise(() => {});
       state.actions.push(`click:${options?.timeout ?? 'default'}`);
     },
     hover: async () => {
       state.actions.push('hover');
     },
-    fill: async () => {
-      state.actions.push('fill');
+    fill: async (value?: string) => {
+      state.actions.push(`fill:${value ?? ''}`);
     },
     press: async () => {
       state.actions.push('press');
@@ -181,6 +182,7 @@ export function engine(context: TestContext) {
     routes: [] as Array<(route: unknown) => Promise<void>>,
     pages: [] as ReturnType<typeof fakePage>[],
     failFind: false as boolean | undefined,
+    hangClick: false as boolean | undefined,
   };
   const fakeContext = () => {
     const pages: ReturnType<typeof fakePage>[] = [];

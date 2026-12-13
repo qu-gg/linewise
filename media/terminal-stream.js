@@ -120,10 +120,20 @@ function refreshCards() {
     const blockId = details.dataset.terminalBlock;
     if (blockId && !owners.has(blockId)) renderClock(blockId, details);
   }
+  for (const details of document.querySelectorAll('.tool.status-running[data-tool-started]')) {
+    const start = Number(details.dataset.toolStarted);
+    if (!Number.isFinite(start) || start <= 0) continue;
+    const elapsed = Math.max(0, Date.now() - start);
+    const status = details.querySelector('summary .tool-status');
+    if (status) status.textContent = `Running ${elapsedLabel(elapsed)}`;
+    details.classList.toggle('stuck', elapsed >= STUCK_AFTER_MS);
+  }
 }
 
 function refresh() {
-  const cards = document.querySelectorAll('.terminal-tool.status-running');
+  const cards = document.querySelectorAll(
+    '.terminal-tool.status-running, .tool.status-running[data-tool-started]',
+  );
   if (!streams.size && !cards.length) {
     stopTicker();
     return;
@@ -186,7 +196,8 @@ function replaceState(state) {
   for (const entry of streams.values()) apply(entry);
   queueMicrotask(() => {
     refresh();
-    if (document.querySelector('.terminal-tool.status-running')) ensureTicker();
+    if (document.querySelector('.terminal-tool.status-running, [data-tool-started]'))
+      ensureTicker();
   });
 }
 

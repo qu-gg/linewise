@@ -226,6 +226,62 @@ test('running terminals expose elapsed time, silence and a stuck state', async (
   assert.match(element('.terminal-meta').textContent ?? '', /no output yet/);
 });
 
+test('running browser actions expose elapsed time and a stuck state', async () => {
+  const block = {
+    id: 'browser-1',
+    kind: 'tool',
+    toolName: 'browser',
+    status: 'in_progress',
+    input: '{"action":"click"}',
+    text: '',
+    receivedAt: Date.now() - 62_000,
+  };
+  update(liveState({ turns: [liveTurn({ blocks: [block] })] }));
+  await Promise.resolve();
+  const card = element('.tool[data-tool-status="running"]');
+  assert.match(card.querySelector('.tool-status')!.textContent ?? '', /^Running 1:0\d$/);
+  assert.equal(card.dataset.toolStarted, String(block.receivedAt));
+  assert.equal(card.classList.contains('stuck'), true);
+  update(
+    liveState({
+      turns: [
+        liveTurn({
+          status: 'completed',
+          blocks: [{ ...block, status: 'completed', text: 'clicked' }],
+        }),
+      ],
+    }),
+  );
+  assert.equal(dom.window.document.querySelector('[data-tool-started]'), null);
+  assert.equal(element('.tool[data-tool-status="passed"] .tool-status').textContent, 'Passed');
+});
+
+test('pending tools render cancelled when their turn fails', async () => {
+  update(
+    liveState({
+      turns: [
+        liveTurn({
+          status: 'failed',
+          blocks: [
+            {
+              id: 'browser-pending',
+              kind: 'tool',
+              toolName: 'browser',
+              status: 'pending',
+              input: '{"action":"click"}',
+              text: '',
+              receivedAt: Date.now(),
+            },
+          ],
+        }),
+      ],
+    }),
+  );
+  await Promise.resolve();
+  assert.equal(element('.tool .tool-status').textContent, 'Cancelled');
+  assert.equal(dom.window.document.querySelector('[data-tool-started]'), null);
+});
+
 test('fresh output clears the stuck state and records the last output age', () => {
   update(
     liveState({

@@ -68,7 +68,11 @@ async function describeMatches(locator: Locator, count: number, limit: number): 
   return states.filter((state): state is string => Boolean(state)).join('; ');
 }
 
-async function singleSelector(page: Page, input: BrowserInteraction): Promise<string> {
+async function singleSelector(
+  page: Page,
+  input: BrowserInteraction,
+  allowPassword: boolean,
+): Promise<string> {
   const selector = input.selector;
   if (!selector) throw new Error('Unsupported browser interaction.');
   const locator = page.locator(selector);
@@ -85,7 +89,7 @@ async function singleSelector(page: Page, input: BrowserInteraction): Promise<st
     );
   }
   if ((await locator.getAttribute('type', { timeout: DIAGNOSTIC_TIMEOUT_MS })) === 'password')
-    throw new Error('Password fields are not exposed to browser tools.');
+    if (!allowPassword) throw new Error('Password fields require explicit browser approval.');
   return selector;
 }
 
@@ -135,12 +139,13 @@ export async function interact(
   page: Page,
   input: BrowserInteraction,
   signal?: AbortSignal,
+  allowPassword = false,
 ): Promise<void> {
   if (input.action === 'press' && !input.selector) {
     await page.keyboard.press(input.key);
     return;
   }
-  const locator = page.locator(await singleSelector(page, input));
+  const locator = page.locator(await singleSelector(page, input, allowPassword));
   const timeout = input.timeoutMs ?? DEFAULT_BROWSER_INTERACTION_TIMEOUT_MS;
   try {
     await applyInteraction(locator, input, timeout, signal);

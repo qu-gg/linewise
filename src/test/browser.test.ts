@@ -264,6 +264,25 @@ test('session browser revocation cancels pending approval and rejects late conse
   assert.equal(state.pages.length, 0);
 });
 
+test('owned browser closes a page when an action ignores its timeout', async (context) => {
+  const { state } = engine(context);
+  const browser = new OwnedBrowser({
+    signal: new AbortController().signal,
+    approve: async () => true,
+  });
+  context.after(() => browser.dispose());
+  const { pageId } = JSON.parse(
+    await browser.execute({ action: 'open', url: 'https://example.com' }),
+  );
+  state.hangClick = true;
+  await assert.rejects(
+    browser.execute({ action: 'click', pageId, selector: '#exact', timeoutMs: 100 }),
+    /did not settle within 1100 ms/,
+  );
+  await browser.dispose();
+  assert.equal(state.closed, true);
+});
+
 test('owned browser exercises bounded reads, all permitted interactions, console and four-page ownership', async (context) => {
   const { dom, state } = engine(context);
   const browser = new OwnedBrowser({
@@ -289,7 +308,8 @@ test('owned browser exercises bounded reads, all permitted interactions, console
       ...(action === 'select' ? { values: ['one'] } : {}),
     });
   await assert.rejects(call('click', { selector: '.ambiguous' }), /exactly one/);
-  await assert.rejects(call('fill', { selector: '#password', text: 'refused' }), /Password/);
+  await call('fill', { selector: '#password', text: 'approved-secret' });
+  assert.ok(state.actions.includes('fill:approved-secret'));
   for (const action of ['back', 'forward', 'reload']) await call(action);
   await call('viewport', { width: 420, height: 800 });
   await call('navigate', { url: 'https://example.com/next' });
