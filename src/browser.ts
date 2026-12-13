@@ -3,7 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { interact, navigationTimeout, type BrowserInteraction } from './browser-action.js';
-import { DEFAULT_BROWSER_NAVIGATION_TIMEOUT_MS, browserRequest } from './browser-policy.js';
+import {
+  DEFAULT_BROWSER_INTERACTION_TIMEOUT_MS,
+  DEFAULT_BROWSER_NAVIGATION_TIMEOUT_MS,
+  browserRequest,
+} from './browser-policy.js';
 import type { BrowserPageRequest, BrowserRequest } from './browser-policy.js';
 import { findInPage, pageAccessibility, pageSelection } from './browser-inspect.js';
 import { agentScreenshot, viewImage } from './browser-image.js';
@@ -129,6 +133,35 @@ async function selectorRect(
   } catch {
     return;
   }
+}
+
+const SETTLE_GRACE_MS = 1_000;
+
+function settleBudget(input: BrowserPageRequest): number {
+  const timeout = 'timeoutMs' in input ? input.timeoutMs : undefined;
+  if (['open', 'navigate', 'back', 'forward', 'reload'].includes(input.action))
+    return (timeout ?? DEFAULT_BROWSER_NAVIGATION_TIMEOUT_MS) + SETTLE_GRACE_MS;
+  if (['click', 'hover', 'fill', 'press', 'select'].includes(input.action))
+    return (timeout ?? DEFAULT_BROWSER_INTERACTION_TIMEOUT_MS) + SETTLE_GRACE_MS;
+  return 30_000;
+}
+
+function settleDeadline(
+  input: BrowserPageRequest,
+  expire: (error: Error) => void,
+): { promise: Promise<never>; cancel(): void } {
+  const limit = settleBudget(input);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(
+        `Browser ${input.action} did not settle within ${limit} ms; the owned page was closed.`,
+      );
+      expire(error);
+      reject(error);
+    }, limit);
+  });
+  return { promise, cancel: () => clearTimeout(timer) };
 }
 
 function userKeyChord(input: Extract<BrowserUserAction, { action: 'key' }>): string {
@@ -564,23 +597,38 @@ export class OwnedBrowser {
       }
       signal.throwIfAborted();
       this.assertCurrent();
-      const selector = 'selector' in input ? input.selector : undefined;
-      status = {
-        pageId: page && 'pageId' in input ? input.pageId : undefined,
-        action: input.action,
-        phase: 'start',
-        selector,
-        rect: page ? await selectorRect(page, selector) : undefined,
-      };
-      this.options.action?.(status);
-      const result =
-        input.action === 'open'
-          ? await this.open(input.url, navigationTimeout(input), signal)
-          : JSON.stringify(await this.inspect(page!, input, signal, approved));
-      signal.throwIfAborted();
-      this.assertCurrent();
-      this.options.action?.({ ...status, phase: 'end' });
-      return result;
+      const expiry = new AbortController();
+      const actionSignal = AbortSignal.any([signal, expiry.signal]);
+      const deadline = settleDeadline(input, (error) => {
+        expiry.abort(error);
+        void this.dispose().catch(() => {});
+      });
+      try {
+        return await Promise.race([
+          (async () => {
+            const selector = 'selector' in input ? input.selector : undefined;
+            status = {
+              pageId: page && 'pageId' in input ? input.pageId : undefined,
+              action: input.action,
+              phase: 'start',
+              selector,
+              rect: page ? await selectorRect(page, selector) : undefined,
+            };
+            this.options.action?.(status);
+            const result =
+              input.action === 'open'
+                ? await this.open(input.url, navigationTimeout(input), actionSignal)
+                : JSON.stringify(await this.inspect(page!, input, actionSignal, approved));
+            signal.throwIfAborted();
+            this.assertCurrent();
+            this.options.action?.({ ...status, phase: 'end' });
+            return result;
+          })(),
+          deadline.promise,
+        ]);
+      } finally {
+        deadline.cancel();
+      }
     } catch (error) {
       if (status)
         this.options.action?.({
