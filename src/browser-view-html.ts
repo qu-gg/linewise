@@ -236,6 +236,7 @@ ime.addEventListener('compositionend', (event) => {
   ime.value = '';
 });
 ime.addEventListener('input', (event) => {
+  if (event.inputType === 'insertFromPaste') { ime.value = ''; return; }
   if (composing || event.isComposing) return;
   const text = ime.value;
   ime.value = '';
