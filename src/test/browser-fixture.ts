@@ -68,8 +68,8 @@ function fakeLocator(state: FakeState, selector: string) {
     hover: async () => {
       state.actions.push('hover');
     },
-    fill: async () => {
-      state.actions.push('fill');
+    fill: async (value?: string) => {
+      state.actions.push(`fill:${value ?? ''}`);
     },
     press: async () => {
       state.actions.push('press');

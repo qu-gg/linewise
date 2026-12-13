@@ -213,17 +213,17 @@
       }
     },
     "src/browser.ts": {
-      "reason": "WEB-06 adds the bounded owned-page screencast, pointer/key input, element extraction and action status beside the existing owned-browser authority; the single browser lifecycle file keeps page identity, consent, cleanup and transport together.",
+      "reason": "WEB-06 adds the bounded owned-page screencast, pointer/key input, element extraction and action status beside the existing owned-browser authority; the single browser lifecycle file keeps page identity, consent, cleanup and transport together. Approved interactions may target password fields without exposing their values.",
       "max": {
-        "fileLines": 720,
+        "fileLines": 722,
         "halsteadVolume": 32816.204
       }
     },
     "src/browser.ts::OwnedBrowser.execute#1": {
-      "reason": "WEB-06 executes the existing bounded browser action gate while emitting action status and preserving page/owner/consent checks.",
+      "reason": "WEB-06 executes the existing bounded browser action gate while emitting action status and preserving page/owner/consent checks, including approved password-field interaction.",
       "max": {
         "cyclomatic": 18,
-        "cognitive": 16
+        "cognitive": 17
       }
     },
     "src/browser.ts::OwnedBrowser.interactUser#1": {
