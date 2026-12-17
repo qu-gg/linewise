@@ -373,11 +373,11 @@ export class ChatView {
   }
 
   private async notify(event: AttentionEvent): Promise<void> {
-    const delivery = vscode.workspace
-      .getConfiguration('omp')
-      .get<string>('notifications.delivery', 'auto');
+    const config = vscode.workspace.getConfiguration('omp');
+    const delivery = config.get<string>('notifications.delivery', 'auto');
+    const sound = config.get<boolean>('notifications.sound', false);
     if (this.systemNotify && delivery !== 'workbench') {
-      const result = await this.systemNotify(systemPayload(event.kind));
+      const result = await this.systemNotify(systemPayload(event.kind), { sound });
       if (result === 'delivered') return;
       if (result === 'failed' || delivery === 'system') {
         this.output.appendLine('OMP notification could not be displayed.');

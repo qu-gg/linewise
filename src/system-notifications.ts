@@ -11,9 +11,16 @@ export interface NotificationProcess {
   kill(): boolean;
 }
 
+export interface SystemNotificationOptions {
+  sound?: boolean;
+}
+
 export type NotificationSpawn = (command: string, args: string[]) => NotificationProcess;
 export type SystemDelivery = 'delivered' | 'failed' | 'unsupported';
-export type SystemNotifier = (payload: SystemNotificationPayload) => Promise<SystemDelivery>;
+export type SystemNotifier = (
+  payload: SystemNotificationPayload,
+  options?: SystemNotificationOptions,
+) => Promise<SystemDelivery>;
 
 export const NOTIFICATION_TIMEOUT_MS = 5000;
 
@@ -33,19 +40,13 @@ export function systemPayload(kind: AttentionKind): SystemNotificationPayload {
 export function notificationCommand(
   platform: NodeJS.Platform | string,
   payload: SystemNotificationPayload,
+  options: SystemNotificationOptions = {},
 ): { command: string; args: string[] } | undefined {
   if (platform !== 'linux') return undefined;
-  return {
-    command: 'notify-send',
-    args: [
-      '--app-name=Linewise',
-      '--urgency=normal',
-      '--expire-time=8000',
-      '--',
-      payload.title,
-      payload.body,
-    ],
-  };
+  const args = ['--app-name=Linewise', '--urgency=normal', '--expire-time=8000'];
+  if (options.sound) args.push('--hint=string:sound-name:message-new-instant');
+  args.push('--', payload.title, payload.body);
+  return { command: 'notify-send', args };
 }
 
 export function runNotification(
@@ -86,8 +87,9 @@ export function deliverSystemNotification(
   spawn: NotificationSpawn,
   platform: NodeJS.Platform | string,
   payload: SystemNotificationPayload,
+  options: SystemNotificationOptions = {},
 ): Promise<SystemDelivery> {
-  const command = notificationCommand(platform, payload);
+  const command = notificationCommand(platform, payload, options);
   if (!command) return Promise.resolve('unsupported');
   return runNotification(spawn, command.command, command.args).then((delivered) =>
     delivered ? 'delivered' : 'failed',

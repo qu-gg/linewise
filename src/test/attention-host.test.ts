@@ -3,14 +3,17 @@ import test, { beforeEach } from 'node:test';
 import { register } from 'node:module';
 import { setImmediate as tick } from 'node:timers/promises';
 import { fixture, reset, view, window } from './vscode-fixture.js';
-import type { SystemDelivery } from '../system-notifications.js';
+import type { SystemDelivery, SystemNotificationOptions } from '../system-notifications.js';
 
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
 const vscode = await import('vscode');
 const { ChatView } = await import('../chat-view.js');
 beforeEach(reset);
 function create(
-  systemNotify?: (payload: { title: string; body: string }) => Promise<SystemDelivery>,
+  systemNotify?: (
+    payload: { title: string; body: string },
+    options?: SystemNotificationOptions,
+  ) => Promise<SystemDelivery>,
 ) {
   const state = {
     sessionId: 'owner',
@@ -51,6 +54,24 @@ test('default auto delivery sends one fixed OS notification without a workbench 
   await tick();
   assert.deepEqual(notes, [{ title: 'Linewise', body: 'Need approval' }]);
   assert.deepEqual(shown, []);
+  chat.dispose();
+});
+
+test('sound option is forwarded only when enabled', async (context) => {
+  context.mock.method(window, 'showInformationMessage', async () => undefined);
+  const sounds: (boolean | undefined)[] = [];
+  const { chat, state } = create(async (_payload, options) => {
+    sounds.push(options?.sound);
+    return 'delivered';
+  });
+  state.approval = { id: 'approval' };
+  chat.publish();
+  await tick();
+  fixture.configuration.set('omp.notifications.sound', true);
+  state.question = { id: 'question' };
+  chat.publish();
+  await tick();
+  assert.deepEqual(sounds, [false, true]);
   chat.dispose();
 });
 

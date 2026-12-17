@@ -53,6 +53,32 @@ test('linux uses notify-send with a fixed argument array', () => {
   });
 });
 
+test('sound option adds the fixed freedesktop sound hint', () => {
+  assert.deepEqual(notificationCommand('linux', approval, { sound: true }), {
+    command: 'notify-send',
+    args: [
+      '--app-name=Linewise',
+      '--urgency=normal',
+      '--expire-time=8000',
+      '--hint=string:sound-name:message-new-instant',
+      '--',
+      'Linewise',
+      'Need approval',
+    ],
+  });
+  assert.deepEqual(notificationCommand('linux', approval, { sound: false }), {
+    command: 'notify-send',
+    args: [
+      '--app-name=Linewise',
+      '--urgency=normal',
+      '--expire-time=8000',
+      '--',
+      'Linewise',
+      'Need approval',
+    ],
+  });
+});
+
 test('macOS, Windows and unknown platforms decline system delivery', async () => {
   for (const platform of ['darwin', 'win32', 'freebsd']) {
     assert.equal(notificationCommand(platform, approval), undefined);
