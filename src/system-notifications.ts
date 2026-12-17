@@ -12,7 +12,8 @@ export interface NotificationProcess {
 }
 
 export type NotificationSpawn = (command: string, args: string[]) => NotificationProcess;
-export type SystemNotifier = (payload: SystemNotificationPayload) => Promise<boolean>;
+export type SystemDelivery = 'delivered' | 'failed' | 'unsupported';
+export type SystemNotifier = (payload: SystemNotificationPayload) => Promise<SystemDelivery>;
 
 export const NOTIFICATION_TIMEOUT_MS = 5000;
 
@@ -85,8 +86,10 @@ export function deliverSystemNotification(
   spawn: NotificationSpawn,
   platform: NodeJS.Platform | string,
   payload: SystemNotificationPayload,
-): Promise<boolean> {
+): Promise<SystemDelivery> {
   const command = notificationCommand(platform, payload);
-  if (!command) return Promise.resolve(false);
-  return runNotification(spawn, command.command, command.args);
+  if (!command) return Promise.resolve('unsupported');
+  return runNotification(spawn, command.command, command.args).then((delivered) =>
+    delivered ? 'delivered' : 'failed',
+  );
 }

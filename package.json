@@ -219,11 +219,12 @@
         "omp.notifications.delivery": {
           "type": "string",
           "enum": [
+            "auto",
             "workbench",
             "system"
           ],
-          "default": "workbench",
-          "description": "Deliver attention notifications as VS Code workbench toasts or through the desktop notification service. System delivery is supported on Linux when notify-send is available; macOS and Windows fall back to the workbench toast. OS Do Not Disturb, permission and notification-center settings still apply."
+          "default": "auto",
+          "description": "Deliver attention notifications through desktop notifications on Linux when notify-send is available, or as VS Code workbench toasts. `auto` uses desktop notifications on Linux and workbench toasts on macOS and Windows; `workbench` keeps VS Code toasts; `system` attempts desktop delivery and falls back to the workbench toast. OS Do Not Disturb, permission and notification-center settings still apply."
         },
         "omp.notifications.approval": {
           "type": "boolean",

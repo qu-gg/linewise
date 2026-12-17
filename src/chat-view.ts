@@ -375,10 +375,13 @@ export class ChatView {
   private async notify(event: AttentionEvent): Promise<void> {
     const delivery = vscode.workspace
       .getConfiguration('omp')
-      .get<string>('notifications.delivery', 'workbench');
-    if (delivery === 'system' && this.systemNotify) {
-      if (await this.systemNotify(systemPayload(event.kind))) return;
-      this.output.appendLine('OMP notification could not be displayed.');
+      .get<string>('notifications.delivery', 'auto');
+    if (this.systemNotify && delivery !== 'workbench') {
+      const result = await this.systemNotify(systemPayload(event.kind));
+      if (result === 'delivered') return;
+      if (result === 'failed' || delivery === 'system') {
+        this.output.appendLine('OMP notification could not be displayed.');
+      }
     }
     const messages = {
       approval: ['Linewise: Need approval', 'Review Approval'],
