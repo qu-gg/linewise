@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.3
+
+Patch release for Linux OS attention notifications, optional notification sound and automatic workbench toast dismissal. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#230](https://github.com/qu-gg/linewise/pull/230) — fix(notifications): deliver Linux OS notifications by default with optional sound and toast auto-hide
+
+### Changes
+
+- Default `omp.notifications.delivery` to `auto`: Linux uses desktop notifications through `notify-send` when available, while macOS and Windows keep VS Code workbench toasts. Explicit `workbench` and `system` choices remain, and helper failures log one generic line before the workbench fallback.
+- Add opt-in `omp.notifications.sound` for Linux system notifications using the fixed `message-new-instant` freedesktop sound hint; playback depends on the notification daemon and sound theme, and workbench toasts remain silent.
+- Hide pending workbench attention toasts when the window regains focus instead of leaving them until manually dismissed; delivered OS notifications are unchanged.
+
 ## 0.3.2
 
 Patch release for owned-browser safety and cleanup: approved password-field interaction, bounded browser actions, duplicate-paste prevention, and manual removal of archived sessions with historical review records. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
