@@ -117,9 +117,9 @@
       }
     },
     "src/test/vscode-fixture.ts": {
-      "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test. No production test branch is introduced.",
+      "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test; UX-OS adds the window-state listener used by the attention toast auto-hide test. No production test branch is introduced.",
       "max": {
-        "fileLines": 652
+        "fileLines": 658
       }
     },
     "src/test/browser-fixture.ts::fakePage#1": {

@@ -46,6 +46,8 @@ export class ChatView {
   private lastChrome = '';
   private lastHidden = 0;
   private readonly attention = new Attention();
+  private readonly pendingToasts = new Set<number>();
+  private toastSequence = 0;
   readonly approvals = new Approvals(() => this.publish());
   readonly questions = new Questions(() => this.publish());
 
@@ -59,7 +61,17 @@ export class ChatView {
     private readonly currentOwner: () => string = () => 'new',
     private readonly performance?: PerformanceDiagnostics,
     private readonly systemNotify?: SystemNotifier,
-  ) {}
+  ) {
+    this.context.subscriptions.push(
+      vscode.window.onDidChangeWindowState((state) => this.refocus(state)),
+    );
+  }
+
+  private refocus(state: vscode.WindowState): void {
+    if (!state.focused || !this.pendingToasts.size) return;
+    this.pendingToasts.clear();
+    void vscode.commands.executeCommand('notifications.hideToasts');
+  }
 
   requestFileFor(
     owner: string,
@@ -389,7 +401,13 @@ export class ChatView {
       finished: ['Linewise: Session finished', 'Open Session'],
     } as const;
     const [message, action] = messages[event.kind]!;
-    if ((await vscode.window.showInformationMessage(message, action)) !== action) return;
+    const toast = ++this.toastSequence;
+    this.pendingToasts.add(toast);
+    try {
+      if ((await vscode.window.showInformationMessage(message, action)) !== action) return;
+    } finally {
+      this.pendingToasts.delete(toast);
+    }
     if (!this.attention.current(event, this.snapshot())) return;
     await vscode.commands.executeCommand('omp.chat.focus');
     if (!this.attention.current(event, this.snapshot())) return;
@@ -460,6 +478,7 @@ export class ChatView {
   }
 
   dispose(): void {
+    this.pendingToasts.clear();
     this.view = undefined;
     this.focused = false;
     this.approvals.cancel();

@@ -142,6 +142,26 @@ test('workbench delivery never invokes the system notifier', async (context) => 
   chat.dispose();
 });
 
+test('a pending workbench toast is hidden when the window regains focus', async (context) => {
+  fixture.configuration.set('omp.notifications.delivery', 'workbench');
+  context.mock.method(window, 'showInformationMessage', () => new Promise<string>(() => {}));
+  const { chat, state } = create();
+  const hideCalls = () =>
+    fixture.commandCalls.filter((call) => call.id === 'notifications.hideToasts').length;
+  for (const listener of fixture.windowStateListeners) listener({ focused: true });
+  assert.equal(hideCalls(), 0);
+  state.approval = { id: 'approval' };
+  chat.publish();
+  await tick();
+  for (const listener of fixture.windowStateListeners) listener({ focused: false });
+  assert.equal(hideCalls(), 0);
+  for (const listener of fixture.windowStateListeners) listener({ focused: true });
+  assert.equal(hideCalls(), 1);
+  for (const listener of fixture.windowStateListeners) listener({ focused: true });
+  assert.equal(hideCalls(), 1);
+  chat.dispose();
+});
+
 test('native notification actions focus the exact pending request without deciding it or starting a prompt', async (context) => {
   const shown: string[][] = [];
   context.mock.method(window, 'showInformationMessage', async (text: string, action: string) => {
