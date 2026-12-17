@@ -210,6 +210,7 @@ export const fixture = {
   rootListeners: [] as (() => Promise<void>)[],
   editorListeners: [] as (() => void)[],
   trustListeners: [] as (() => void)[],
+  windowStateListeners: [] as ((state: { focused: boolean }) => void)[],
   messageListener: undefined as ((message: unknown) => void) | undefined,
   viewDisposed: undefined as (() => void) | undefined,
   delivery: true as boolean | 'reject',
@@ -253,6 +254,7 @@ export function reset() {
   fixture.rootListeners.length = 0;
   fixture.editorListeners.length = 0;
   fixture.trustListeners.length = 0;
+  fixture.windowStateListeners.length = 0;
   fixture.messageListener = undefined;
   fixture.viewDisposed = undefined;
   fixture.delivery = true;
@@ -574,6 +576,10 @@ export const languages = {
 };
 export const window = {
   registerCustomEditorProvider: disposable,
+  onDidChangeWindowState: (listener: (state: { focused: boolean }) => void) => {
+    fixture.windowStateListeners.push(listener);
+    return disposable();
+  },
   onDidChangeActiveTextEditor: (listener: () => void) => {
     fixture.editorListeners.push(listener);
     return disposable();

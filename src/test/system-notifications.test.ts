@@ -53,6 +53,32 @@ test('linux uses notify-send with a fixed argument array', () => {
   });
 });
 
+test('sound option adds the fixed freedesktop sound hint', () => {
+  assert.deepEqual(notificationCommand('linux', approval, { sound: true }), {
+    command: 'notify-send',
+    args: [
+      '--app-name=Linewise',
+      '--urgency=normal',
+      '--expire-time=8000',
+      '--hint=string:sound-name:message-new-instant',
+      '--',
+      'Linewise',
+      'Need approval',
+    ],
+  });
+  assert.deepEqual(notificationCommand('linux', approval, { sound: false }), {
+    command: 'notify-send',
+    args: [
+      '--app-name=Linewise',
+      '--urgency=normal',
+      '--expire-time=8000',
+      '--',
+      'Linewise',
+      'Need approval',
+    ],
+  });
+});
+
 test('macOS, Windows and unknown platforms decline system delivery', async () => {
   for (const platform of ['darwin', 'win32', 'freebsd']) {
     assert.equal(notificationCommand(platform, approval), undefined);
@@ -61,7 +87,7 @@ test('macOS, Windows and unknown platforms decline system delivery', async () =>
       spawned = true;
       return fakeChild().process;
     };
-    assert.equal(await deliverSystemNotification(spawn, platform, approval), false);
+    assert.equal(await deliverSystemNotification(spawn, platform, approval), 'unsupported');
     assert.equal(spawned, false);
   }
 });
@@ -75,9 +101,16 @@ test('delivery spawns once on Linux and reports the helper result', async () => 
   };
   const delivered = deliverSystemNotification(spawn, 'linux', approval);
   child.emit('close', 0);
-  assert.equal(await delivered, true);
+  assert.equal(await delivered, 'delivered');
   assert.equal(spawned, 1);
   assert.equal(child.killed(), false);
+});
+
+test('a failed Linux helper reports failed delivery', async () => {
+  const child = fakeChild();
+  const delivered = deliverSystemNotification(() => child.process, 'linux', approval);
+  child.emit('close', 2);
+  assert.equal(await delivered, 'failed');
 });
 
 test('a non-zero helper exit is a failed delivery and kills the helper', async () => {
