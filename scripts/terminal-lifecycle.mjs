@@ -71,6 +71,7 @@ async function prepare(directory, scenario) {
       'telemetry.telemetryLevel': 'off',
       'chat.disableAIFeatures': true,
       'omp.notifications.focus': scenario === 'mixed-attention' ? 'always' : 'background',
+      'omp.notifications.delivery': 'workbench',
       'security.workspace.trust.startupPrompt': 'never',
       'workbench.colorTheme':
         scenario === 'privacy-success'

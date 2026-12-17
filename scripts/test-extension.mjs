@@ -183,6 +183,7 @@ await writeFile(
   JSON.stringify({
     ...(originalSettings ? JSON.parse(originalSettings.toString('utf8')) : {}),
     'task.saveBeforeRun': 'never',
+    'omp.notifications.delivery': 'workbench',
     ...(process.env.OMP_EXECUTABLE ? { 'omp.executablePath': process.env.OMP_EXECUTABLE } : {}),
     ...(installed
       ? { 'omp.permissions.defaultMode': 'rules', 'omp.permissions.useDefaultRules': true }
