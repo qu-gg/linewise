@@ -58,6 +58,8 @@ export const DEFAULT_COMPACTION_KEEP_RECENT_TOKENS = -1;
 export const DEFAULT_COMPACTION_RESERVE_TOKENS = -1;
 export const MIN_COMPACTION_LIMIT_TOKENS = 1_000;
 export const MAX_COMPACTION_LIMIT_TOKENS = 1_000_000;
+// OMP defaults compaction.midTurnEnabled to true; Linewise prefers its post-turn check.
+export const COMPACTION_MID_TURN_ENABLED = false;
 
 export interface CompactionPolicy {
   thresholdTokens?: number;
@@ -67,7 +69,7 @@ export interface CompactionPolicy {
 }
 
 export interface CompactionPolicyConfig {
-  compaction: CompactionPolicy;
+  compaction: CompactionPolicy & { midTurnEnabled: boolean };
 }
 
 function wholeInRange(value: unknown, minimum: number, maximum: number): number | undefined {
@@ -86,21 +88,21 @@ export function parseCompactionLimit(value: unknown): number | undefined {
 
 // A fixed token limit outranks the percentage just as OMP applies it; omit the
 // losing knob rather than emitting contradictory policy.
-export function compactionPolicyConfig(
-  policy: CompactionPolicy,
-): CompactionPolicyConfig | undefined {
+export function compactionPolicyConfig(policy: CompactionPolicy): CompactionPolicyConfig {
   const tokens = parseCompactionThreshold(policy.thresholdTokens);
   const percent =
     tokens === undefined ? parseCompactionPercent(policy.thresholdPercent) : undefined;
   const keepRecent = parseCompactionLimit(policy.keepRecentTokens);
   const reserve = parseCompactionLimit(policy.reserveTokens);
-  const compaction = {
-    ...(tokens === undefined ? {} : { thresholdTokens: tokens }),
-    ...(percent === undefined ? {} : { thresholdPercent: percent }),
-    ...(keepRecent === undefined ? {} : { keepRecentTokens: keepRecent }),
-    ...(reserve === undefined ? {} : { reserveTokens: reserve }),
+  return {
+    compaction: {
+      midTurnEnabled: COMPACTION_MID_TURN_ENABLED,
+      ...(tokens === undefined ? {} : { thresholdTokens: tokens }),
+      ...(percent === undefined ? {} : { thresholdPercent: percent }),
+      ...(keepRecent === undefined ? {} : { keepRecentTokens: keepRecent }),
+      ...(reserve === undefined ? {} : { reserveTokens: reserve }),
+    },
   };
-  return Object.keys(compaction).length ? { compaction } : undefined;
 }
 
 export class CompactionPolicyState {

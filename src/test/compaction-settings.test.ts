@@ -108,7 +108,7 @@ test('manifest keeps the threshold machine-scoped with documented presets', asyn
   }
 });
 
-test('compaction policy accepts percentage and recent/reserve budgets without contradictory knobs', () => {
+test('compaction policy disables mid-turn compaction and accepts percentage and recent/reserve budgets without contradictory knobs', () => {
   for (const value of [undefined, 0, 100, 1.5, Number.NaN, '80'])
     assert.equal(parseCompactionPercent(value), undefined, `accepted ${String(value)}`);
   assert.equal(parseCompactionPercent(80), 80);
@@ -116,8 +116,9 @@ test('compaction policy accepts percentage and recent/reserve budgets without co
     assert.equal(parseCompactionLimit(value), undefined, `accepted ${String(value)}`);
   assert.equal(parseCompactionLimit(1000), 1000);
   assert.equal(parseCompactionLimit(1_000_000), 1_000_000);
+  assert.deepEqual(compactionPolicyConfig({}), { compaction: { midTurnEnabled: false } });
   assert.deepEqual(compactionPolicyConfig({ thresholdPercent: 80 }), {
-    compaction: { thresholdPercent: 80 },
+    compaction: { midTurnEnabled: false, thresholdPercent: 80 },
   });
   assert.deepEqual(
     compactionPolicyConfig({
@@ -126,9 +127,18 @@ test('compaction policy accepts percentage and recent/reserve budgets without co
       keepRecentTokens: 32_000,
       reserveTokens: 16_384,
     }),
-    { compaction: { thresholdTokens: 256_000, keepRecentTokens: 32_000, reserveTokens: 16_384 } },
+    {
+      compaction: {
+        midTurnEnabled: false,
+        thresholdTokens: 256_000,
+        keepRecentTokens: 32_000,
+        reserveTokens: 16_384,
+      },
+    },
   );
-  assert.deepEqual(compactionPolicyConfig({ thresholdPercent: 100 }), undefined);
+  assert.deepEqual(compactionPolicyConfig({ thresholdPercent: 100 }), {
+    compaction: { midTurnEnabled: false },
+  });
 });
 
 test('policy state reads every compaction knob from configuration', () => {
