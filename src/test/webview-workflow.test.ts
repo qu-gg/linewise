@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dom, messages, update, element, click, input, turn } from './webview-setup.js';
+import {
+  dom,
+  messages,
+  update,
+  element,
+  click,
+  input,
+  message,
+  turn,
+  viewport,
+} from './webview-setup.js';
 
 test('running composer exposes distinct Queue and Stop controls and queued items are escaped, collapsible and removable', async () => {
   update({
@@ -135,4 +145,108 @@ test('errors use the status banner', () => {
   assert.match(element('.attention').textContent!, /A blocking error/);
   update({ error: '' });
   assert.equal(dom.window.document.querySelector('.attention'), null);
+});
+
+test('background session list patches preserve composer controls and draft', () => {
+  update({
+    configs: [
+      { id: 'model', name: 'Model', value: 'openrouter/model' },
+      {
+        id: 'thinking',
+        name: 'Thinking',
+        value: 'high',
+        options: [
+          { name: 'High', value: 'high' },
+          { name: 'Low', value: 'low' },
+        ],
+      },
+    ],
+    modelRoute: {
+      visible: true,
+      value: 'auto',
+      options: [
+        { name: 'Auto', value: 'auto', label: 'Auto' },
+        { name: 'OpenRouter', value: 'openrouter', label: 'OpenRouter' },
+      ],
+    },
+    sessions: [{ id: 'other', title: 'Other', root: 'file:///workspace', lastActivityAt: 1 }],
+  });
+  input('#prompt', 'draft');
+  const prompt = element<HTMLTextAreaElement>('#prompt');
+  const route = element<HTMLSelectElement>('#model-route');
+  const thinking = element<HTMLSelectElement>('#config-thinking');
+  route.focus();
+  message({
+    type: 'statePatch',
+    state: {
+      chrome: {
+        sessions: [{ id: 'other', title: 'Other', root: 'file:///workspace', lastActivityAt: 2 }],
+      },
+    },
+  });
+  assert.equal(element<HTMLTextAreaElement>('#prompt'), prompt);
+  assert.equal(prompt.value, 'draft');
+  assert.equal(element<HTMLSelectElement>('#model-route'), route);
+  assert.equal(element<HTMLSelectElement>('#config-thinking'), thinking);
+  assert.equal(dom.window.document.activeElement, route);
+});
+
+test('background session list patches preserve the open model picker', () => {
+  update({
+    configs: [{ id: 'model', name: 'Model', value: 'openrouter/model' }],
+    sessions: [{ id: 'other', title: 'Other', root: 'file:///workspace', lastActivityAt: 1 }],
+  });
+  click('pickModel');
+  message({
+    type: 'modelCatalog',
+    groups: [
+      {
+        provider: 'OpenRouter',
+        count: 1,
+        models: [
+          {
+            name: 'Model',
+            value: 'openrouter/model',
+            description: 'openrouter/model',
+          },
+        ],
+      },
+    ],
+    current: 'openrouter/model',
+  });
+  const search = element<HTMLInputElement>('#model-search');
+  search.focus();
+  message({
+    type: 'statePatch',
+    state: {
+      chrome: {
+        sessions: [{ id: 'other', title: 'Other', root: 'file:///workspace', lastActivityAt: 3 }],
+      },
+    },
+  });
+  assert.equal(element<HTMLInputElement>('#model-search'), search);
+  assert.equal(dom.window.document.activeElement, search);
+  search.dispatchEvent(
+    new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+  );
+  assert.equal(dom.window.document.querySelector('#model-search'), null);
+});
+
+test('wide session sidebar updates keep the composer footer attached', () => {
+  viewport(true);
+  update({
+    sessions: [{ id: 'other', title: 'Other', root: 'file:///workspace', lastActivityAt: 1 }],
+  });
+  const prompt = element<HTMLTextAreaElement>('#prompt');
+  message({
+    type: 'statePatch',
+    state: {
+      chrome: {
+        sessions: [{ id: 'other', title: 'Updated', root: 'file:///workspace', lastActivityAt: 2 }],
+      },
+    },
+  });
+  assert.equal(element<HTMLTextAreaElement>('#prompt'), prompt);
+  assert.match(element('.session-sidebar').textContent!, /Updated/);
+  viewport(false);
 });

@@ -238,6 +238,6 @@ export function refreshModelPicker(root) {
   const list = root.querySelector('#model-list');
   if (!list) return;
   list.scrollTop = display.scroll;
-  list.addEventListener('scroll', () => (display.scroll = list.scrollTop), { passive: true });
+  list.onscroll = () => (display.scroll = list.scrollTop);
   root.querySelector('.model-option.active')?.scrollIntoView?.({ block: 'nearest' });
 }

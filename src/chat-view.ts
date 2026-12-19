@@ -332,7 +332,19 @@ export class ChatView {
     turns: SnapshotTurn[],
     hiddenTurns: number,
     changesChanged: boolean,
-  ): { bytes: number; state: Snapshot } {
+  ): { bytes: number; state: Snapshot } | undefined {
+    const baseline: Record<string, unknown> = { ...full };
+    delete baseline.turns;
+    delete baseline.changes;
+    for (const key of ['approval', 'question', 'contextOffer']) baseline[key] ??= null;
+    if (
+      !turns.length &&
+      !this.lastIds.length &&
+      !changesChanged &&
+      hiddenTurns === this.lastHidden &&
+      JSON.stringify(baseline) === this.lastChrome
+    )
+      return;
     this.track(turns, hiddenTurns);
     const state = {
       ...full,
@@ -340,11 +352,7 @@ export class ChatView {
       hiddenTurns,
       ...(changesChanged ? {} : { changes: undefined }),
     };
-    const chrome: Record<string, unknown> = { ...state };
-    delete chrome.turns;
-    delete chrome.hiddenTurns;
-    delete chrome.changes;
-    this.lastChrome = JSON.stringify(chrome);
+    this.lastChrome = JSON.stringify(baseline);
     return { bytes: this.post({ v: 1, type: 'state', state }), state };
   }
 

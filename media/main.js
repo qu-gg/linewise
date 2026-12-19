@@ -22,6 +22,8 @@ import {
   showSessions,
 } from './sessions.js';
 import {
+  applyChatFrame,
+  canPreserveFooter,
   chatFrame,
   followTranscript,
   removeChatSurface,
@@ -146,15 +148,11 @@ function render() {
     percentage,
     expanded,
   });
-  app.innerHTML = chatFrame({
-    wide,
-    header,
-    banner,
-    manager,
-    sidebar,
-    transcript: transcriptSection,
-    footer,
-  });
+  applyChatFrame(
+    app,
+    chatFrame({ wide, header, banner, manager, sidebar, transcript: transcriptSection, footer }),
+    canPreserveFooter(manager, wide, chromeWide),
+  );
   const transcript = document.querySelector('.transcript');
   if (manager) {
     chromeSignature = '';
