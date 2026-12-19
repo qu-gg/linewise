@@ -170,6 +170,13 @@
         "title": "Linewise: Toggle Dictation"
       }
     ],
+    "keybindings": [
+      {
+        "command": "omp.toggleDictation",
+        "key": "ctrl+shift+space",
+        "when": "focusedView != omp.chat"
+      }
+    ],
     "menus": {
       "editor/title": [
         {
@@ -317,6 +324,11 @@
           "default": "",
           "scope": "machine",
           "description": "Absolute directory containing local dictation model files (encoder.onnx, decoder.onnx, joiner.onnx, tokens.txt) for sherpa-onnx streaming Zipformer. Empty uses the default English model that Linewise downloads after explicit confirmation. Local dictation capture currently requires Linux audio inputs and a local workspace host."
+        },
+        "omp.speech.autoSend": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically send the prompt after local dictation finishes and inserts its transcript. Off by default; if the composer cannot send, the transcript remains in the draft."
         },
         "omp.context.compactionThresholdTokens": {
           "type": "number",
