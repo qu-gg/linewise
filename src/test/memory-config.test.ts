@@ -161,3 +161,27 @@ test('setup panel discloses that automatic retain bypasses the approval card', a
   assert.match(panel.webview.html, /Automatic saves bypass the per-write approval card/);
   assert.match(panel.webview.html, /manual memory writes still prompt/i);
 });
+
+test('effective summary keeps an explicit off state instead of reporting unavailable', async (context: TestContext) => {
+  reset();
+  fixture.roots = [workspace];
+  const configured = configurator(context, {
+    connected: true,
+    presentation: {
+      requested: 'off',
+      effective: 'off',
+      source: 'workspace',
+      available: false,
+      tools: { retain: false, recall: false, memoryEdit: false, reflect: false, learn: false },
+    },
+  });
+  await configured.view.show();
+  const panel = configured.panels[0]!;
+  panel.receive({ type: 'ready' });
+  const opened = panel.webview.sent.at(-1) as {
+    state: { effective: string; available: boolean };
+  };
+  assert.equal(opened.state.available, false);
+  assert.match(opened.state.effective, /Effective: off/);
+  assert.doesNotMatch(opened.state.effective, /Unavailable/);
+});

@@ -43,7 +43,12 @@ function automations(settings: { autoRecall?: unknown; autoRetain?: unknown }) {
 
 function effectiveText(presentation: MemoryPresentation | undefined): string {
   if (!presentation) return 'No active session. These settings apply to the next connection.';
-  const state = presentation.available ? presentation.effective : 'Unavailable';
+  const state =
+    presentation.effective === 'off'
+      ? 'off'
+      : presentation.available
+        ? presentation.effective
+        : 'Unavailable';
   const parts = [`Effective: ${state}`, `source: ${presentation.source}`];
   if (presentation.scope) parts.push(`scope: ${presentation.scope}`);
   if (presentation.autoRecall !== undefined)
@@ -125,6 +130,7 @@ export class MemoryConfigurator {
       ...auto,
       effective: effectiveText(this.host.presentation()),
       connected: this.host.connected(),
+      available: this.host.presentation()?.available === true,
     };
   }
 

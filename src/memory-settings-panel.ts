@@ -17,6 +17,7 @@ export interface MemorySettingsPanelState {
   autoRetain: MemoryAuto;
   effective: string;
   connected: boolean;
+  available: boolean;
 }
 
 interface ApplyMessage extends MemorySettingsSelection {
@@ -275,7 +276,10 @@ const memorySettingsHtmlTemplate = `<!doctype html>
       render(message.state);
       apply.disabled = false;
       status.textContent = message.message;
-      openMemories.classList.remove('hidden');
+      openMemories.classList.toggle(
+        'hidden',
+        !(message.state.connected && message.state.available),
+      );
       return;
     }
     if (message?.type === 'cancelled') {
