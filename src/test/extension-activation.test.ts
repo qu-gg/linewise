@@ -15,6 +15,9 @@ test('host activation publishes a CSP-protected view and rejects untrusted sideb
   assert.match(view.webview.html, /script-src 'nonce-/);
   assert.equal(host.status()!.connected, false);
   assert.equal(typeof fixture.commands.get('omp.configureMemory'), 'function');
+  assert.equal(typeof fixture.commands.get('omp.toggleDictation'), 'function');
+  await host.request({ type: 'dictationToggle' });
+  assert.deepEqual(host.status()!.speech, { state: 'idle', text: '' });
   await assert.rejects(
     host.request({ type: 'prompt', text: '/vs-omp-history unsafe' }),
     /sidebar session/,
@@ -209,4 +212,23 @@ test('host recovers from startup without an available model before accepting com
   OmpClient.prototype.start = start;
   await host.request({ type: 'connect' });
   assert.equal(host.status()!.connected, true);
+});
+
+test('host dictation reports download failure through progress and command toggle', async (context) => {
+  const host = await setup(context);
+  const originalFetch = globalThis.fetch;
+  fixture.information = 'Download';
+  globalThis.fetch = (async () => {
+    throw new Error('offline');
+  }) as typeof fetch;
+  try {
+    await assert.rejects(host.request({ type: 'dictationToggle' }), /offline/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(host.status()!.speech?.state, 'idle');
+  assert.ok(fixture.progress.length > 0);
+  fixture.information = undefined;
+  await fixture.commands.get('omp.toggleDictation')!();
+  assert.equal(host.status()!.speech?.state, 'idle');
 });

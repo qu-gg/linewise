@@ -422,6 +422,10 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   showMemories = (): Promise<void> => this.memoryInspector.show();
   configureMemory = (): Promise<void> => this.memoryConfigurator.show();
 
+  toggleDictation(): Promise<void> {
+    return this.view.toggleDictation();
+  }
+
   offerMemorySetup = (): Promise<void> => this.memoryConfigurator.offer();
 
   async preflight(): Promise<void> {
@@ -445,6 +449,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     if (failure?.status === 'rejected') throw failure.reason;
   }
   async dispose(): Promise<void> {
+    await this.view.dispose();
     this.view.chat.dispose();
     this.performance.dispose();
     this.memoryInspector.dispose();
@@ -513,6 +518,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       compactionReserveTokens: undefined,
       canCompact: false,
       canInspectContext: false,
+      speech: this.view.speech.snapshot(),
       browserUrl: '',
       host: this.view.hostLabel(),
       workspace: vscode.workspace.workspaceFolders?.[0]?.name ?? '',
@@ -538,6 +544,7 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
   }
 
   private publish = () => {
+    this.view.syncSpeech();
     this.memoryInspector.revalidate();
     this.view.chat.publish();
   };

@@ -77,7 +77,7 @@ export default {
       severity: 'error',
       from: {
         path: '^(src/|media/)',
-        pathNot: '^src/(acp|extension|terminal|pr-evidence)\\.ts$|^src/test/',
+        pathNot: '^src/(acp|extension|terminal|pr-evidence|microphone)\\.ts$|^src/test/',
       },
       to: { path: '^(node:)?child_process$' },
     },

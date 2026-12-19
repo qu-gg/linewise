@@ -246,7 +246,22 @@ app.addEventListener('input', (event) => {
   const submitButton = document.querySelector('.send');
   if (submitButton) submitButton.disabled = !canSubmit(state, draft);
 });
+function isDictationShortcut(event) {
+  return (
+    event.target.id === 'prompt' &&
+    (event.code === 'Space' || event.key === ' ') &&
+    event.shiftKey &&
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    !event.isComposing
+  );
+}
 app.addEventListener('keydown', (event) => {
+  if (isDictationShortcut(event)) {
+    event.preventDefault();
+    send('dictationToggle');
+    return;
+  }
   if (
     event.target.id === 'history-prompt' &&
     event.key === 'Enter' &&
@@ -351,6 +366,7 @@ function buttonAction(target) {
     closeContext: () => contextAction('closeContext'),
     attachOffer: () => offerAction('attachOffer', target.dataset.id),
     dismissOffer: () => offerAction('dismissOffer', target.dataset.id),
+    dictation: () => send('dictationToggle'),
   };
   const handler = actions[target.dataset.action];
   if (handler) handler();
@@ -513,8 +529,44 @@ function focusAttention(event, nextFrame = true) {
 
 window.addEventListener('focus', () => send('focus', { focused: true }));
 window.addEventListener('blur', () => send('focus', { focused: false }));
+
+function selectionBounds(field, current) {
+  const rawStart = Number.isInteger(field?.selectionStart) ? field.selectionStart : current.length;
+  const rawEnd = Number.isInteger(field?.selectionEnd) ? field.selectionEnd : rawStart;
+  const start = Math.max(0, Math.min(rawStart, current.length));
+  return {
+    start,
+    end: Math.max(start, Math.min(rawEnd, current.length)),
+  };
+}
+
+function insertionSpacing(before, after, clipped) {
+  const lead = before && !/\s$/.test(before) && !/^[.,!?;:]/.test(clipped) ? ' ' : '';
+  const trail = after && !/^\s/.test(after) && !/[.,!?;:]$/.test(clipped) ? ' ' : '';
+  return { lead, trail };
+}
+
+function insertDictation(text, sessionId) {
+  const clipped = String(text ?? '').trim();
+  if (!clipped) return;
+  if ((sessionId ?? 'new') !== (state.sessionId ?? 'new')) return;
+  const field = document.querySelector('#prompt');
+  const current = draft;
+  const { start, end } = selectionBounds(field, current);
+  const before = current.slice(0, start);
+  const after = current.slice(end);
+  const { lead, trail } = insertionSpacing(before, after, clipped);
+  const inserted = `${lead}${clipped}${trail}`;
+  composerEditor.edit(`${before}${inserted}${after}`, before.length + inserted.length);
+  if (!document.hasFocus()) return;
+  const caret = before.length + inserted.length;
+  const updated = document.querySelector('#prompt');
+  updated?.focus({ preventScroll: true });
+  updated?.setSelectionRange(caret, caret);
+}
 const messageActions = {
   editResult,
+  dictation: (data) => insertDictation(data.text, data.sessionId),
   draft: (data) => {
     promptRecall.reset();
     composerEditor.clear();

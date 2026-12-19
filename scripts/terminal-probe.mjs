@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { signalFile } from './native-dialogs.mjs';
+import { copySpeechRuntime } from './speech-runtime.mjs';
 import { copyPtyRuntime } from './pty-runtime.mjs';
 import { copyBrowserRuntime } from './browser-runtime.mjs';
 import { ensureTestDisplay } from './test-display.mjs';
@@ -24,8 +25,11 @@ async function prepare() {
     await mkdir(folder, { recursive: true });
   await copyPtyRuntime();
   await copyBrowserRuntime();
+  await copySpeechRuntime();
   await cp('dist/pty', path.join(extension, 'pty'), { recursive: true });
   await cp('dist/playwright', path.join(extension, 'playwright'), { recursive: true });
+  await cp('dist/sherpa', path.join(extension, 'dist', 'sherpa'), { recursive: true });
+  await cp('dist/speech-worker.cjs', path.join(extension, 'dist', 'speech-worker.cjs'));
   await writeFile(
     path.join(extension, 'package.json'),
     JSON.stringify({

@@ -53,6 +53,7 @@ export function hostSnapshot(view: HostView, state: SnapshotState) {
     compactionKeepRecentTokens: state.limits.policy.value.keepRecentTokens,
     compactionReserveTokens: state.limits.policy.value.reserveTokens,
     canCompact: state.commands.includes('compact'),
+    speech: view.speech.snapshot(),
     canInspectContext: state.commands.includes('context'),
     browserUrl: state.browserUrl,
     host: state.host,

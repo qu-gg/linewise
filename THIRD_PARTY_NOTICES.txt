@@ -40,6 +40,13 @@ Components in the current production bundles:
    The unmodified runtime, LICENSE and NOTICE (including bundled dependency
    licenses) accompany the extension under dist/playwright. No browser binary
    or user profile is redistributed.
+- sherpa-onnx 2.0.4: Apache-2.0
+  Xiaomi Corporation and the next-gen Kaldi team,
+  https://github.com/k2-fsa/sherpa-onnx
+  The unmodified npm WebAssembly runtime accompanies the extension under
+  dist/sherpa. The optional local dictation model is not redistributed; it is
+  downloaded only on explicit user consent under its separate CC-BY-SA 4.0
+  license.
 - shell-quote 1.12.0: MIT
   https://github.com/ljharb/shell-quote
 - ignore 7.0.14: MIT

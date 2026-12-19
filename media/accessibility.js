@@ -80,6 +80,16 @@ function approvalStatus(approval) {
   return approval ? `Approval required: ${approval.title}` : '';
 }
 
+const DICTATION_STATUS = {
+  recording: 'Dictation recording',
+  transcribing: 'Transcribing dictation',
+  starting: 'Starting dictation',
+  downloading: 'Downloading dictation model',
+};
+function dictationStatus(state) {
+  return DICTATION_STATUS[state.speech?.state] ?? '';
+}
+
 function statusText(state) {
   const last = state.turns.at(-1);
   const status = state.connecting
@@ -89,6 +99,7 @@ function statusText(state) {
       : state.connected
         ? 'Ready'
         : 'Disconnected';
+  const dictation = dictationStatus(state);
   return [
     state.session,
     status,
@@ -98,6 +109,7 @@ function statusText(state) {
     `${state.queued?.length ?? 0} queued follow-ups${state.queuePaused ? ', paused' : ''}`,
     `${state.attachments?.length ?? 0} context attachments`,
     approvalStatus(state.approval),
+    dictation,
   ]
     .filter(Boolean)
     .join('. ');

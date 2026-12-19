@@ -164,6 +164,10 @@
       {
         "command": "omp.preparePr",
         "title": "Linewise: Prepare Pull Request"
+      },
+      {
+        "command": "omp.toggleDictation",
+        "title": "Linewise: Toggle Dictation"
       }
     ],
     "menus": {
@@ -307,6 +311,12 @@
           "type": "boolean",
           "default": true,
           "description": "Offer the active editor as optional context beside the composer. File contents are captured only after an explicit click."
+        },
+        "omp.speech.modelPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Absolute directory containing local dictation model files (encoder.onnx, decoder.onnx, joiner.onnx, tokens.txt) for sherpa-onnx streaming Zipformer. Empty uses the default English model that Linewise downloads after explicit confirmation. Local dictation capture currently requires Linux audio inputs and a local workspace host."
         },
         "omp.context.compactionThresholdTokens": {
           "type": "number",
@@ -496,6 +506,7 @@
     "node-pty": "1.1.0",
     "playwright-core": "1.65.1",
     "shell-quote": "1.12.0",
+    "sherpa-onnx": "2.0.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

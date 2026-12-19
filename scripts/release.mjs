@@ -14,6 +14,9 @@ export const profile = 'local-linux-x64-single-root';
 const browserFiles = JSON.parse(
   readFileSync(new URL('../quality/playwright-runtime.json', import.meta.url), 'utf8'),
 ).files;
+const speechFiles = JSON.parse(
+  readFileSync(new URL('../quality/sherpa-runtime.json', import.meta.url), 'utf8'),
+).files;
 const required = [
   'extension/package.json',
   'extension/readme.md',
@@ -23,6 +26,7 @@ const required = [
   'extension/dist/extension.cjs',
   'extension/dist/omp-guard.js',
   'extension/dist/review.js',
+  'extension/dist/speech-worker.cjs',
   'extension/dist/webview/main.js',
   'extension/dist/webview/main.css',
   'extension/dist/webview/inline-review.js',
@@ -35,6 +39,7 @@ const required = [
   'extension.vsixmanifest',
   ...Object.keys(browserFiles).map((name) => `extension/dist/playwright/${name}`),
   ...['runtime.json', ...ptyRuntimeFiles].map((name) => `extension/dist/pty/${name}`),
+  ...Object.keys(speechFiles).map((name) => `extension/dist/sherpa/${name}`),
 ];
 
 const SETI_ICON = /^extension\/dist\/webview\/seti-[\w-]+\.woff$/;
@@ -69,7 +74,7 @@ export function validateEntries(entries) {
     assert.ok((mode & 0o170000) !== 0o120000, 'Package symlinks are forbidden');
     assert.ok(entry.size > 0 && entry.size <= 16 * 1024 * 1024, 'Invalid package entry size');
   }
-  assert.ok(entries.reduce((total, entry) => total + entry.size, 0) <= 32 * 1024 * 1024);
+  assert.ok(entries.reduce((total, entry) => total + entry.size, 0) <= 64 * 1024 * 1024);
 }
 
 function readEntry(zip, entry) {
@@ -103,7 +108,7 @@ function archiveEntries(file) {
             entries.length <= required.length + 2 && entry.uncompressedSize <= 16 * 1024 * 1024,
           );
           assert.ok(
-            entries.reduce((total, current) => total + current.size, 0) <= 32 * 1024 * 1024,
+            entries.reduce((total, current) => total + current.size, 0) <= 64 * 1024 * 1024,
           );
           contents.set(entry.fileName, await readEntry(zip, entry));
           zip.readEntry();
@@ -165,6 +170,15 @@ export async function inspectPackage(file, manifest) {
         .digest('hex'),
       digest,
       `Changed browser runtime: ${name}`,
+    );
+  }
+  for (const [name, digest] of Object.entries(speechFiles)) {
+    assert.equal(
+      createHash('sha256')
+        .update(contents.get(`extension/dist/sherpa/${name}`))
+        .digest('hex'),
+      digest,
+      `Changed speech runtime: ${name}`,
     );
   }
   const packaged = JSON.parse(contents.get('extension/package.json').toString('utf8'));

@@ -197,6 +197,7 @@ export const fixture = {
   clipboard: '',
   outputShown: false,
   approval: undefined as string | undefined,
+  progress: [] as { message?: string; increment?: number }[],
   information: undefined as string | undefined,
   quickPicks: [] as string[],
   quickPick: undefined as string | undefined,
@@ -241,6 +242,7 @@ export function reset() {
   fixture.clipboard = '';
   fixture.outputShown = false;
   fixture.approval = undefined;
+  fixture.progress.length = 0;
   fixture.information = undefined;
   fixture.quickPicks.length = 0;
   fixture.quickPick = undefined;
@@ -547,6 +549,7 @@ export class CancellationTokenSource {
   }
 }
 export const ExtensionMode = { Production: 1, Development: 2, Test: 3 };
+export const ProgressLocation = { SourceControl: 1, Window: 10, Notification: 15 };
 export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3 };
 export class RelativePattern {
   constructor(
@@ -609,6 +612,14 @@ export const window = {
   },
   showInformationMessage: async (..._args: unknown[]): Promise<string | undefined> =>
     fixture.information,
+  withProgress: async (
+    _options: unknown,
+    task: (
+      progress: { report(value: { message?: string; increment?: number }): void },
+      token: CancellationTokenSource['token'],
+    ) => Promise<unknown>,
+  ) =>
+    task({ report: (value) => fixture.progress.push(value) }, new CancellationTokenSource().token),
   showErrorMessage: async (..._args: unknown[]): Promise<string | undefined> => undefined,
   createTerminal: (_options: unknown): unknown => {
     throw new Error('No terminal fixture installed.');
