@@ -15,12 +15,40 @@ import { writeMemoryResponse } from '../memory-client.js';
 import { memoryCommand } from '../memory-protocol.js';
 import { OMP_TESTED_VERSION } from '../omp-version.js';
 
+const branchEntries: Array<{
+  id: string;
+  parentId: string | null;
+  type: string;
+  method?: string;
+  summary?: string;
+  customType?: string;
+  content?: unknown;
+  details?: unknown;
+}> = [];
+if (process.argv.includes('--handoff-fixture'))
+  branchEntries.push({
+    id: 'handoff-compaction',
+    parentId: null,
+    type: 'compaction',
+    method: 'handoff',
+    summary: '## Goal\nFixture handoff.',
+  });
 let history!: Parameters<HistoryApi['registerCommand']>[1]['handler'];
 installHistory({
   registerCommand: (_name, command) => {
     history = command.handler;
   },
   appendEntry: () => {},
+  sendMessage: (message) => {
+    branchEntries.push({
+      id: `seed-${branchEntries.length}`,
+      parentId: branchEntries.at(-1)?.id ?? null,
+      type: 'custom_message',
+      customType: message.customType,
+      content: message.content,
+      details: message.details,
+    });
+  },
 });
 let release = () => {};
 const memoryRow = {
@@ -136,7 +164,7 @@ const app = new AgentApp()
         sessionManager: {
           getSessionId: () => 'durable',
           getLeafId: () => null,
-          getBranch: () => [],
+          getBranch: () => branchEntries,
           getSessionFile: () => path.join(process.env.VS_OMP_ARTIFACTS_ROOT!, 'fixture.jsonl'),
         },
       });

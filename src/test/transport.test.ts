@@ -133,6 +133,15 @@ test('disconnected transport operations fail closed and missing executable does 
   await assert.rejects(current.client.prompt([]), /Start an OMP/);
   await assert.rejects(current.client.setConfig('model', 'value'), /Start an OMP/);
   await assert.rejects(current.client.history(), /unavailable/);
+  await assert.rejects(current.client.handoffSummary(), /unavailable/);
+  await assert.rejects(
+    current.client.seedHandoff('## Goal\nSeed', {
+      fromSessionId: 'source',
+      fromLabel: 'Source',
+      createdAt: 1,
+    }),
+    /unavailable/,
+  );
   await assert.rejects(current.client.memory({ action: 'status' }), /unavailable/);
   await assert.rejects(current.client.clearMemory(), /Start an OMP/);
   await assert.rejects(current.client.fork(), /unavailable/);
@@ -294,4 +303,20 @@ test('writes after an ACP child exits reject without unhandled stream events', a
   await current.client.stop();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(unhandled, []);
+});
+
+test('real ACP transport exchanges handoff summary and hidden seed context', async (context) => {
+  const current = await fixture(context, ['--handoff-fixture']);
+  await current.client.start(current.options);
+  assert.deepEqual(await current.client.handoffSummary(), {
+    entryId: 'handoff-compaction',
+    method: 'handoff',
+    summary: '## Goal\nFixture handoff.',
+  });
+  const seeded = await current.client.seedHandoff('## Goal\nSeed', {
+    fromSessionId: 'source',
+    fromLabel: 'Source',
+    createdAt: 1,
+  });
+  assert.equal(seeded.entries.at(-1)?.type, 'custom_message');
 });

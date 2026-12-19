@@ -73,6 +73,10 @@ export async function setup(context: TestContext, remote?: RemoteSetup, seed?: u
   transport.onPrompt = async () => {};
   transport.onStart = async () => {};
   transport.onCancel = () => {};
+  transport.handoffSummary = undefined;
+  transport.seedHandoff = undefined;
+  transport.historyAvailable = undefined;
+  transport.history = undefined;
   const directory = await mkdtemp(path.join(os.tmpdir(), 'omp-host-unit-'));
   const localRoot = path.join(directory, 'workspace');
   await mkdir(localRoot);

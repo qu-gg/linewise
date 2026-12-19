@@ -28,10 +28,10 @@
       }
     },
     "src/session-controller.ts": {
-      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate. SES-03 captures the connected identity and focus version so a late connect cannot adopt another session's active id. WEB-09 passes the session-local owned-browser view callback through the session host so agent show can reveal that session's panel. D routes bounded native tool input to the active turn before execution.",
+      "reason": "PERF-01-0/PERF-01-1/PERF-01-4 keeps one live OMP child, its operation gate, prompt/history, route, permission, terminal/browser, approval, grant, follow-up and coalesced publish state together with lazy transcript hydration so sessions cannot share lifecycle or browser ownership; turn validation now survives the bounded post-prompt history handoff and review persistence flushes on operation settlement. MEM-01 stores the session-scoped memory presentation beside that lifecycle state and clears it on connect failure, disconnect and client close. MEM-03 routes scoped status/search/inspect/local/forget/invalidate/clear operations through the pinned live client gate. SES-03 captures the connected identity and focus version so a late connect cannot adopt another session's active id. WEB-09 passes the session-local owned-browser view callback through the session host so agent show can reveal that session's panel. D routes bounded native tool input to the active turn before execution. The configurable native-session budget and OMP handoff seeding stay on the same controller lifecycle so prompt admission, summary retrieval and new-session context transfer share one operation gate.",
       "max": {
-        "fileLines": 800,
-        "halsteadVolume": 37100
+        "fileLines": 909,
+        "halsteadVolume": 41390.923
       }
     },
     "src/inline-review-view.ts::InlineReviewView.snapshot#1": {
@@ -79,17 +79,18 @@
       }
     },
     "src/extension.ts": {
-      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring. WEB-09 wires the agent show callback to the existing owned-browser panel. Local dictation publishes the speech snapshot and syncs warm-worker ownership on host publish.",
+      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring. WEB-09 wires the agent show callback to the existing owned-browser panel. Local dictation publishes the speech snapshot and syncs warm-worker ownership on host publish. Storage handoff orchestration creates, seeds, commits and rolls back the fresh session beside the existing session-owner facade so focus, attachments and permissions stay under one window owner.",
       "max": {
-        "fileLines": 551
+        "fileLines": 675,
+        "halsteadVolume": 36604.582
       }
     },
     "src/state.ts": {
-      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript. Archive spill, state-budget eviction, pinned protection and the total-footprint queue add bounded storage policy beside the existing state index. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions. Local dictation admits the dictationToggle webview action to the same validated message union.",
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript. Archive spill, state-budget eviction, pinned protection and the total-footprint queue add bounded storage policy beside the existing state index. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions. Local dictation admits the dictationToggle webview action to the same validated message union. Native handoff metadata records source lineage and summary size on the persisted session schema.",
       "max": {
-        "fileLines": 770,
-        "halsteadVolume": 43333.757,
-        "halsteadEffort": 5085386.841
+        "fileLines": 781,
+        "halsteadVolume": 44156.687,
+        "halsteadEffort": 5210489.125
       }
     },
     "src/host-view.ts": {
@@ -196,9 +197,9 @@
       }
     },
     "src/acp.ts": {
-      "reason": "MEM-03 adds bounded private memory exchange and clear operations to the existing ACP transport while keeping memory-command ownership, deadlines and response validation beside the history/protocol transport.",
+      "reason": "MEM-03 adds bounded private memory exchange and clear operations to the existing ACP transport while keeping memory-command ownership, deadlines and response validation beside the history/protocol transport. Native handoff summary and hidden-seed exchanges reuse the same private history control and deadline transport.",
       "max": {
-        "fileLines": 528
+        "fileLines": 552
       }
     },
     "media/dock.css": {

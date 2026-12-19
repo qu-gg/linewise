@@ -5,6 +5,7 @@ import { reconcileActiveSession } from './sessions.js';
 import { planSessionRemoval } from './storage.js';
 import { StorageMaintenance, defaultStoragePolicy, retentionCandidates } from './retention.js';
 import { retentionPolicy } from './storage-policy.js';
+import { DEFAULT_NATIVE_SESSION_MIB, nativeSessionBudgetBytes } from './native-session-budget.js';
 import { hostLabel, identifyHost } from './host-identity.js';
 import { assertHostStorage, hostStorageDirectory } from './host-storage.js';
 
@@ -130,6 +131,9 @@ export async function initializeStorage(
     maximumStorageBytes: Math.round(totalMiB * 1024 * 1024),
     archivedRetentionDays: retentionDays,
     autoEvictArchived: config.get<boolean>('autoEvictArchived', true),
+    nativeSessionBytes: nativeSessionBudgetBytes(
+      config.get<number>('maximumNativeSessionMiB', DEFAULT_NATIVE_SESSION_MIB),
+    ),
   };
   let service: StorageMaintenance | undefined;
   let lastReconcile = 0;

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { execFile, spawn } from 'node:child_process';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { safeError } from './acp.js';
@@ -9,7 +10,7 @@ import { HostOperations, type Operation } from './host-operations.js';
 import { registerHostCommands, testSurface } from './host-activation.js';
 import { routeRequest, type RequestHandlers } from './request-router.js';
 import { OpenRouterRoutes } from './model-routes.js';
-import { SessionController } from './session-controller.js';
+import { SessionController, type HandoffDraft } from './session-controller.js';
 import { removeSessionRoots } from './session-roots.js';
 import { PerformanceDiagnostics } from './perf-diagnostics.js';
 import { openIntegratedBrowser } from './integrated-browser.js';
@@ -30,6 +31,7 @@ import {
   sessionPresentation,
 } from './session-presentation.js';
 import type { Attachment, SavedSession, StateStore } from './state.js';
+import type { HandoffSummary } from './history.js';
 import type { PermissionMode } from './terminal-policy.js';
 
 const execute = promisify(execFile);
@@ -220,7 +222,10 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
     return `session-${index}`;
   }
 
-  private createController(saved?: SavedSession): SessionController {
+  private createController(
+    saved?: SavedSession,
+    permissionMode?: PermissionMode,
+  ): SessionController {
     for (const stale of [...this.controllers]) {
       if (!stale.isLive && stale !== this.focusedController && stale.sessionId !== saved?.id)
         this.removeController(stale);
@@ -234,13 +239,14 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       providerCatalog: this.providerCatalog,
       run: execute,
       slot: this.nextSlot(),
-      permissionMode: saved
-        ? this.permissionModes.get(saved.id)
-        : this.current()?.effectivePermissionMode,
+      permissionMode:
+        permissionMode ??
+        (saved ? this.permissionModes.get(saved.id) : this.current()?.effectivePermissionMode),
       focusVersion: () => this.focusCount,
       focused: (focused) => this.setFocused(focused),
       closed: (closed) => this.removeController(closed),
       showBrowser: (controller) => this.browserView.show(controller),
+      continueWithContext: (controller, draft) => this.continueWithContext(controller, draft),
     });
     controller.select(saved);
     this.controllers.push(controller);
@@ -328,6 +334,124 @@ class OmpView extends HostOperations implements vscode.WebviewViewProvider {
       this.publish();
       throw error;
     }
+  }
+
+  private restoreSourceDraft(sourceId: string, text: string): void {
+    if (text && this.store.data.activeSessionId === sourceId)
+      this.view.chat.post({ v: 1, type: 'draft', text });
+  }
+
+  private async prepareHandoffForTransfer(
+    source: SessionController,
+    draft: HandoffDraft,
+  ): Promise<{ sourceId: string; sourceLabel: string; handoff: HandoffSummary }> {
+    const sourceSession = source.session();
+    if (!sourceSession) throw new Error('No active session to continue.');
+    const sourceId = sourceSession.id;
+    const sourceLabel = (sourceSession.title ?? sourceSession.label ?? 'Session').slice(0, 180);
+    try {
+      const handoff = await source.prepareHandoff();
+      return { sourceId, sourceLabel, handoff };
+    } catch (error) {
+      this.restoreSourceDraft(sourceId, draft.text);
+      throw error;
+    }
+  }
+
+  private async commitHandoffSession(
+    controller: SessionController,
+    prepared: Awaited<ReturnType<OmpView['prepareHandoffForTransfer']>>,
+    draft: HandoffDraft,
+    permissionMode: PermissionMode,
+  ): Promise<void> {
+    await controller.connect(true);
+    const newId = controller.sessionId;
+    if (!newId) throw new Error('New session did not return an identifier.');
+    const at = Date.now();
+    await controller.seedHandoff(prepared.handoff.summary, {
+      fromSessionId: prepared.sourceId,
+      fromLabel: prepared.sourceLabel,
+      createdAt: at,
+    });
+    const created = this.store.data.sessions.find((saved) => saved.id === newId);
+    if (!created) throw new Error('New session record is unavailable.');
+    created.handoff = {
+      fromSessionId: prepared.sourceId,
+      fromLabel: prepared.sourceLabel,
+      at,
+      summaryBytes: Buffer.byteLength(prepared.handoff.summary, 'utf8'),
+    };
+    created.label = `${prepared.sourceLabel} (continued)`.slice(0, 200);
+    created.lastActivityAt = at;
+    this.permissionModes.set(newId, permissionMode);
+    await this.view.attachments.set(newId, draft.attachments);
+    if (draft.owner !== newId) this.view.attachments.clear(draft.owner);
+    this.store.data.activeSessionId = newId;
+    await this.store.save();
+    this.publish();
+    if (draft.text) this.view.chat.post({ v: 1, type: 'draft', text: draft.text });
+  }
+
+  private async discardFailedController(controller: SessionController): Promise<void> {
+    if (controller.isLive) await controller.disconnect().catch(() => {});
+    if (this.controllers.includes(controller)) this.removeController(controller);
+  }
+
+  private async removeFailedSession(newId: string): Promise<void> {
+    const created = this.store.data.sessions.find((saved) => saved.id === newId);
+    const createdFile = created?.sessionFile;
+    this.store.data.sessions = this.store.data.sessions.filter((saved) => saved.id !== newId);
+    this.view.attachments.clear(newId);
+    if (createdFile && /^[\w.-]+\.jsonl$/.test(createdFile))
+      await rm(path.join(this.store.directory, 'omp-sessions', createdFile), {
+        force: true,
+      }).catch(() => {});
+    await this.store.save().catch(() => {});
+  }
+
+  private restoreHandoffFocus(
+    previousFocused: SessionController | undefined,
+    previousId: string | undefined,
+    sourceId: string,
+    draftText: string,
+  ): void {
+    if (previousFocused) this.focusedController = previousFocused;
+    this.store.data.activeSessionId = previousFocused?.sessionId ?? previousId;
+    this.browserView.bind(this.focusedController);
+    this.publish();
+    this.restoreSourceDraft(sourceId, draftText);
+  }
+
+  private async rollbackHandoff(
+    controller: SessionController,
+    prepared: Awaited<ReturnType<OmpView['prepareHandoffForTransfer']>>,
+    previousFocused: SessionController | undefined,
+    previousId: string | undefined,
+    draft: HandoffDraft,
+  ): Promise<void> {
+    const newId = controller.sessionId;
+    await this.discardFailedController(controller);
+    if (newId) await this.removeFailedSession(newId);
+    this.restoreHandoffFocus(previousFocused, previousId, prepared.sourceId, draft.text);
+  }
+
+  private async continueWithContext(source: SessionController, draft: HandoffDraft): Promise<void> {
+    await this.perform(async () => {
+      if (this.operation) throw new Error('Wait for the current operation to finish.');
+      const prepared = await this.prepareHandoffForTransfer(source, draft);
+      const previousFocused = this.focusedController;
+      const previousId = this.store.data.activeSessionId;
+      const permissionMode = source.effectivePermissionMode;
+      const controller = this.createController(undefined, permissionMode);
+      this.store.data.activeSessionId = undefined;
+      this.setFocused(controller);
+      try {
+        await this.commitHandoffSession(controller, prepared, draft, permissionMode);
+      } catch (error) {
+        await this.rollbackHandoff(controller, prepared, previousFocused, previousId, draft);
+        throw error;
+      }
+    });
   }
 
   private async resumeSession(saved: SavedSession): Promise<void> {

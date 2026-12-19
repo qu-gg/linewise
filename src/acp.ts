@@ -15,8 +15,18 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import path from 'node:path';
 import { z } from 'zod';
-import { exchangeHistory, historyCommand } from './history.js';
-import type { HistoryOperation, HistorySnapshot } from './history.js';
+import {
+  exchangeHandoffSeed,
+  exchangeHandoffSummary,
+  exchangeHistory,
+  historyCommand,
+} from './history.js';
+import type {
+  HandoffSeedDetails,
+  HandoffSummary,
+  HistoryOperation,
+  HistorySnapshot,
+} from './history.js';
 import { exchangeMemory } from './memory-client.js';
 import type { MemoryOperation } from './memory-client.js';
 import { memoryCommand } from './memory-protocol.js';
@@ -366,6 +376,16 @@ export class OmpClient {
     }
   }
 
+  private historyRequest(sessionId: string, text: string) {
+    return withDeadline('history', this.deadlines.history, (deadline) =>
+      this.connection!.agent.request(
+        'session/prompt',
+        { sessionId, prompt: [{ type: 'text', text }] },
+        deadline,
+      ),
+    );
+  }
+
   async history(
     operation: HistoryOperation = { action: 'inspect' },
     sessionId = this.sessionId,
@@ -375,22 +395,34 @@ export class OmpClient {
     const snapshot = await this.exclusive(() =>
       exchangeHistory(
         this.historyDirectory,
-        (text) =>
-          withDeadline('history', this.deadlines.history, (deadline) =>
-            this.connection!.agent.request(
-              'session/prompt',
-              {
-                sessionId,
-                prompt: [{ type: 'text', text }],
-              },
-              deadline,
-            ),
-          ),
+        (text) => this.historyRequest(sessionId, text),
         operation,
       ),
     );
     if (sessionId === this.sessionId) this.durableSessionId = snapshot.sessionId;
     return snapshot;
+  }
+
+  async handoffSummary(): Promise<HandoffSummary> {
+    if (!this.connected || !this.sessionId || !this.historyAvailable)
+      throw new Error('Native handoff control is unavailable.');
+    return this.exclusive(() =>
+      exchangeHandoffSummary(this.historyDirectory, (text) =>
+        this.historyRequest(this.sessionId!, text),
+      ),
+    );
+  }
+
+  async seedHandoff(summary: string, details: HandoffSeedDetails): Promise<HistorySnapshot> {
+    if (!this.connected || !this.sessionId || !this.historyAvailable)
+      throw new Error('Native handoff seeding is unavailable.');
+    return this.exclusive(() =>
+      exchangeHandoffSeed(
+        this.historyDirectory,
+        (text) => this.historyRequest(this.sessionId!, text),
+        { customType: 'vs-omp-handoff', content: summary, details },
+      ),
+    );
   }
 
   async memory(operation: MemoryOperation): Promise<MemorySuccess> {

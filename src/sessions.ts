@@ -36,6 +36,7 @@ export function dropEmptySession(
     replace.id === activeId ||
     replace.archivedAt !== undefined ||
     replace.historyTransition ||
+    replace.handoff ||
     replace.turns.length > 0 ||
     changes(replace.id) ||
     attachments(replace.id) > 0
@@ -75,7 +76,7 @@ function listedSession(
   totals: ChangeTotals,
   attachments: (sessionId: string) => number,
 ) {
-  const empty = sessionTurnCount(saved) === 0;
+  const empty = sessionTurnCount(saved) === 0 && !saved.handoff;
   const total = totals.get(saved.id) ?? { added: 0, removed: 0 };
   // Archive size is only rendered for archived rows. Live sessions stream
   // mutable turn text, so serializing them here makes every published snapshot

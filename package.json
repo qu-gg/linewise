@@ -442,6 +442,13 @@
           "scope": "machine",
           "markdownDescription": "Absolute token reserve OMP keeps below the compaction trigger. `-1` (default) leaves OMP's reserve policy unchanged. Whole numbers from 1000 to 1000000."
         },
+        "omp.storage.maximumNativeSessionMiB": {
+          "type": "number",
+          "default": 128,
+          "minimum": 32,
+          "maximum": 1024,
+          "description": "Per-session native OMP transcript budget in MiB. Prompts are refused when the active native session file reaches this size; existing history is retained."
+        },
         "omp.storage.maximumTotalMiB": {
           "type": "number",
           "default": 256,

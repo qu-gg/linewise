@@ -3,7 +3,7 @@ import type { SessionNotification } from '@agentclientprotocol/sdk';
 import { turnAttachments } from './context.js';
 import { safeError, type OmpClient } from './acp.js';
 import { finishToolScope } from './cleanup-recovery.js';
-import { assertPromptAllowed } from './history.js';
+import { assertPromptAllowed, type HandoffSeedDetails, type HandoffSummary } from './history.js';
 import type { Attachment, SavedSession, StateStore, Turn } from './state.js';
 import type { HostTools } from './host-tools.js';
 import { setTurnChildren } from './session-children.js';
@@ -39,10 +39,28 @@ import type {
   MemorySuccess,
 } from './memory-protocol.js';
 import { COMPACTION_THRESHOLD_KEY } from './compaction-settings.js';
-import { NativeBudgetNotice } from './native-budget.js';
+import {
+  CONTINUE_IN_NEW_SESSION,
+  EXPORT_SESSION,
+  NEW_SESSION,
+  NativeBudgetNotice,
+} from './native-budget.js';
+import {
+  DEFAULT_NATIVE_SESSION_MIB,
+  nativeSessionBudgetBytes,
+  nativeSessionBudgetTitle,
+} from './native-session-budget.js';
+import { assertNativeBudget, NativeBudgetError } from './storage-files.js';
 import type { PermissionMode } from './terminal-policy.js';
 import { PublishThrottle } from './publish-throttle.js';
 import type { PerformanceDiagnostics } from './perf-diagnostics.js';
+
+export interface HandoffDraft {
+  owner: string;
+  text: string;
+  attachments: Attachment[];
+}
+
 export interface SessionControllerHost {
   view: HostView;
   store: StateStore;
@@ -61,6 +79,7 @@ export interface SessionControllerHost {
   focused(controller: SessionController): void;
   closed(controller: SessionController): void;
   showBrowser(controller: SessionController): Promise<void>;
+  continueWithContext(controller: SessionController, draft: HandoffDraft): Promise<void>;
 }
 
 export class SessionController extends HostOperations {
@@ -416,17 +435,97 @@ export class SessionController extends HostOperations {
     }
   }
 
+  private nativeSessionLimitBytes(): number {
+    return nativeSessionBudgetBytes(
+      vscode.workspace
+        .getConfiguration('omp.storage')
+        .get<number>('maximumNativeSessionMiB', DEFAULT_NATIVE_SESSION_MIB),
+    );
+  }
+
+  private restoreDraft(text: string): void {
+    if (!text) return;
+    if (this.host.view.active()?.id === this.owner())
+      this.host.view.chat.post({ v: 1, type: 'draft', text });
+  }
+
+  private offerNativeBudget(
+    text: string,
+    attached: Attachment[],
+    owner: string,
+    limitBytes: number,
+  ): void {
+    const choices = [
+      ...(this.commands.includes('handoff') ? [CONTINUE_IN_NEW_SESSION] : []),
+      EXPORT_SESSION,
+      NEW_SESSION,
+    ];
+    this.nativeBudget.offer({
+      choose: async () =>
+        vscode.window.showWarningMessage(
+          nativeSessionBudgetTitle(limitBytes),
+          {
+            modal: true,
+            detail:
+              'Existing history is retained. Continue with context in a new session, export this session, or start a new session.',
+          },
+          ...choices,
+        ),
+      continueSession: () =>
+        this.host.continueWithContext(this, { owner, text, attachments: attached }),
+      exportSession: async () => {
+        await vscode.commands.executeCommand('omp.exportSession');
+      },
+      newSession: async () => {
+        await vscode.commands.executeCommand('omp.newSession');
+      },
+      restoreDraft: () => this.restoreDraft(text),
+      log: (line) => this.host.output.appendLine(line),
+    });
+  }
+
+  private async enforceNativeBudget(
+    session: SavedSession,
+    text: string,
+    attached: Attachment[],
+    owner: string,
+  ): Promise<void> {
+    const limitBytes = this.nativeSessionLimitBytes();
+    try {
+      await assertNativeBudget(this.host.store, session.id, limitBytes);
+    } catch (error) {
+      if (error instanceof NativeBudgetError)
+        this.offerNativeBudget(text, attached, owner, limitBytes);
+      throw error;
+    }
+  }
+
+  private requirePromptIdle(): void {
+    if (!this.operation) return;
+    throw new Error(
+      this.operation.kind === 'config'
+        ? 'Finish the current permission or model change before sending a prompt.'
+        : 'Wait for the current operation before sending a prompt.',
+    );
+  }
+
+  private promptNeedsConnection(): boolean {
+    return Boolean(this.modelRoutes.pendingLaunch() || !this.client?.connected || !this.tools);
+  }
+
+  private async connectPromptTarget(): Promise<void> {
+    const launch = this.modelRoutes.pendingLaunch();
+    if (launch) await this.connect(true, undefined, launch);
+    if (!this.client?.connected || !this.tools) await this.connect();
+  }
+
   private async promptNow(
     text: string,
     attach = true,
     originalAttachment?: Attachment | Attachment[],
+    enforceNativeBudget = true,
   ): Promise<void> {
-    if (this.operation)
-      throw new Error(
-        this.operation.kind === 'config'
-          ? 'Finish the current permission or model change before sending a prompt.'
-          : 'Wait for the current operation before sending a prompt.',
-      );
+    this.requirePromptIdle();
     assertPromptAllowed(text);
     const attachmentOwner = this.owner();
     const attached = this.host.view.attachments.capture(
@@ -434,65 +533,46 @@ export class SessionController extends HostOperations {
       originalAttachment,
       attach,
     );
-    const launch = this.modelRoutes.pendingLaunch();
-    if (launch) await this.connect(true, undefined, launch);
-    if (!this.client?.connected || !this.tools) await this.connect();
+    if (this.promptNeedsConnection()) await this.connectPromptTarget();
     const client = this.client!;
     const tools = this.tools!;
     const session = this.session();
     if (!session) throw new Error('No active session.');
     const operation = this.beginOperation('prompt');
-    const abort = new AbortController();
-    this.turnAbort = abort;
-    const current = startTurn(session, text, attached);
-    this.currentTurn = current;
-    if (attach) this.host.view.attachments.clear(attachmentOwner);
-    this.publish();
+    let current: Turn | undefined;
     try {
-      await this.nativeBudget.run(
-        () =>
-          runPrompt({
-            client,
-            tools,
-            store: this.host.store,
-            session,
-            current,
-            attached,
-            attachments: this.host.view.attachments,
-            abort,
-            cwd: vscode.Uri.parse(session.root).fsPath,
-            valid: () => this.turnValid(client, current),
-            release: () => {
-              if (this.currentTurn === current) {
-                this.currentTurn = undefined;
-                this.turnAbort = undefined;
-              }
-            },
-            finishTools: () => this.finishTools(tools),
-            log: (message) => this.host.output.appendLine(message),
-            sendLive: (message) => this.host.view.chat.post(message),
-          }),
-        {
-          choose: () =>
-            vscode.window.showWarningMessage(
-              'OMP native session reached its 32 MB storage budget.',
-              {
-                modal: true,
-                detail:
-                  'Existing history is retained. Compact the conversation, export and start a new session, or remove inactive sessions before continuing.',
-              },
-              'Compact Conversation',
-              'Export Session',
-              'New Session',
-            ),
-          compact: () => this.sessionCommand('compact'),
-          exportSession: () => vscode.commands.executeCommand('omp.exportSession'),
-          newSession: () => vscode.commands.executeCommand('omp.newSession'),
-          log: (line) => this.host.output.appendLine(line),
+      if (enforceNativeBudget)
+        await this.enforceNativeBudget(session, text, attached, attachmentOwner);
+      const abort = new AbortController();
+      this.turnAbort = abort;
+      const turn = startTurn(session, text, attached);
+      current = turn;
+      this.currentTurn = turn;
+      if (attach) this.host.view.attachments.clear(attachmentOwner);
+      this.publish();
+      await runPrompt({
+        client,
+        tools,
+        store: this.host.store,
+        session,
+        current: turn,
+        attached,
+        attachments: this.host.view.attachments,
+        abort,
+        cwd: vscode.Uri.parse(session.root).fsPath,
+        valid: () => this.turnValid(client, turn),
+        release: () => {
+          if (this.currentTurn === turn) {
+            this.currentTurn = undefined;
+            this.turnAbort = undefined;
+          }
         },
-      );
+        finishTools: () => this.finishTools(tools),
+        log: (message) => this.host.output.appendLine(message),
+        sendLive: (message) => this.host.view.chat.post(message),
+      });
     } finally {
-      this.endOperation(operation, current.status);
+      this.endOperation(operation, current?.status);
     }
   }
 
@@ -548,12 +628,41 @@ export class SessionController extends HostOperations {
     this.compacting = command === 'compact';
     this.publish();
     try {
-      await this.promptNow(`/${command}`, false);
+      await this.promptNow(`/${command}`, false, undefined, false);
     } finally {
       this.compacting = false;
       this.publish();
       if (usage) await this.host.store.save();
     }
+  }
+
+  async prepareHandoff(): Promise<HandoffSummary> {
+    const client = this.client;
+    if (!client?.connected || !client.historyAvailable || !this.commands.includes('handoff'))
+      throw new Error('Native handoff is unavailable for this session.');
+    if (this.operation) throw new Error('Wait for the current operation before handing off.');
+    const before = await client.history();
+    const priorCompaction = before.entries.findLast((entry) => entry.type === 'compaction')?.id;
+    this.compacting = true;
+    this.publish();
+    try {
+      await this.promptNow('/handoff', false, undefined, false);
+      const summary = await client.handoffSummary();
+      if (summary.entryId === priorCompaction)
+        throw new Error('OMP did not commit a new handoff summary.');
+      return summary;
+    } finally {
+      this.compacting = false;
+      this.publish();
+    }
+  }
+
+  async seedHandoff(summary: string, details: HandoffSeedDetails): Promise<void> {
+    const client = this.client;
+    if (!client?.connected || !client.historyAvailable)
+      throw new Error('Native handoff seeding is unavailable.');
+    if (this.operation) throw new Error('Wait for the current operation before seeding context.');
+    await client.seedHandoff(summary, details);
   }
 
   async permissions(mode: PermissionMode, confirmed: boolean): Promise<void> {

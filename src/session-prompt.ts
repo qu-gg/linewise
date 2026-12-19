@@ -6,7 +6,6 @@ import type { HostTools } from './host-tools.js';
 import type { HistorySnapshot } from './history.js';
 import type { ContextAttachments } from './context.js';
 import { applyCompactionUsage } from './session-presentation.js';
-import { assertNativeBudget } from './storage-files.js';
 import { TerminalStreamController } from './terminal-stream.js';
 import type { TerminalStreamMessage } from './terminal-stream.js';
 import { markPromptSent } from './stream-metrics.js';
@@ -60,7 +59,8 @@ export function startTurn(session: SavedSession, text: string, attachments: Atta
     attachments,
   };
   session.turns.push(current);
-  if (session.turns.length === 1) session.label = text.replace(/\s+/g, ' ').slice(0, 60);
+  if (session.turns.length === 1 && !session.handoff && !text.trim().startsWith('/'))
+    session.label = text.replace(/\s+/g, ' ').slice(0, 60);
   return current;
 }
 
@@ -104,7 +104,6 @@ export async function runPrompt(run: PromptRun): Promise<void> {
         observeTerminal: (terminal) => live.terminal(terminal),
       },
       async () => {
-        await assertNativeBudget(store, session.id);
         if (client.historyAvailable) before = await client.history();
         await store.save();
         abort.signal.throwIfAborted();

@@ -93,6 +93,8 @@ Attention notifications cover approvals, questions and successful completion. `o
 
 ## Storage
 
+Native OMP session files use a per-session budget controlled by `omp.storage.maximumNativeSessionMiB` (default 128, range 32–1024; the total footprint setting is separate). When an active session reaches it, Linewise refuses the prompt before creating a turn and keeps existing history. **Continue in New Session** asks OMP to generate a handoff summary, starts a fresh session seeded with that summary as hidden model context, and restores the refused prompt and attachments as an unsent draft. The original session, files, pending review and shared memory stay unchanged; **Export Session** and a blank **New Session** remain alternatives. In-place `/compact` does not shrink the native session log.
+
 **Linewise: Inspect Storage** reports bounded current state/native artifact ownership without reading out transcript bodies or starting OMP. Reports can still expose labels and host paths.
 
 Export is sensitive, new-only, private, and not resumable. Delete Session, Apply Retention Plan, and Clean Orphaned Storage require confirmation and protect active/running/review/recovery owners. No automatic sweep or secure-erasure claim is made. Separate memory, exports/backups, and external effects are not removed.

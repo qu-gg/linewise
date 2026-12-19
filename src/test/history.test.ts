@@ -5,20 +5,18 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import installHistory, { exchangeHistory } from '../history.js';
+import installHistory, {
+  exchangeHandoffSeed,
+  exchangeHandoffSummary,
+  exchangeHistory,
+} from '../history.js';
 import type { HistoryApi } from '../history.js';
 
-async function fixture(testContext: TestContext) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'omp-resume-unit-'));
-  const control = path.join(root, 'control');
-  const artifacts = path.join(root, 'sessions');
-  await mkdir(artifacts);
-  const previous = {
-    control: process.env.VS_OMP_HISTORY_DIR,
-    artifacts: process.env.VS_OMP_ARTIFACTS_ROOT,
-  };
-  process.env.VS_OMP_HISTORY_DIR = control;
-  process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
+function cleanupFixture(
+  testContext: TestContext,
+  root: string,
+  previous: { control?: string; artifacts?: string },
+): void {
   testContext.after(async () => {
     for (const [name, value] of [
       ['VS_OMP_HISTORY_DIR', previous.control],
@@ -29,12 +27,50 @@ async function fixture(testContext: TestContext) {
     }
     await rm(root, { recursive: true, force: true });
   });
+}
+
+async function fixture(
+  testContext: TestContext,
+  mode: 'normal' | 'missing' | 'stalled' = 'normal',
+) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'omp-resume-unit-'));
+  const control = path.join(root, 'control');
+  const artifacts = path.join(root, 'sessions');
+  await mkdir(artifacts);
+  const previous = {
+    control: process.env.VS_OMP_HISTORY_DIR,
+    artifacts: process.env.VS_OMP_ARTIFACTS_ROOT,
+  };
+  process.env.VS_OMP_HISTORY_DIR = control;
+  process.env.VS_OMP_ARTIFACTS_ROOT = artifacts;
+  cleanupFixture(testContext, root, previous);
   let handler!: Parameters<HistoryApi['registerCommand']>[1]['handler'];
+  const branch: Parameters<typeof handler>[1]['sessionManager'] extends {
+    getBranch(): infer Result;
+  }
+    ? Result
+    : never = [];
+  const sentMessages: Parameters<NonNullable<HistoryApi['sendMessage']>>[0][] = [];
+  const messageOptions: Parameters<NonNullable<HistoryApi['sendMessage']>>[1][] = [];
+  const sendMessage: NonNullable<HistoryApi['sendMessage']> = (message, options) => {
+    sentMessages.push(message);
+    messageOptions.push(options);
+    if (mode !== 'normal') return;
+    branch.push({
+      id: `seed-${sentMessages.length}`,
+      parentId: branch.at(-1)?.id ?? null,
+      type: 'custom_message',
+      customType: message.customType,
+      content: message.content,
+      details: message.details,
+    });
+  };
   installHistory({
     registerCommand: (_name, command) => {
       handler = command.handler;
     },
     appendEntry: () => {},
+    ...(mode === 'missing' ? {} : { sendMessage }),
   });
   const state = { cancelled: false, switches: [] as string[] };
   const context: Parameters<typeof handler>[1] = {
@@ -48,11 +84,22 @@ async function fixture(testContext: TestContext) {
       getSessionId: () => 'native',
       getSessionFile: () => path.join(artifacts, 'good.jsonl'),
       getLeafId: () => null,
-      getBranch: () => [],
+      getBranch: () => branch,
     },
   };
   const send = async (text: string) => handler(text.split(' ')[1]!, context);
-  return { root, control, artifacts, state, context, handler, send };
+  return {
+    root,
+    control,
+    artifacts,
+    state,
+    context,
+    handler,
+    send,
+    branch,
+    sentMessages,
+    messageOptions,
+  };
 }
 
 test('native usage reports are numeric metadata and unavailable getters cannot disable history controls', async (context) => {
@@ -146,7 +193,10 @@ test('history handler rejects oversized request files before parsing their paylo
   const current = await fixture(context);
   await mkdir(current.control);
   const id = randomUUID();
-  await writeFile(path.join(current.control, `request-${id}.json`), 'x'.repeat(4097));
+  await writeFile(
+    path.join(current.control, `request-${id}.json`),
+    'x'.repeat(2 * 1024 * 1024 + 1),
+  );
   await current.handler(id, current.context);
   const reply = JSON.parse(
     await readFile(path.join(current.control, `response-${id}.json`), 'utf8'),
@@ -190,3 +240,81 @@ for (const refusal of ['cancelled', 'hook-error', 'summary-injection']) {
     assert.equal(current.state.switches.length, 0);
   });
 }
+
+test('handoff summary uses the latest compaction entry on the active branch', async (context) => {
+  const current = await fixture(context);
+  current.branch.push(
+    { id: 'old', parentId: null, type: 'compaction', method: 'handoff', summary: 'old' },
+    {
+      id: 'latest',
+      parentId: 'old',
+      type: 'compaction',
+      method: 'handoff',
+      summary: '## Goal\nLatest summary',
+    },
+  );
+  const summary = await exchangeHandoffSummary(current.control, current.send);
+  assert.deepEqual(summary, {
+    entryId: 'latest',
+    method: 'handoff',
+    summary: '## Goal\nLatest summary',
+  });
+  current.branch.splice(0);
+  await assert.rejects(exchangeHandoffSummary(current.control, current.send), /No handoff summary/);
+});
+
+test('handoff seed sends hidden model context through extension messaging', async (context) => {
+  const current = await fixture(context);
+  const result = await exchangeHandoffSeed(current.control, current.send, {
+    customType: 'vs-omp-handoff',
+    content: '## Goal\nContinue',
+    details: { fromSessionId: 'source', fromLabel: 'Source', createdAt: 100 },
+  });
+  assert.deepEqual(current.messageOptions, [{ triggerTurn: false }]);
+  assert.deepEqual(current.sentMessages, [
+    {
+      customType: 'vs-omp-handoff',
+      content: [{ type: 'text', text: '## Goal\nContinue' }],
+      display: false,
+      details: { fromSessionId: 'source', fromLabel: 'Source', createdAt: 100 },
+    },
+  ]);
+  assert.equal(result.entries.at(-1)?.type, 'custom_message');
+});
+
+test('handoff summary rejects empty and oversized compaction summaries', async (context) => {
+  const current = await fixture(context);
+  current.branch.push({ id: 'empty', parentId: null, type: 'compaction', summary: '   ' });
+  await assert.rejects(exchangeHandoffSummary(current.control, current.send), /No handoff summary/);
+  current.branch.push({
+    id: 'large',
+    parentId: 'empty',
+    type: 'compaction',
+    summary: 'x'.repeat(512 * 1024 + 1),
+  });
+  await assert.rejects(exchangeHandoffSummary(current.control, current.send), /exceeds/);
+});
+
+test('handoff seed refuses missing messaging APIs', async (context) => {
+  const current = await fixture(context, 'missing');
+  await assert.rejects(
+    exchangeHandoffSeed(current.control, current.send, {
+      customType: 'vs-omp-handoff',
+      content: '## Goal\nContinue',
+      details: { fromSessionId: 'source', fromLabel: 'Source', createdAt: 100 },
+    }),
+    /unavailable/,
+  );
+});
+
+test('handoff seed fails when OMP does not retain the custom context', async (context) => {
+  const current = await fixture(context, 'stalled');
+  await assert.rejects(
+    exchangeHandoffSeed(current.control, current.send, {
+      customType: 'vs-omp-handoff',
+      content: '## Goal\nContinue',
+      details: { fromSessionId: 'source', fromLabel: 'Source', createdAt: 100 },
+    }),
+    /did not retain/,
+  );
+});
