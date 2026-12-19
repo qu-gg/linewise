@@ -164,6 +164,16 @@ test('real ACP transport routes structured memory through the private control ex
   await assert.rejects(current.client.memory({ action: 'status' }), /unavailable/);
 });
 
+test('resumed session memory uses the durable OMP session id after file handoff', async (context) => {
+  const current = await fixture(context, ['--durable-memory-session']);
+  await writeFile(path.join(current.options.artifacts, 'fixture.jsonl'), '{}');
+  await current.client.start({ ...current.options, sessionFile: 'fixture.jsonl' });
+  assert.equal(current.client.sessionId, 'native');
+  const status = await current.client.memory({ action: 'status' });
+  assert.equal(status.kind, 'status');
+  assert.equal(status.kind === 'status' ? status.status.backend : '', 'mnemopi');
+});
+
 test('memory clear refuses a non-end-turn stop reason', async (context) => {
   const current = await fixture(context, ['--memory-clear-cancelled']);
   await current.client.start(current.options);

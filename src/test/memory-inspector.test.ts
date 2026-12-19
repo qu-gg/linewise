@@ -147,6 +147,7 @@ test('memory inspector searches, inspects and acts inside one panel', async (con
   panel.receive({ type: 'select', id: item.id });
   await settle();
   assert.deepEqual(calls, ['search:query', `inspect:${item.id}`]);
+  assert.equal(lastState(panel).selectedId, item.id);
   const detail = lastState(panel).detail as { content: string; metadata: Array<[string, string]> };
   assert.equal(detail.content, item.content);
   assert.equal(
@@ -158,11 +159,15 @@ test('memory inspector searches, inspects and acts inside one panel', async (con
   await settle();
   assert.deepEqual(calls, ['search:query', `inspect:${item.id}`, `forget:${item.id}`]);
   assert.match(String(lastState(panel).message), /Memory forgotten/);
+  assert.deepEqual(lastState(panel).items, []);
+  assert.equal(lastState(panel).selectedId, undefined);
+  assert.equal(lastState(panel).detail, undefined);
 });
 
 test('memory inspector opens settings from the panel and closes on identity change', async (context: TestContext) => {
   const panels = installPanels(context, vscode as never);
   let session = 'session-1';
+  let backend = 'mnemopi';
   const inspector = new MemoryInspector({
     ...control(),
     identity: () => ({
@@ -184,6 +189,23 @@ test('memory inspector opens settings from the panel and closes on identity chan
   inspector.revalidate();
   await inspector.show();
   assert.equal(panels.length, 2);
+
+  const changed = new MemoryInspector({
+    ...control(),
+    identity: () => ({
+      owner: 'session-2',
+      sessionId: 'session-2',
+      backend: backend,
+      available: true,
+      connected: true,
+    }),
+  });
+  await changed.show();
+  assert.equal(panels.length, 3);
+  backend = 'local';
+  changed.revalidate();
+  await changed.show();
+  assert.equal(panels.length, 4);
 });
 
 test('memory inspector lists local artifacts and clears from the panel', async (context: TestContext) => {
@@ -221,9 +243,13 @@ test('memory inspector lists local artifacts and clears from the panel', async (
   panel.receive({ type: 'select', id: 'MEMORY.md' });
   await settle();
   assert.match(String((lastState(panel).detail as { subtitle: string }).subtitle), /File-backed/);
+  assert.equal(lastState(panel).selectedId, 'MEMORY.md');
   panel.receive({ type: 'action', action: 'clear' });
   await settle();
   assert.deepEqual(calls, ['files', 'clear']);
+  assert.deepEqual(lastState(panel).items, []);
+  assert.equal(lastState(panel).detail, undefined);
+  assert.equal(lastState(panel).selectedId, undefined);
 });
 
 test('memory inspector reports invalidate failures inside the panel', async (context: TestContext) => {

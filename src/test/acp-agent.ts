@@ -40,7 +40,15 @@ async function answerMemory(text: string): Promise<void> {
   const directory = process.env.VS_OMP_MEMORY_DIR!;
   const request = JSON.parse(
     await readFile(path.join(directory, `memory-request-${id}.json`), 'utf8'),
-  ) as { action: string };
+  ) as { action: string; sessionId?: string };
+  if (process.argv.includes('--durable-memory-session') && request.sessionId !== 'durable') {
+    await writeMemoryResponse(directory, id, {
+      id,
+      ok: false,
+      error: 'Memory request belongs to a stale session.',
+    });
+    return;
+  }
   const status = { backend: 'mnemopi', active: true, writable: true, searchable: true };
   const body =
     request.action === 'status'

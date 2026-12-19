@@ -81,6 +81,27 @@ test('host rejects unsupported memory backends with accurate errors', async (con
   await assert.rejects(host.request({ type: 'connect' }), /Sharpshooter/);
 });
 
+test('explicit workspace policy overrides an unsupported inherited backend', async (context) => {
+  const host = await setup(context);
+  transport.backend = 'hindsight';
+  fixture.configuration.set('omp.memory.policy', 'project');
+  await host.request({ type: 'connect' });
+  const configuration = JSON.parse(
+    await readFile(path.join(host.storage, 'session-config.json'), 'utf8'),
+  );
+  assert.equal(configuration.memory.backend, 'mnemopi');
+  assert.deepEqual(host.status()!.memory, {
+    requested: 'hindsight',
+    effective: 'mnemopi',
+    source: 'workspace',
+    available: true,
+    scope: 'per-project',
+    autoRecall: true,
+    autoRetain: true,
+    tools: { retain: true, recall: true, memoryEdit: true, reflect: false, learn: false },
+  });
+});
+
 test('off is a true disabled state and Linewise never writes OMP configuration', async (context) => {
   const host = await setup(context);
   transport.backend = 'off';

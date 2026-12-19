@@ -123,6 +123,7 @@ export class MemoryInspector {
     this.identity = identity;
     const status = await this.control.status();
     if (!status.active) {
+      this.dispose();
       await vscode.commands.executeCommand('omp.configureMemory');
       return;
     }
@@ -131,7 +132,9 @@ export class MemoryInspector {
       searchable: status.searchable,
       query: '',
       items: [],
+      selectedId: undefined,
     };
+    this.files = undefined;
     if (!status.searchable) {
       this.files = await this.control.files();
       state.items = this.files.map((file) => ({
@@ -153,7 +156,8 @@ export class MemoryInspector {
       !identity.available ||
       !identity.sessionId ||
       identity.sessionId !== this.identity?.sessionId ||
-      identity.owner !== this.identity.owner
+      identity.owner !== this.identity.owner ||
+      identity.backend !== this.identity.backend
     )
       this.dispose();
   }
@@ -200,6 +204,7 @@ export class MemoryInspector {
         query,
         items: items.map(itemPick),
         detail: undefined,
+        selectedId: undefined,
         message: items.length ? '' : 'No memories matched that query.',
       });
     } catch (error) {
@@ -216,12 +221,12 @@ export class MemoryInspector {
       const file = this.files?.find((candidate) => candidate.name === id);
       if (file) {
         this.current = undefined;
-        this.update({ detail: fileContent(file), message: '' });
+        this.update({ detail: fileContent(file), selectedId: id, message: '' });
         return;
       }
       const full = await this.control.inspect(id);
       this.current = full;
-      this.update({ detail: itemContent(full), message: '' });
+      this.update({ detail: itemContent(full), selectedId: id, message: '' });
     } catch (error) {
       this.update({ message: safeError(error) });
     } finally {
@@ -263,7 +268,7 @@ export class MemoryInspector {
     )
       return;
     await this.control.forget(item.id);
-    this.note('Memory forgotten.');
+    this.note('Memory forgotten.', { removedId: item.id });
   }
 
   private async invalidate(item: MemoryItem): Promise<void> {
@@ -275,7 +280,7 @@ export class MemoryInspector {
     )
       return;
     await this.control.invalidate(item.id);
-    this.note('Memory invalidated.');
+    this.note('Memory invalidated.', { removedId: item.id });
   }
 
   private async invalidateWithReplacement(item: MemoryItem): Promise<void> {
@@ -287,25 +292,37 @@ export class MemoryInspector {
     if (replacement === undefined) return;
     if (!(await this.confirm(`Invalidate memory ${item.id}?`, 'Invalidate'))) return;
     await this.control.invalidate(item.id, replacement.trim() || undefined);
-    this.note('Memory invalidated.');
+    this.note('Memory invalidated.', { removedId: item.id });
   }
 
   private async clear(): Promise<void> {
     const status = await this.control.status();
     const scope = status.scope ? ` (${status.scope})` : '';
+    const target = status.scope === 'global' ? 'the shared profile' : 'the active project';
     if (
       !(await this.confirm(
-        `Clear all ${status.backend} memory${scope} for the active project? This permanently deletes the active scoped memory and cannot be undone.`,
+        `Clear all ${status.backend} memory${scope} for ${target}? This permanently deletes the active scoped memory and cannot be undone.`,
         'Clear Memory',
       ))
     )
       return;
     await this.control.clear();
-    this.note('Memory cleared.');
+    this.files = undefined;
+    this.note('Memory cleared.', { cleared: true });
   }
 
-  private note(message: string): void {
-    this.update({ detail: undefined, message });
+  private note(message: string, options: { removedId?: string; cleared?: boolean } = {}): void {
+    this.current = undefined;
+    this.update({
+      detail: undefined,
+      selectedId: undefined,
+      ...(options.cleared
+        ? { items: [] }
+        : options.removedId
+          ? { items: (this.state?.items ?? []).filter((item) => item.id !== options.removedId) }
+          : {}),
+      message,
+    });
     void vscode.window.showInformationMessage(`Linewise memory: ${message}`);
   }
 }

@@ -155,7 +155,10 @@ export class OmpClient {
   private cwd = '';
   historyAvailable = false;
   memoryAvailable = false;
+  // ACP protocol handle. OMP may keep a separate durable session id after
+  // switchSession resume; memory control validates against the durable id.
   sessionId: string | undefined;
+  private durableSessionId: string | undefined;
   configOptions: SessionConfigOption[] = [];
   info: InitializeResponse | undefined;
 
@@ -208,6 +211,7 @@ export class OmpClient {
 
   private async openSession(options: StartOptions, connection: ClientConnection): Promise<void> {
     this.sessionId = options.sessionFile ? undefined : options.sessionId;
+    this.durableSessionId = this.sessionId;
     const result =
       options.sessionId && !options.sessionFile
         ? await withDeadline('session/load', this.deadlines.session, (deadline) =>
@@ -220,8 +224,10 @@ export class OmpClient {
         : await withDeadline('session/new', this.deadlines.session, (deadline) =>
             connection.agent.request('session/new', { cwd: options.cwd, mcpServers: [] }, deadline),
           );
-    if ('sessionId' in result && typeof result.sessionId === 'string')
+    if ('sessionId' in result && typeof result.sessionId === 'string') {
       this.sessionId = result.sessionId;
+      this.durableSessionId = result.sessionId;
+    }
     this.configOptions = result.configOptions ?? [];
   }
 
@@ -314,14 +320,17 @@ export class OmpClient {
           resolve();
         });
       });
-      if (options.sessionFile) {
-        await this.history({ action: 'resume', fileName: options.sessionFile });
-        await this.selectSession(this.sessionId!);
-      }
+      if (options.sessionFile) await this.resumeSessionFile(options.sessionFile);
     } catch (error) {
       await this.stop();
       throw error;
     }
+  }
+
+  private async resumeSessionFile(fileName: string): Promise<void> {
+    const resumed = await this.history({ action: 'resume', fileName });
+    await this.selectSession(this.sessionId!);
+    this.durableSessionId = resumed.sessionId;
   }
 
   async prompt(prompt: ContentBlock[], signal?: AbortSignal) {
@@ -363,7 +372,7 @@ export class OmpClient {
   ): Promise<HistorySnapshot> {
     if (!this.connected || !sessionId || !this.historyAvailable)
       throw new Error('Native history control is unavailable.');
-    return this.exclusive(() =>
+    const snapshot = await this.exclusive(() =>
       exchangeHistory(
         this.historyDirectory,
         (text) =>
@@ -380,6 +389,8 @@ export class OmpClient {
         operation,
       ),
     );
+    if (sessionId === this.sessionId) this.durableSessionId = snapshot.sessionId;
+    return snapshot;
   }
 
   async memory(operation: MemoryOperation): Promise<MemorySuccess> {
@@ -396,7 +407,7 @@ export class OmpClient {
               deadline,
             ),
           ),
-        this.sessionId!,
+        this.durableSessionId ?? this.sessionId!,
         operation,
       ),
     );
@@ -452,6 +463,7 @@ export class OmpClient {
       ),
     );
     this.sessionId = sessionId;
+    this.durableSessionId = sessionId;
     this.configOptions = result.configOptions ?? [];
   }
 
@@ -480,6 +492,7 @@ export class OmpClient {
         this.child = undefined;
         this.connection = undefined;
         this.sessionId = undefined;
+        this.durableSessionId = undefined;
         this.configOptions = [];
         this.historyAvailable = false;
       }

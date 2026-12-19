@@ -66,10 +66,10 @@ function resolveStartupMemory(
   settings: MemorySettings | undefined,
 ): StartupMemory {
   const requested = String(inherited.backend ?? '');
-  const unsupported = memoryBackendError(requested);
+  const resolved = resolveMemoryPolicy(inherited, settings);
+  const unsupported = memoryBackendError(resolved.backend);
   if (unsupported) throw unsupported;
   const fixtureMode = Boolean(fixture);
-  const resolved = resolveMemoryPolicy(inherited, settings);
   const effective = fixtureMode ? 'mnemopi' : resolved.backend;
   const scope = fixtureMode ? 'per-project' : resolved.scope;
   const autoRecall = fixtureMode ? true : resolved.autoRecall;

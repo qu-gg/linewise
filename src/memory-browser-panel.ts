@@ -28,6 +28,7 @@ export interface MemoryBrowserState {
   query: string;
   items: MemoryBrowserItem[];
   detail?: MemoryBrowserDetail;
+  selectedId?: string;
   message?: string;
   busy?: boolean;
 }
@@ -216,7 +217,7 @@ const memoryBrowserHtmlTemplate = `<!doctype html>
     document.getElementById('message').textContent = state.message ?? '';
     document.getElementById('search-row').classList.toggle('hidden', !state.searchable);
     const input = document.getElementById('search');
-    if (state.searchable && document.activeElement !== input && state.query) input.value = state.query;
+    if (state.searchable && document.activeElement !== input) input.value = state.query ?? '';
     const list = document.getElementById('list');
     const detail = document.getElementById('detail');
     const layout = document.getElementById('layout');
@@ -227,7 +228,7 @@ const memoryBrowserHtmlTemplate = `<!doctype html>
     for (const item of state.items) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'item' + (state.detail && state.detail.title === item.label ? ' selected' : '');
+      button.className = 'item' + (state.selectedId === item.id ? ' selected' : '');
       button.append(text('strong', item.label));
       if (item.description) button.append(text('small', item.description));
       button.addEventListener('click', () => vscode.postMessage({ type: 'select', id: item.id }));
