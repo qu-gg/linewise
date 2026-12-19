@@ -17,7 +17,7 @@ test('host activation publishes a CSP-protected view and rejects untrusted sideb
   assert.equal(typeof fixture.commands.get('omp.configureMemory'), 'function');
   assert.equal(typeof fixture.commands.get('omp.toggleDictation'), 'function');
   await host.request({ type: 'dictationToggle' });
-  assert.deepEqual(host.status()!.speech, { state: 'idle', text: '' });
+  assert.deepEqual(host.status()!.speech, { state: 'idle', text: '', autoSend: false });
   await assert.rejects(
     host.request({ type: 'prompt', text: '/vs-omp-history unsafe' }),
     /sidebar session/,
@@ -32,6 +32,15 @@ test('host activation publishes a CSP-protected view and rejects untrusted sideb
   assert.ok(fixture.commandCalls.some((call) => call.id === 'vscode.openFolder'));
   await assert.rejects(host.request({ type: 'attach' }), /No active editor/);
   await assert.rejects(host.request({ type: 'review', id: 'unknown' }), /active session/);
+});
+
+test('host exposes opt-in dictation auto-send policy', async (context) => {
+  const host = await setup(context);
+  assert.equal(host.status()!.speech?.autoSend, false);
+  fixture.configuration.set('omp.speech.autoSend', true);
+  assert.equal(host.status()!.speech?.autoSend, true);
+  await host.request({ type: 'connect' });
+  assert.equal(host.status()!.speech?.autoSend, true);
 });
 
 test('host refuses untrusted, missing and unsupported workspace roots without retaining operation ownership', async (context) => {
@@ -230,5 +239,6 @@ test('host dictation reports download failure through progress and command toggl
   assert.ok(fixture.progress.length > 0);
   fixture.information = undefined;
   await fixture.commands.get('omp.toggleDictation')!();
+  assert.ok(fixture.commandCalls.some((call) => call.id === 'omp.chat.focus'));
   assert.equal(host.status()!.speech?.state, 'idle');
 });
