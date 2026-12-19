@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.4
+
+Feature release adding local microphone dictation with a warm on-device recognizer, and hardening memory inspection, session controls and auto-compaction boundaries. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#232](https://github.com/qu-gg/linewise/pull/232) — fix(memory): harden inspector state and session identity
+- [#233](https://github.com/qu-gg/linewise/pull/233) — fix(compaction): disable mid-turn compaction by default
+- [#234](https://github.com/qu-gg/linewise/pull/234) — fix(sessions): stop background updates from rebuilding composer controls
+- [#235](https://github.com/qu-gg/linewise/pull/235) — feat(dictation): add local speech-to-text with warm worker
+
+### Changes
+
+- Add local microphone dictation for prompts: composer mic button, `Linewise: Toggle Dictation` / `Ctrl+Shift+Space`, live partial text, explicit stop, and caret insertion with one undo step. Audio is processed locally by the bundled `sherpa-onnx` WASM worker and is never uploaded or persisted. The 71 MB Kroko English streaming model downloads only after explicit consent with per-file size/SHA-256 verification and atomic private install, or can be supplied offline through `omp.speech.modelPath`; Linux capture uses `parecord`/`arecord`/`ffmpeg` with process-group cleanup, and one recognizer worker stays warm per extension host.
+- Disable OMP mid-turn auto-compaction in generated per-session configs (`compaction.midTurnEnabled: false`). Auto-compaction now runs at OMP's post-turn boundary instead of between tool-loop steps, while pre-prompt checks, failure recovery and subagent behavior remain OMP-owned.
+- Keep composer controls stable during background session updates: only changed layout regions patch, preserving native selects, draft text, caret position and the open model picker; live session rows no longer repackage archive size on every snapshot.
+- Harden memory inspection and settings: keep inspector selection tied to the active row, clear stale local files after mutations, close/recreate panels when the memory backend changes, preserve explicit `off` status, resolve explicit workspace policy ahead of inherited defaults, and track the durable OMP session id across resume.
+
 ## 0.3.3
 
 Patch release for Linux OS attention notifications, optional notification sound and automatic workbench toast dismissal. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
