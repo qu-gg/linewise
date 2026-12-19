@@ -85,9 +85,9 @@ test('context limit reflects the model cap and restores Max through the setting 
 
   await host.request({ type: 'contextLimit', tokens: -1 });
   assert.equal(fixture.configuration.get('omp.context.compactionThresholdTokens'), -1);
-  assert.equal(
+  assert.deepEqual(
     JSON.parse(await readFile(path.join(host.storage, 'session-config.json'), 'utf8')).compaction,
-    undefined,
+    { midTurnEnabled: false },
   );
   assert.equal(host.status()!.sessionId, 'native-session');
   assert.equal(host.storedState!().sessions.length, 1);
