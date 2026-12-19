@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.5
+
+Patch release adding opt-in dictation auto-send and making the dictation shortcut work across the VS Code window. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#237](https://github.com/qu-gg/linewise/pull/237) — feat(dictation): add opt-in auto-send and global shortcut
+
+### Changes
+
+- Add `omp.speech.autoSend` (off by default): after final dictation insertion, Linewise submits the composed draft through the normal prompt/queue path when the composer can send; otherwise the transcript stays in the draft.
+- Make the dictation shortcut (`Ctrl+Shift+Space` / **Linewise: Toggle Dictation**) work whenever the VS Code window has focus: outside chat it focuses Linewise chat before toggling, and inside chat it works from any focused chat element.
+
 ## 0.3.4
 
 Feature release adding local microphone dictation with a warm on-device recognizer, and hardening memory inspection, session controls and auto-compaction boundaries. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
