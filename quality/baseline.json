@@ -93,10 +93,10 @@
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard. UX-OS injects the system notifier without coupling attention policy to process creation. Archive rows route manual removal through the same window-idle gate and publish the archive byte summary. Local dictation keeps one warm worker per host, wires owner-scoped delivery/error callbacks, and syncs speech state beside the existing host snapshot and dispatch surface.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard. UX-OS injects the system notifier without coupling attention policy to process creation. Archive rows route manual removal through the same window-idle gate and publish the archive byte summary. Local dictation keeps one warm worker per host, wires owner-scoped delivery/error callbacks, and syncs speech state beside the existing host snapshot and dispatch surface. Dictation auto-send exposes its opt-in policy in the shared speech snapshot, and the VS Code dictation command reveals chat before toggling.",
       "max": {
-        "fileLines": 699,
-        "halsteadVolume": 33607.047
+        "fileLines": 707,
+        "halsteadVolume": 33998.254
       }
     },
     "src/host-view.ts::HostView.manageSession#1": {

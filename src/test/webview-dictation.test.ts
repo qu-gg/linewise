@@ -51,9 +51,8 @@ test('composer microphone button toggles dictation and shows escaped live text',
   }
 });
 
-test('composer keyboard shortcut starts and stops dictation without sending a prompt', () => {
+test('composer keyboard shortcut starts and stops dictation from any chat focus without sending a prompt', () => {
   update({ speech: { state: 'idle', text: '' } });
-  const field = element<HTMLTextAreaElement>('#prompt');
   const event = new dom.window.KeyboardEvent('keydown', {
     key: ' ',
     code: 'Space',
@@ -62,7 +61,7 @@ test('composer keyboard shortcut starts and stops dictation without sending a pr
     bubbles: true,
     cancelable: true,
   });
-  field.dispatchEvent(event);
+  element('#composer').dispatchEvent(event);
   assert.equal(event.defaultPrevented, true);
   assert.deepEqual(messages.at(-1), { v: 1, type: 'dictationToggle' });
   assert.equal(
@@ -85,9 +84,45 @@ test('final dictation inserts at the caret with spacing and remains one undo ste
   assert.equal(field.value, 'hello world');
   assert.equal(field.selectionStart, 11);
   assert.equal(remembered.draft, 'hello world');
+  assert.equal(
+    messages.some((entry) => entry.type === 'prompt' || entry.type === 'queuePrompt'),
+    false,
+  );
   assert.equal(undo(), false);
   assert.equal(field.value, 'hello');
   assert.equal(remembered.draft, 'hello');
+});
+
+test('dictation auto-send submits the completed prompt when enabled', () => {
+  update({ sessionId: 'auto-send', speech: { state: 'idle', text: '', autoSend: true } });
+  input('#prompt', 'hello');
+  const field = element<HTMLTextAreaElement>('#prompt');
+  field.setSelectionRange(5, 5);
+  message({ v: 1, type: 'dictation', text: 'world', sessionId: 'auto-send' });
+  assert.deepEqual(messages.at(-1), {
+    v: 1,
+    type: 'prompt',
+    text: 'hello world',
+    sessionId: 'auto-send',
+  });
+  assert.equal(element<HTMLTextAreaElement>('#prompt').value, '');
+  assert.equal(remembered.draft, '');
+});
+
+test('dictation auto-send leaves the draft when the composer cannot send', () => {
+  update({
+    sessionId: 'auto-wait',
+    connecting: true,
+    speech: { state: 'idle', text: '', autoSend: true },
+  });
+  input('#prompt', 'hello');
+  message({ v: 1, type: 'dictation', text: 'world', sessionId: 'auto-wait' });
+  assert.equal(element<HTMLTextAreaElement>('#prompt').value, 'hello world');
+  assert.equal(remembered.draft, 'hello world');
+  assert.equal(
+    messages.some((entry) => entry.type === 'prompt' || entry.type === 'queuePrompt'),
+    false,
+  );
 });
 
 test('dictation replaces selection, inserts mid-text spacing, and ignores another session', () => {

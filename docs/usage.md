@@ -14,7 +14,7 @@ Selecting a model makes it the active model and the default for new sessions in 
 
 ## Local Dictation
 
-The microphone button beside Send starts local dictation, and **Linewise: Toggle Dictation** (or `Ctrl+Shift+Space` while the composer has focus) toggles it from the keyboard. Starting shows live partial text above the composer; stopping finalizes the transcript and inserts it at the caret with one undo step. Dictation never sends the prompt automatically, and switching sessions cancels recording and discards the pending transcript.
+The microphone button beside Send starts local dictation, and **Linewise: Toggle Dictation** (or `Ctrl+Shift+Space`) toggles it from the keyboard whenever the VS Code window has focus; invoking the shortcut outside chat focuses Linewise chat first. Starting shows live partial text above the composer; stopping finalizes the transcript and inserts it at the caret with one undo step. By default dictation never sends the prompt automatically; enable `omp.speech.autoSend` to submit the resulting draft after the final transcript is inserted when the composer can send, leaving the transcript in the draft otherwise. Switching sessions cancels recording and discards the pending transcript.
 
 Audio is processed in memory by a bundled `sherpa-onnx` WebAssembly worker in the extension host and is never uploaded or written to disk. Linux capture uses an available `parecord`, `arecord`, or `ffmpeg` system command on `PATH`; those audio utilities are not bundled. Capture is currently limited to Linux audio inputs on a local workspace host, and Remote-SSH/remote workspaces are refused with an actionable message. The recording indicator remains visible while the microphone is active.
 

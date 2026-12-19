@@ -226,7 +226,15 @@ export class HostView {
     if (this.actions.liveCount() > 0) void this.speech.warm();
   }
 
-  toggleDictation(): Promise<void> {
+  speechPresentation(): ReturnType<LocalSpeech['snapshot']> & { autoSend: boolean } {
+    return {
+      ...this.speech.snapshot(),
+      autoSend: vscode.workspace.getConfiguration('omp').get<boolean>('speech.autoSend', false),
+    };
+  }
+
+  async toggleDictation(): Promise<void> {
+    await vscode.commands.executeCommand('omp.chat.focus');
     return this.speech.toggle();
   }
 
