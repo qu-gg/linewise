@@ -77,13 +77,20 @@ function listedSession(
 ) {
   const empty = sessionTurnCount(saved) === 0;
   const total = totals.get(saved.id) ?? { added: 0, removed: 0 };
+  // Archive size is only rendered for archived rows. Live sessions stream
+  // mutable turn text, so serializing them here makes every published snapshot
+  // unstable and rewrites the active webview chrome.
+  const archiveBytes =
+    saved.archivedAt !== undefined
+      ? (saved.transcript?.bytes ?? Buffer.byteLength(JSON.stringify(saved), 'utf8'))
+      : 0;
   return {
     id: saved.id,
     title: (saved.title ?? (empty ? 'New Session' : saved.label)).slice(0, 200),
     root: saved.root,
     archived: saved.archivedAt !== undefined,
     pinned: saved.pinnedAt !== undefined,
-    archiveBytes: saved.transcript?.bytes ?? Buffer.byteLength(JSON.stringify(saved), 'utf8'),
+    archiveBytes,
     active: data.activeSessionId === saved.id,
     empty,
     titled: saved.title !== undefined,

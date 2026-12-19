@@ -167,6 +167,38 @@ test('concurrent prompts and focus keep turns, Stop and session status isolated'
   assert.equal(two.connected, true);
 });
 
+test('background stream chunks do not republish the focused empty session', async (context) => {
+  const { host, one } = await twoSessions(context);
+  let release!: () => void;
+  one.onPrompt = () => new Promise<void>((resolve) => (release = resolve));
+  one.onCancel = () => release();
+  await host.request({ type: 'resumeSession', id: 'one' });
+  const running = host.request({ type: 'prompt', text: 'background stream' });
+  await waitFor(() => Boolean(release));
+  await host.request({ type: 'resumeSession', id: 'two' });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  fixture.messages.length = 0;
+  await one.handlers.update({
+    sessionId: 'one',
+    update: {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'more background text' },
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.deepEqual(
+    fixture.messages.filter((message) => {
+      const type = (message as { type?: string }).type;
+      return type === 'state' || type === 'statePatch';
+    }),
+    [],
+  );
+  const background = host.storedState!().sessions.find((session) => session.id === 'one')!;
+  assert.match(background.turns.at(-1)!.blocks.at(-1)!.text ?? '', /more background text/);
+  release();
+  await running;
+});
+
 test('permission mode and pending approvals are owned by the focused session', async (context) => {
   const { host, one, two } = await twoSessions(context);
   await host.request({ type: 'permissions', mode: 'yolo', confirmed: true });

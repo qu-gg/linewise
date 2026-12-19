@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectStorage, planSessionRemoval } from '../storage.js';
+import { sessionList } from '../sessions.js';
 import type { SavedSession, StateStore, Turn } from '../state.js';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -315,4 +316,34 @@ test('inspection retains protected session metadata after missing native history
   assert.deepEqual(report.sessions[0].protectedBy, ['active']);
   assert.deepEqual(host.storedState!(), original);
   assert.equal(await readFile(stateFile, 'utf8'), committed);
+});
+
+test('live session archive size ignores streaming turn churn', () => {
+  const data: StateStore['data'] = {
+    version: 1,
+    sessions: [
+      {
+        id: 'live',
+        root: 'file:///workspace',
+        label: 'Live',
+        turns: [
+          {
+            id: 'turn',
+            prompt: 'Prompt',
+            status: 'running',
+            startedAt: 1,
+            blocks: [{ id: 'answer', kind: 'text', text: 'a' }],
+          },
+        ],
+      },
+    ],
+    changes: [],
+  };
+  assert.equal(sessionList(data)[0]!.archiveBytes, 0);
+  data.sessions[0]!.turns[0]!.blocks[0]!.text = 'streaming text that grows';
+  assert.equal(sessionList(data)[0]!.archiveBytes, 0);
+  data.sessions[0]!.archivedAt = 10;
+  assert.ok(sessionList(data)[0]!.archiveBytes > 0);
+  data.sessions[0]!.transcript = { file: `${'a'.repeat(32)}.json`, turns: 1, bytes: 42 };
+  assert.equal(sessionList(data)[0]!.archiveBytes, 42);
 });
