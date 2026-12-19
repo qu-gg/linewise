@@ -49,6 +49,44 @@ function activeEditorOffer(state, { itemButton, escape, icon, working }) {
   return `<span class="context-offer"><button type="button" data-action="attachOffer" data-id="${escape(offer.id)}" aria-label="Add ${label} as Context" title="Add ${label} as Context" ${working() ? 'disabled' : ''}>${icon('file-code')}<span>${label}</span>${icon('add')}</button>${itemButton('dismissOffer', 'close', 'Dismiss Active File', offer.id, working())}</span>`;
 }
 
+const DICTATION_BUSY = {
+  downloading: 'Downloading Dictation Model',
+  starting: 'Starting Dictation',
+  transcribing: 'Transcribing Dictation',
+};
+
+function speechState(state) {
+  return state.speech ?? { state: 'idle', text: '' };
+}
+
+function dictationButton(state, { escape, icon }) {
+  const current = speechState(state).state;
+  const active = current === 'recording';
+  const busyLabel = DICTATION_BUSY[current];
+  if (busyLabel)
+    return `<button type="button" class="icon-button dictation busy" data-action="dictation" aria-label="${escape(busyLabel)}" title="${escape(busyLabel)}" disabled>${icon('loading codicon-modifier-spin')}</button>`;
+  const label = active ? 'Stop Dictation' : 'Start Dictation';
+  const title = active
+    ? 'Stop local dictation (Ctrl+Shift+Space)'
+    : 'Start local dictation (Ctrl+Shift+Space)';
+  return `<button type="button" class="icon-button dictation ${active ? 'recording' : ''}" data-action="dictation" aria-label="${escape(label)}" title="${escape(title)}" aria-pressed="${active}">${icon(active ? 'debug-stop' : 'mic')}</button>`;
+}
+
+function dictationLive(state, { escape, icon }) {
+  const speech = speechState(state);
+  switch (speech.state) {
+    case 'recording':
+      return `<div class="dictation-live" aria-label="Live dictation"><span class="dictation-dot" aria-hidden="true"></span>${icon('mic')}<span>${escape(speech.text || 'Listening…')}</span></div>`;
+    case 'starting':
+      return `<div class="dictation-live" aria-label="Dictation status">${icon('loading codicon-modifier-spin')}<span>Starting local dictation…</span></div>`;
+    case 'transcribing':
+      return `<div class="dictation-live" aria-label="Dictation status">${icon('loading codicon-modifier-spin')}<span>Transcribing…</span></div>`;
+    case 'downloading':
+      return `<div class="dictation-live" aria-label="Dictation status">${icon('cloud-download')}<span>Downloading local dictation model…</span></div>`;
+    default:
+      return '';
+  }
+}
 function sendButton(state, draft, { button, icon }) {
   const label = state.busy ? 'Queue Follow-up' : 'Send';
   const send = `<button class="icon-button send" type="submit" aria-label="${label}" title="${label}" ${canSubmit(state, draft) ? '' : 'disabled'}>${icon(state.busy ? 'add' : 'arrow-up')}</button>`;
@@ -89,5 +127,5 @@ export function composer(state, draft, ui) {
     contextOpen,
     expanded,
   } = ui;
-  return `<footer data-session-owner="${escape(state.sessionId ?? '')}"><div class="chat-dock"><div class="dock-sections">${followUps(state, expanded, ui)}${taskPanel(state, expanded, ui)}${changesPanel()}</div>${approvalCard(state, ui, 'file')}<form id="composer">${attachments(state, ui)}<textarea id="prompt" rows="2" aria-label="Message OMP" placeholder="Describe what to build" title="Paste text or images from the clipboard">${escape(draft)}</textarea><div class="composer-tools">${modelPicker(state, ui)}${modelRoutePicker(state, ui)}<div class="config-controls">${configs(state, ui)}${contextLimit(state, ui)}</div>${sendButton(state, draft, ui)}</div></form></div><div class="statusbar">${sessionStatus(state, ui)}${permissions(state, working(), icon)}${modelRouteNotice(state, ui)}<span class="status-spacer"></span>${button('compact', 'collapse-all', 'Compact Context Now', !state.connected || !state.canCompact || working() ? 'disabled' : '')}${contextToggle(ui, contextOpen)}${contextPanel()}</div>${modelPickerPopover(state, ui)}</footer>`;
+  return `<footer data-session-owner="${escape(state.sessionId ?? '')}"><div class="chat-dock"><div class="dock-sections">${followUps(state, expanded, ui)}${taskPanel(state, expanded, ui)}${changesPanel()}</div>${approvalCard(state, ui, 'file')}<form id="composer">${attachments(state, ui)}${dictationLive(state, ui)}<textarea id="prompt" rows="2" aria-label="Message OMP" placeholder="Describe what to build" title="Paste text or images from the clipboard">${escape(draft)}</textarea><div class="composer-tools">${modelPicker(state, ui)}${modelRoutePicker(state, ui)}<div class="config-controls">${configs(state, ui)}${contextLimit(state, ui)}</div>${dictationButton(state, ui)}${sendButton(state, draft, ui)}</div></form></div><div class="statusbar">${sessionStatus(state, ui)}${permissions(state, working(), icon)}${modelRouteNotice(state, ui)}<span class="status-spacer"></span>${button('compact', 'collapse-all', 'Compact Context Now', !state.connected || !state.canCompact || working() ? 'disabled' : '')}${contextToggle(ui, contextOpen)}${contextPanel()}</div>${modelPickerPopover(state, ui)}</footer>`;
 }

@@ -15,6 +15,7 @@ interface Application {
   showMemories(): Promise<void>;
   configureMemory(): Promise<void>;
   offerMemorySetup(): Promise<void>;
+  toggleDictation(): Promise<void>;
   dispatch(message: unknown): Promise<void>;
 }
 
@@ -71,6 +72,9 @@ export function registerHostCommands(
     ),
     vscode.commands.registerCommand('omp.configureMemory', () =>
       application.perform(() => application.configureMemory()),
+    ),
+    vscode.commands.registerCommand('omp.toggleDictation', () =>
+      application.perform(() => application.toggleDictation()),
     ),
   );
 }

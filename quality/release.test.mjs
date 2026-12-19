@@ -68,6 +68,7 @@ const names = [
   'extension/dist/extension.cjs',
   'extension/dist/omp-guard.js',
   'extension/dist/review.js',
+  'extension/dist/speech-worker.cjs',
   'extension/dist/webview/main.js',
   'extension/dist/webview/main.css',
   'extension/dist/webview/inline-review.js',
@@ -84,6 +85,9 @@ const names = [
     (name) => `extension/dist/playwright/${name}`,
   ),
   ...['runtime.json', ...ptyRuntimeFiles].map((name) => `extension/dist/pty/${name}`),
+  ...Object.keys(JSON.parse(readFileSync('quality/sherpa-runtime.json', 'utf8')).files).map(
+    (name) => `extension/dist/sherpa/${name}`,
+  ),
 ];
 const entries = () => names.map((name) => ({ name, size: 100, externalFileAttributes: 0 }));
 
@@ -424,6 +428,10 @@ async function archiveFixture(context, overrides = {}, packagedManifest = manife
     files[name] = await readFile(
       name.replace('extension/dist/playwright/', 'node_modules/playwright-core/'),
     );
+  for (const name of names.filter((name) => name.startsWith('extension/dist/sherpa/')))
+    files[name] = await readFile(
+      name.replace('extension/dist/sherpa/', 'node_modules/sherpa-onnx/'),
+    );
   for (const name of ['runtime.json', ...ptyRuntimeFiles])
     files[`extension/dist/pty/${name}`] = await readFile(`dist/pty/${name}`);
   Object.assign(files, overrides);
@@ -464,6 +472,7 @@ test('real ZIP inspection refuses changed licenses, inconsistent identity and ex
     { 'extension/dist/pty/build/Release/pty.node': 'changed native runtime' },
     { 'extension/dist/pty/runtime.json': '{"version":"wrong"}' },
     { 'extension/dist/pty/extra.node': 'unapproved native runtime' },
+    { 'extension/dist/sherpa/sherpa-onnx-wasm-nodejs.wasm': 'altered speech runtime' },
   ]) {
     const fixture = await archiveFixture(context, overrides);
     await assert.rejects(inspectPackage(fixture.file, manifest));

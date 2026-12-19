@@ -16,9 +16,15 @@
       }
     },
     "media/main.js": {
-      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint. SES-03 stamps the current session id on prompt, queue and Stop messages so the host cannot infer a target from mutable focus. Fast-turn scroll handling preserves the reader's transcript offset and coalesces streaming patches into the same animation-frame gate.",
+      "reason": "UX-10/PERF-01-1 adds bounded composer undo/redo, composer-selection restoration, coalesced state updates and bounded state patches to the existing single webview entrypoint. SES-03 stamps the current session id on prompt, queue and Stop messages so the host cannot infer a target from mutable focus. Fast-turn scroll handling preserves the reader's transcript offset and coalesces streaming patches into the same animation-frame gate. Local dictation adds the composer microphone button, live status region, keyboard shortcut, and bounded caret insertion beside the same entrypoint.",
       "max": {
-        "fileLines": 546
+        "fileLines": 596
+      }
+    },
+    "quality/release.test.mjs": {
+      "reason": "The release ZIP fixture verifies the bundled sherpa-onnx runtime inventory, its license/notices, and rejection of altered speech weights alongside the existing Playwright and PTY runtime checks.",
+      "max": {
+        "fileLines": 507
       }
     },
     "src/session-controller.ts": {
@@ -73,23 +79,24 @@
       }
     },
     "src/extension.ts": {
-      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring. WEB-09 wires the agent show callback to the existing owned-browser panel.",
+      "reason": "SES-03 routes prompt, queue and Stop requests to their explicit session target and keeps a versioned focus handoff so a late connect completion cannot steal focus. UX-OS adds the Linux notification process adapter and injects it into the host. MEM-04c adds the one-time memory setup offer and panel teardown wiring. WEB-09 wires the agent show callback to the existing owned-browser panel. Local dictation publishes the speech snapshot and syncs warm-worker ownership on host publish.",
       "max": {
-        "fileLines": 544
+        "fileLines": 551
       }
     },
     "src/state.ts": {
-      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript. Archive spill, state-budget eviction, pinned protection and the total-footprint queue add bounded storage policy beside the existing state index. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions.",
+      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript. Archive spill, state-budget eviction, pinned protection and the total-footprint queue add bounded storage policy beside the existing state index. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions. Local dictation admits the dictationToggle webview action to the same validated message union.",
       "max": {
-        "fileLines": 769,
-        "halsteadVolume": 43113.991,
-        "halsteadEffort": 5046958.756
+        "fileLines": 770,
+        "halsteadVolume": 43333.757,
+        "halsteadEffort": 5085386.841
       }
     },
     "src/host-view.ts": {
-      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard. UX-OS injects the system notifier without coupling attention policy to process creation. Archive rows route manual removal through the same window-idle gate and publish the archive byte summary.",
+      "reason": "PERF-01-4 hydrates the selected session before resume and load-older while keeping the host snapshot cache and windowed transcript surface together. SES-02 adds target-specific session change refusals and non-cancelling focus there; review persistence and external-change refreshes are coalesced and flushed on review actions and operation settlement, and workspace-folder changes rebuild the review guard. UX-OS injects the system notifier without coupling attention policy to process creation. Archive rows route manual removal through the same window-idle gate and publish the archive byte summary. Local dictation keeps one warm worker per host, wires owner-scoped delivery/error callbacks, and syncs speech state beside the existing host snapshot and dispatch surface.",
       "max": {
-        "fileLines": 613
+        "fileLines": 699,
+        "halsteadVolume": 33607.047
       }
     },
     "src/host-view.ts::HostView.manageSession#1": {
@@ -117,9 +124,9 @@
       }
     },
     "src/test/vscode-fixture.ts": {
-      "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test; UX-OS adds the window-state listener used by the attention toast auto-hide test. No production test branch is introduced.",
+      "reason": "SSH-01 adds a keyed simulated remote disk, host profiles, symlink canonicalizer, and fake launch recording to the single deterministic fixture; MEM-03 adds the workspace-trust listener used by the memory inspector teardown test; UX-OS adds the window-state listener used by the attention toast auto-hide test. Local dictation adds the progress-location enum and withProgress recorder used by the download-failure host test. No production test branch is introduced.",
       "max": {
-        "fileLines": 658
+        "fileLines": 669
       }
     },
     "src/test/browser-fixture.ts::fakePage#1": {
@@ -135,9 +142,9 @@
       }
     },
     "src/host-view.ts::HostView.dispatch#1": {
-      "reason": "PERF-01-4 routes load-older hydration beside the existing validated local and host actions so one dispatch surface preserves owner checks.",
+      "reason": "PERF-01-4 routes load-older hydration beside the existing validated local and host actions so one dispatch surface preserves owner checks. Local dictation routes the validated dictationToggle message to the owner-scoped speech state machine.",
       "max": {
-        "cyclomatic": 11
+        "cyclomatic": 12
       }
     },
     "src/terminal.ts": {
@@ -260,6 +267,48 @@
       "reason": "WEB-06 coordinates mirror state, page identity, HTML replacement, frame-stream lifecycle and hidden-panel behavior in one editor surface.",
       "max": {
         "cyclomatic": 29
+      }
+    },
+    "src/local-speech.ts::LocalSpeech.warm#1": {
+      "reason": "Local dictation preloads already available models without prompting or downloading while checking host eligibility, warm cache identity, and concurrent engine state.",
+      "max": {
+        "cyclomatic": 20
+      }
+    },
+    "src/local-speech.ts::LocalSpeech.acquireEngine#1": {
+      "reason": "Local dictation acquires or prepares one shared worker, reuses its recognizer across recordings, and replaces stale or failed engine loads atomically.",
+      "max": {
+        "cyclomatic": 11
+      }
+    },
+    "src/local-speech.ts::LocalSpeech.start#1": {
+      "reason": "Local dictation start coordinates host eligibility, model resolution, warm-engine reuse, recorder startup, cancellation generations and owner checks.",
+      "max": {
+        "cyclomatic": 15
+      }
+    },
+    "src/local-speech.ts::LocalSpeech.resolveModel#1": {
+      "reason": "Local dictation model resolution distinguishes configured absolute paths, existing private downloads, explicit consent, cancellable progress, and post-download validation.",
+      "max": {
+        "cyclomatic": 13
+      }
+    },
+    "src/local-speech.ts::LocalSpeech.stop#1": {
+      "reason": "Local dictation stop finalizes recorder and recognizer streams while preserving the warm engine on recoverable failures and discarding it only on worker failure.",
+      "max": {
+        "cyclomatic": 15
+      }
+    },
+    "src/microphone.ts::startCandidate#1": {
+      "reason": "Recorder candidate startup owns one child process, audio/stdout error handling, probe deadline, stderr detail, and stop/cancel process-group cleanup in one lifecycle boundary.",
+      "max": {
+        "functionLines": 156
+      }
+    },
+    "src/microphone.ts::startCandidate.<callback>#1": {
+      "reason": "Recorder candidate promise callback wires child exit/error and stream events to the same bounded startup and cancellation state.",
+      "max": {
+        "functionLines": 148
       }
     }
   },

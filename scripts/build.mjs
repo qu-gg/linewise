@@ -3,9 +3,11 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { copyBrowserRuntime } from './browser-runtime.mjs';
 import { copyPtyRuntime } from './pty-runtime.mjs';
+import { copySpeechRuntime } from './speech-runtime.mjs';
 
 await copyBrowserRuntime();
 await copyPtyRuntime();
+await copySpeechRuntime();
 const browserRuntime = {
   name: 'pinned-browser-runtime',
   setup(builder) {
@@ -23,6 +25,15 @@ const browserRuntime = {
         './' +
         path
           .relative(path.dirname(builder.initialOptions.outfile), 'dist/playwright/index.js')
+          .split(path.sep)
+          .join('/'),
+      external: true,
+    }));
+    builder.onResolve({ filter: /^sherpa-onnx$/ }, () => ({
+      path:
+        './' +
+        path
+          .relative(path.dirname(builder.initialOptions.outfile), 'dist/sherpa/index.js')
           .split(path.sep)
           .join('/'),
       external: true,
@@ -46,6 +57,14 @@ await build({
   format: 'cjs',
   external: ['vscode'],
   sourcemap: true,
+});
+await build({
+  entryPoints: ['src/speech-worker.ts'],
+  outfile: 'dist/speech-worker.cjs',
+  bundle: true,
+  platform: 'node',
+  target: 'node18',
+  format: 'cjs',
 });
 await build({
   entryPoints: ['src/omp-guard.ts'],

@@ -1,0 +1,19 @@
+{
+  "version": "2.0.4",
+  "files": {
+    "README.md": "90423fd64838f5430535c55e457536d9afa19a7b045f5b2104507d64056d21c6",
+    "index.js": "65abded0d4d7335b93e1da6eb574d6409da9e41ec13b934e87b40ede268c15fe",
+    "package.json": "0b8d885d9036e06f9cb9181428bc43701c2d5c6db0c711823d17e1324561d5f9",
+    "sherpa-onnx-asr.js": "191ee3602b62191c8d19a9cfa66d5f3a10f454365fafada3b56ed728d70b1302",
+    "sherpa-onnx-forced-aligner.js": "c7234ff420ccd4c9167e326c70f315f4729f90164e8a2e6bc130cc7161dd6366",
+    "sherpa-onnx-kws.js": "1f136505992ae7b2ae758866869a740670eb0b15fe68ad98e880d24ea6c9f857",
+    "sherpa-onnx-punctuation.js": "c2892f7b0001e3a9a559209e23727e818e29c7baa1ddedd8a2808076252baa3a",
+    "sherpa-onnx-speaker-diarization.js": "6705c427422be9a7cee57b03b8d6216cba15a4c8ac0540e27de85d6ab08e6e72",
+    "sherpa-onnx-speech-enhancement.js": "14fa198906483926b07c36e13be71dcc43da6666b51d87233e0ee385b274b495",
+    "sherpa-onnx-tts.js": "6c08d8528170b27afb5c0a6de3b4ebc0e3510f83717cae983f9f58debf564e0c",
+    "sherpa-onnx-vad.js": "40b7e97523406e882b25f707471af67cba2f57718f7de7178c235a2bb3163568",
+    "sherpa-onnx-wasm-nodejs.js": "677afa67e4d3e7ef32bf11af62b62a73fd966b977bf0a25bf52106f87e1a1d3f",
+    "sherpa-onnx-wasm-nodejs.wasm": "9c3a0caf3091c02b0027c5dfae4253bf9acecee3cd239008a46c0d6afe700b6a",
+    "sherpa-onnx-wave.js": "bb40258584a8eea84d9e9c09e9642ce5e67e4db68fc1522d8610297420052230"
+  }
+}

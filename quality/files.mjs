@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 
 export function sourceFiles() {
-  return [
-    ...globSync(['src/**/*.ts', 'media/*.{js,css}', 'scripts/*.mjs', 'quality/*.mjs', '*.mjs']),
-  ].sort();
+  return globSync(['src/**/*.ts', 'media/*.{js,css}', 'scripts/*.mjs', 'quality/*.mjs', '*.mjs'])
+    .filter((file) => !file.endsWith('.d.ts'))
+    .sort();
 }
 
 export function isProduction(file) {
-  return /^src\/(?!test\/).+\.ts$/.test(file) || /^media\/.+\.js$/.test(file);
+  return (
+    (/^src\/(?!test\/).+\.ts$/.test(file) && !file.endsWith('.d.ts')) ||
+    /^media\/.+\.js$/.test(file)
+  );
 }
 
 export function digest(value) {

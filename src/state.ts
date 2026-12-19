@@ -335,6 +335,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ v: z.literal(1), type: z.literal('permissionSettings') }).strict(),
+  z.object({ v: z.literal(1), type: z.literal('dictationToggle') }).strict(),
   z
     .object({
       v: z.literal(1),

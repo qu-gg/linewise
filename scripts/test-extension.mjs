@@ -120,6 +120,8 @@ async function isolatedExtension(directory) {
     'dist/extension.cjs',
     'dist/omp-guard.js',
     'dist/review.js',
+    'dist/speech-worker.cjs',
+    'dist/sherpa',
     'dist/playwright',
     'dist/pty',
     'dist/webview',

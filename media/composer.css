@@ -81,3 +81,36 @@ footer {
   resize: none;
   overflow-y: auto;
 }
+
+.dictation-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 2px 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dictation-live > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dictation-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--vscode-errorForeground);
+}
+
+.icon-button.dictation.recording {
+  color: var(--vscode-errorForeground);
+}
+
+.icon-button.dictation.recording .codicon {
+  animation: none;
+}

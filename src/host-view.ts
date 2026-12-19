@@ -32,6 +32,10 @@ import {
   parseOmpVersion,
   supportsOmpVersion,
 } from './omp-version.js';
+import { createSherpaSpeechBackend } from './speech-backend.js';
+import { LocalSpeech } from './local-speech.js';
+import { SPEECH_MODEL_DOWNLOAD_DETAIL, SPEECH_MODEL_DOWNLOAD_MESSAGE } from './speech-model.js';
+import { deliverDictation, reportDictationError } from './speech-callbacks.js';
 import { retentionPolicy } from './storage-policy.js';
 import {
   editSession,
@@ -98,6 +102,7 @@ export class HostView {
   readonly attachments: ContextAttachments;
   readonly files: WorkspaceFiles;
   readonly journal: ReviewJournal;
+  readonly speech: LocalSpeech;
   private readonly editor: ReviewEditor;
   private readonly guard: PathGuard;
   private workspaceRoots: string[] = [];
@@ -136,7 +141,7 @@ export class HostView {
       output,
       actions.snapshot,
       (message) => actions.perform(() => this.dispatch(message), !isHousekeepingMessage(message)),
-      () => this.clearGrants(),
+      () => this.resetView(),
       () => this.journal.tempWriteRoot(),
       () => this.owner(),
       actions.performance,
@@ -182,6 +187,86 @@ export class HostView {
           await this.journal.resetProposal(id);
         }),
     });
+    this.speech = this.createSpeech(context);
+  }
+
+  private createSpeech(context: vscode.ExtensionContext): LocalSpeech {
+    const post = this.chat.post.bind(this.chat);
+    const log = this.output.appendLine.bind(this.output);
+    const perform = this.actions.perform.bind(this.actions);
+    return new LocalSpeech({
+      backend: createSherpaSpeechBackend({
+        workerPath: path.join(context.extensionUri.fsPath, 'dist', 'speech-worker.cjs'),
+      }),
+      storageRoot: context.globalStorageUri.fsPath,
+      configuredModel: () =>
+        vscode.workspace.getConfiguration('omp').get<string>('speech.modelPath', ''),
+      owner: () => this.owner(),
+      publish: () => this.chat.publish(),
+      deliver: (owner, text) => deliverDictation(owner, text, this.owner(), post),
+      onError: (error) => reportDictationError(error, log, perform),
+      confirmDownload: async () =>
+        (await vscode.window.showInformationMessage(
+          SPEECH_MODEL_DOWNLOAD_MESSAGE,
+          { modal: true, detail: SPEECH_MODEL_DOWNLOAD_DETAIL },
+          'Download',
+        )) === 'Download',
+      runWithProgress: (title, task, signal) => this.runWithProgress(title, task, signal),
+      remote: () => Boolean(vscode.env.remoteName),
+    });
+  }
+
+  private resetView(): void {
+    this.clearGrants();
+    void this.speech.cancel();
+  }
+
+  syncSpeech(): void {
+    this.speech.ownerChanged(this.owner());
+    if (this.actions.liveCount() > 0) void this.speech.warm();
+  }
+
+  toggleDictation(): Promise<void> {
+    return this.speech.toggle();
+  }
+
+  async dispose(): Promise<void> {
+    await this.speech.dispose();
+  }
+
+  private runWithProgress<Result>(
+    title: string,
+    task: (
+      report: (downloaded: number, total: number) => void,
+      signal: AbortSignal,
+    ) => Promise<Result>,
+    signal?: AbortSignal,
+  ): Promise<Result> {
+    return Promise.resolve(
+      vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title, cancellable: true },
+        async (progress, token) => {
+          const controller = new AbortController();
+          const cancel = () => controller.abort();
+          token.onCancellationRequested(cancel);
+          signal?.addEventListener('abort', cancel, { once: true });
+          if (signal?.aborted) controller.abort();
+          let last = 0;
+          try {
+            return await task((downloaded, total) => {
+              const percent = total > 0 ? Math.min(100, Math.floor((downloaded / total) * 100)) : 0;
+              progress.report({
+                message: `${percent}% (${(downloaded / 1_048_576).toFixed(1)} / ${(total / 1_048_576).toFixed(1)} MB)`,
+                increment: percent - last,
+              });
+              last = percent;
+            }, controller.signal);
+          } finally {
+            signal?.removeEventListener('abort', cancel);
+          }
+        },
+      ),
+    );
   }
   async initialize(): Promise<void> {
     await this.journal.refresh();
@@ -492,6 +577,7 @@ export class HostView {
 
   async dispatch(message: unknown): Promise<void> {
     const request = this.validatedRequest(message);
+    if (request.type === 'dictationToggle') return this.speech.toggle();
     if (isSessionRequest(request)) return this.manageSession(request);
     if (request.type === 'attachOffer' || request.type === 'dismissOffer')
       return this.contextOffer({ type: request.type, id: request.id });
