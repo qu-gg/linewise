@@ -12,7 +12,7 @@ import {
   scanArtifacts,
   writePrivateExport,
 } from './storage-files.js';
-import type { SavedSession, StateStore } from './state.js';
+import { statePayloadDirectory, type SavedSession, type StateStore } from './state.js';
 
 export interface StoragePolicy {
   maximumStorageBytes: number;
@@ -89,9 +89,10 @@ export class StorageMaintenance {
     const state = await stat(path.join(this.store.directory, 'state.json'))
       .then((info) => info.size)
       .catch(() => 0);
-    const [transcripts, attachments, artifacts] = await Promise.all([
+    const [transcripts, attachments, payloads, artifacts] = await Promise.all([
       directoryBytes(path.join(this.store.directory, 'transcripts')),
       directoryBytes(path.join(this.store.directory, 'attachments')),
+      directoryBytes(path.join(this.store.directory, statePayloadDirectory)),
       scanArtifacts(this.store),
     ]);
     const native = artifacts.reduce((sum, file) => sum + file.size, 0);
@@ -99,8 +100,9 @@ export class StorageMaintenance {
       state,
       transcripts,
       attachments,
+      payloads,
       native,
-      total: state + transcripts + attachments + native,
+      total: state + transcripts + attachments + payloads + native,
     };
   }
 

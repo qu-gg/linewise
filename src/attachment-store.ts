@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { MAX_IMAGE_BYTES, MAX_TEXT_BYTES } from './attachment-policy.js';
-import type { AttachmentArtifact } from './state.js';
+import type { AttachmentArtifact } from './attachment-state.js';
 
 const artifactId = /^[a-f0-9]{64}\.(?:txt|png|jpg|webp)$/;
 

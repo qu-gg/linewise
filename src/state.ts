@@ -2,157 +2,38 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { childEntry } from './child-registry.js';
-import { questionAnswers } from './questions.js';
-import { historySnapshotSchema, type HistorySnapshot } from './history.js';
+import type { HistorySnapshot } from './history.js';
 import { retentionPolicy } from './storage-policy.js';
-import { imageInputSchema, imageSchema } from './image-policy.js';
-import { attachment } from './attachment-state.js';
-import { approvalGrants, permissionMode } from './terminal-policy.js';
+import { recordChunkMetrics } from './stream-metrics.js';
 import { usageSchema, type Usage } from './usage-schema.js';
-import { recordChunkMetrics, streamMetrics } from './stream-metrics.js';
 import { protections, protectionSummary } from './session-protection.js';
+import { StatePayloads, type StateSnapshot } from './state-payloads.js';
+import {
+  turn,
+  transcriptName,
+  type ChatBlock,
+  type SavedSession,
+  type StateData,
+  type Turn,
+} from './state-schema.js';
 export type { Attachment, AttachmentArtifact } from './attachment-state.js';
+export type { ChatBlock, SavedSession, Turn };
+export { sessionTitle } from './state-schema.js';
+export { statePayloadDirectory } from './state-payloads.js';
+export { webviewMessage } from './webview-messages.js';
 const recentTurns = 32;
 const transcriptDirectory = 'transcripts';
-const transcriptName = /^[a-f0-9]{32}\.json$/;
-const block = z.object({
-  id: z.string(),
-  kind: z.enum(['text', 'thought', 'tool', 'plan', 'image', 'compaction']),
-  text: z.string(),
-  title: z.string().optional(),
-  status: z.string().optional(),
-  input: z.string().optional(),
-  toolKind: z.string().optional(),
-  toolName: z.string().max(100).optional(),
-  command: z.string().optional(),
-  receivedAt: z.number().finite().nonnegative().optional(),
-  model: z.string().optional(),
-  image: imageSchema.optional(),
-  note: z.string().max(300).optional(),
-  entries: z
-    .array(
-      z.object({
-        content: z.string().max(2048),
-        status: z.enum(['pending', 'in_progress', 'completed']),
-      }),
-    )
-    .max(100)
-    .optional(),
-});
-const turn = z.object({
-  id: z.string(),
-  prompt: z.string(),
-  status: z.enum(['running', 'completed', 'cancelled', 'failed']),
-  startedAt: z.number(),
-  endedAt: z.number().optional(),
-  revision: z.number().int().nonnegative().optional(),
-  blocks: z.array(block),
-  children: z.array(childEntry).max(8).optional(),
-  attachment: attachment.optional(),
-  attachments: z.array(attachment).max(8).optional(),
-  history: z
-    .object({
-      sessionId: z.string(),
-      promptEntryId: z.string(),
-      afterEntryId: z.string().nullable(),
-    })
-    .optional(),
-  stream: streamMetrics.optional(),
-});
-export const sessionTitle = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .refine((value) => !/[\p{Cc}\p{Cf}]/u.test(value));
-const session = z.object({
-  id: z.string(),
-  root: z.string(),
-  label: z.string(),
-  title: sessionTitle.optional(),
-  archivedAt: z.number().finite().nonnegative().optional(),
-  pinnedAt: z.number().finite().nonnegative().optional(),
-  turns: z.array(turn),
-  turnCount: z.number().int().nonnegative().optional(),
-  lastActivityAt: z.number().finite().nonnegative().optional(),
-  transcript: z
-    .object({
-      file: z.string().regex(transcriptName),
-      turns: z.number().int().nonnegative(),
-      bytes: z.number().int().nonnegative(),
-    })
-    .strict()
-    .optional(),
-  usage: usageSchema.optional(),
-  sessionFile: z
-    .string()
-    .regex(/^[\w.-]+\.jsonl$/)
-    .optional(),
-  handoff: z
-    .object({
-      fromSessionId: z.string().min(1).max(128),
-      fromLabel: z.string().max(200),
-      at: z.number().finite().nonnegative(),
-      summaryBytes: z.number().int().nonnegative(),
-    })
-    .strict()
-    .optional(),
-  historyTransition: z
-    .object({
-      before: historySnapshotSchema,
-      entryId: z.string(),
-      keepTurns: z.number().int().nonnegative(),
-      archiveId: z.string(),
-    })
-    .optional(),
-});
-const hunkIdentity = z.object({ id: z.string(), signature: z.string() });
-const change = z.object({
-  id: z.string(),
-  sessionId: z.string(),
-  path: z.string(),
-  before: z.string().nullable(),
-  after: z.string().nullable(),
-  applied: z.string().nullable().optional(),
-  suggestion: z.string().nullable().optional(),
-  state: z.enum(['applying', 'pending', 'conflict']),
-  updatedAt: z.number(),
-  revision: z.number().int().nonnegative().optional(),
-  destination: z.object({ path: z.string(), before: z.null(), after: z.string() }).optional(),
-  intermediate: z.string().nullable().optional(),
-  resolving: z.boolean().optional(),
-  incomplete: z.boolean().optional(),
-  hunkIds: z.array(hunkIdentity).optional(),
-  hunkIntent: z
-    .object({ before: z.string(), after: z.string(), hunkIds: z.array(hunkIdentity) })
-    .optional(),
-  operations: z
-    .array(
-      z.object({
-        kind: z.enum(['create', 'edit', 'delete', 'rename']),
-        at: z.number(),
-        added: z.number().int().nonnegative().optional(),
-        removed: z.number().int().nonnegative().optional(),
-        turnId: z.string().optional(),
-        toolCallId: z.string().optional(),
-        tool: z.enum(['write', 'edit', 'rename', 'code_action', 'notebook_edit']).optional(),
-      }),
-    )
-    .max(256)
-    .optional(),
-});
-const state = z.object({
-  version: z.literal(1),
-  sessions: z.array(session),
-  changes: z.array(change),
-  activeSessionId: z.string().optional(),
-  lastModel: z.string().max(300).optional(),
-  archivePolicyStartedAt: z.number().finite().nonnegative().optional(),
-});
-export type ChatBlock = z.infer<typeof block>;
-export type Turn = z.infer<typeof turn>;
-export type SavedSession = z.infer<typeof session>;
+const spillWindows = [16, 8, 4, 2, 1, 0] as const;
+
+interface SessionMetadata {
+  saved: SavedSession;
+  transcript?: SavedSession['transcript'];
+  hasTranscript: boolean;
+  turnCount?: number;
+  hasTurnCount: boolean;
+  lastActivityAt?: number;
+  hasLastActivity: boolean;
+}
 export function sessionTurnCount(saved: SavedSession | undefined): number {
   return Math.max(saved?.turns.length ?? 0, saved?.turnCount ?? 0);
 }
@@ -320,188 +201,19 @@ export function appendChunk(
   current.revision = (current.revision ?? 0) + 1;
   recordChunkMetrics(current, kind, text, metadata.receivedAt);
 }
-export const webviewMessage = z.discriminatedUnion('type', [
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('approval'),
-      id: z.string().uuid(),
-      decision: z.enum(['allow', 'skip']),
-      grant: z.enum(approvalGrants).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('approvalSettings'),
-      id: z.string().uuid(),
-    })
-    .strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('permissions'),
-      mode: permissionMode,
-      confirmed: z.boolean().optional(),
-    })
-    .strict(),
-  z.object({ v: z.literal(1), type: z.literal('permissionSettings') }).strict(),
-  z.object({ v: z.literal(1), type: z.literal('dictationToggle') }).strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('pasteImages'),
-      images: z.array(imageInputSchema).min(1).max(8),
-    })
-    .strict(),
-  z.object({
-    v: z.literal(1),
-    type: z.enum([
-      'ready',
-      'connect',
-      'disconnect',
-      'new',
-      'sessions',
-      'cancel',
-      'attach',
-      'attachContext',
-      'output',
-      'openFolder',
-      'compact',
-      'inspectContext',
-      'terminals',
-      'clearQueue',
-      'resumeQueue',
-      'keepAll',
-      'discardAll',
-      'showBrowser',
-      'memories',
-      'loadOlder',
-    ]),
-    sessionId: z.string().min(1).max(200).optional(),
-  }),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('openImage'),
-      id: z.string().min(1).max(200),
-    })
-    .strict(),
-  z.object({
-    v: z.literal(1),
-    type: z.enum(['prompt', 'queuePrompt']),
-    text: z.string().trim().min(1).max(128_000),
-    sessionId: z.string().min(1).max(200).optional(),
-  }),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('editPrompt'),
-      id: z.string().min(1).max(100),
-      text: z.string().trim().min(1).max(128_000),
-    })
-    .strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('forkTurn'),
-      id: z.string().min(1).max(100),
-      boundary: z.enum(['before', 'after']),
-    })
-    .strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('retryTurn'),
-      id: z.string().min(1).max(100),
-    })
-    .strict(),
-  z.object({
-    v: z.literal(1),
-    type: z.enum([
-      'review',
-      'keep',
-      'discard',
-      'copyTool',
-      'inspectAttachment',
-      'removeAttachment',
-      'attachOffer',
-      'dismissOffer',
-      'removeQueued',
-      'openSession',
-      'resumeSession',
-      'archiveSession',
-      'restoreSession',
-      'keepSession',
-      'unkeepSession',
-      'removeSession',
-    ]),
-    id: z.string().min(1).max(100),
-    text: z.string().max(1_048_576).optional(),
-    sessionId: z.string().min(1).max(200).optional(),
-  }),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.enum(['hunkReview', 'hunkKeep', 'hunkDiscard']),
-      id: z.string().min(1).max(100),
-      hunkId: z.string().min(1).max(100),
-    })
-    .strict(),
-  z.object({
-    v: z.literal(1),
-    type: z.literal('config'),
-    id: z.enum(['model', 'thinking']),
-    value: z.string().min(1).max(300),
-  }),
-  z.object({ v: z.literal(1), type: z.literal('contextLimit'), tokens: z.number().int() }).strict(),
-  z.object({ v: z.literal(1), type: z.literal('modelCatalog') }).strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('perfFrame'),
-      frameMs: z.number().finite().nonnegative(),
-    })
-    .strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('modelRoute'),
-      value: z.union([z.literal('auto'), z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)]),
-    })
-    .strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('questionAnswer'),
-      id: z.string().min(1).max(100),
-      answers: questionAnswers,
-    })
-    .strict(),
-  z
-    .object({ v: z.literal(1), type: z.literal('questionCancel'), id: z.string().min(1).max(100) })
-    .strict(),
-  z
-    .object({
-      v: z.literal(1),
-      type: z.literal('renameSession'),
-      id: z.string().min(1).max(100),
-      title: sessionTitle,
-    })
-    .strict(),
-  z.object({ v: z.literal(1), type: z.literal('refreshSessions') }).strict(),
-  z.object({ v: z.literal(1), type: z.literal('focus'), focused: z.boolean() }).strict(),
-  z.object({ v: z.literal(1), type: z.literal('link'), href: z.string().max(4096) }),
-]);
 
 export class StateStore {
-  data: z.infer<typeof state> = { version: 1, sessions: [], changes: [] };
+  data: StateData = { version: 1, sessions: [], changes: [] };
   private queue: Promise<void> = Promise.resolve();
   private persistedBytes = 0;
+  private overBudgetBytes: number | undefined;
   private readonly transcripts: string;
+  private readonly payloads: StatePayloads;
   private readonly transcriptSignatures = new Map<string, string>();
   private readonly hydratedSessions = new Set<string>();
   private readonly windows = new Map<string, number>();
+  private readonly transcriptRemovals = new Set<string>();
+  private readonly transcriptWrites = new Set<string>();
 
   constructor(
     readonly directory: string,
@@ -510,15 +222,17 @@ export class StateStore {
     private readonly liveSessions: () => readonly string[] = () => [],
   ) {
     this.transcripts = path.join(directory, transcriptDirectory);
+    this.payloads = new StatePayloads(directory);
   }
 
   async load(): Promise<void> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     try {
       const source = await readFile(path.join(this.directory, 'state.json'), 'utf8');
-      this.data = state.parse(JSON.parse(source));
+      this.data = await this.payloads.load(source);
       this.data.archivePolicyStartedAt ??= Date.now();
       this.persistedBytes = Buffer.byteLength(source);
+      this.overBudgetBytes = undefined;
       this.hydratedSessions.clear();
       const active = this.data.sessions.find((saved) => saved.id === this.data.activeSessionId);
       await this.hydrate(active);
@@ -577,14 +291,12 @@ export class StateStore {
 
   updateSessions(update: (data: StateStore['data']) => SavedSession[]): Promise<void> {
     return this.enqueue(async () => {
-      const previous = this.data.sessions;
-      const previousOwner = this.data.activeSessionId;
-      this.data.sessions = update(this.data);
+      const previous = { ...this.data };
       try {
+        this.data.sessions = update(this.data);
         await this.persist();
       } catch (error) {
-        this.data.sessions = previous;
-        this.data.activeSessionId = previousOwner;
+        Object.assign(this.data, previous);
         throw error;
       }
       const retained = new Set(this.data.sessions.map((saved) => saved.id));
@@ -607,6 +319,7 @@ export class StateStore {
     try {
       await writeFile(temporary, source, { mode: 0o600, flag: 'wx' });
       await rename(temporary, path.join(this.transcripts, file));
+      this.transcriptWrites.add(file);
     } finally {
       await rm(temporary, { force: true });
     }
@@ -618,51 +331,72 @@ export class StateStore {
     return this.windows.get(saved.id) ?? recentTurns;
   }
 
-  private async persistedSessions(): Promise<SavedSession[]> {
-    const sessions: SavedSession[] = [];
-    for (const saved of this.data.sessions) {
-      const pointer = saved.transcript;
-      const hydrated = !pointer || this.hydratedSessions.has(saved.id);
+  private async persistedSessions(sessions: SavedSession[]): Promise<SavedSession[]> {
+    const persisted: SavedSession[] = [];
+    for (const saved of sessions) {
       const keep = this.keepWindow(saved);
+      const pointer = saved.transcript;
       if (saved.turns.length > keep) {
-        const file = transcriptNameFor(saved.id);
-        const signature = transcriptSignature(saved.turns);
-        let bytes = pointer?.bytes ?? 0;
-        if (this.transcriptSignatures.get(saved.id) !== signature) {
-          bytes = await this.writeTranscript(file, saved.turns);
-          this.transcriptSignatures.set(saved.id, signature);
-        }
-        saved.transcript = { file, turns: saved.turns.length, bytes };
-        saved.turnCount = saved.turns.length;
-      } else if (pointer && hydrated) {
-        await rm(path.join(this.transcripts, pointer.file), { force: true });
-        this.transcriptSignatures.delete(saved.id);
-        delete saved.transcript;
-        saved.turnCount = saved.turns.length;
+        if (this.transcriptComplete(saved, pointer)) await this.spillSession(saved, pointer);
+      } else if (pointer && this.hydratedSessions.has(saved.id)) {
+        this.clearTranscript(saved, pointer);
       }
-      if (saved.transcript || saved.turnCount !== undefined)
-        saved.lastActivityAt = sessionActivityAt(saved);
-      sessions.push({ ...saved, turns: keep ? saved.turns.slice(-keep) : [] });
+      this.touchActivity(saved);
+      persisted.push({ ...saved, turns: keep ? saved.turns.slice(-keep) : [] });
     }
-    return sessions;
+    return persisted;
   }
 
-  private async stateSnapshot(): Promise<{ snapshot: string; bytes: number }> {
-    const sessions = await this.persistedSessions();
-    const snapshot = JSON.stringify({ ...this.data, sessions });
-    return { snapshot, bytes: Buffer.byteLength(snapshot) };
+  private transcriptComplete(saved: SavedSession, pointer: SavedSession['transcript']): boolean {
+    if (!pointer || this.hydratedSessions.has(saved.id)) return true;
+    return saved.turns.length >= Math.max(pointer.turns, saved.turnCount ?? 0);
   }
 
-  private spillLive(keep: number): void {
-    const candidates = this.data.sessions
+  private async spillSession(
+    saved: SavedSession,
+    pointer: SavedSession['transcript'],
+  ): Promise<void> {
+    const file = transcriptNameFor(saved.id);
+    const signature = transcriptSignature(saved.turns);
+    const cached = pointer?.file === file ? pointer.bytes : 0;
+    const stale = this.transcriptSignatures.get(saved.id) !== signature || pointer?.file !== file;
+    const bytes = stale ? await this.writeTranscript(file, saved.turns) : cached;
+    if (stale) this.transcriptSignatures.set(saved.id, signature);
+    if (pointer && pointer.file !== file) this.transcriptRemovals.add(pointer.file);
+    this.transcriptRemovals.delete(file);
+    saved.transcript = { file, turns: saved.turns.length, bytes };
+    saved.turnCount = saved.turns.length;
+  }
+
+  private clearTranscript(
+    saved: SavedSession,
+    pointer: NonNullable<SavedSession['transcript']>,
+  ): void {
+    this.transcriptRemovals.add(pointer.file);
+    delete saved.transcript;
+    saved.turnCount = saved.turns.length;
+  }
+
+  private touchActivity(saved: SavedSession): void {
+    if (saved.transcript || saved.turnCount !== undefined)
+      saved.lastActivityAt = sessionActivityAt(saved);
+  }
+
+  private async stateSnapshot(state: StateData): Promise<StateSnapshot> {
+    const sessions = await this.persistedSessions(state.sessions);
+    return this.payloads.snapshot(state, sessions);
+  }
+
+  private spillLive(keep: number, sessions: readonly SavedSession[]): void {
+    const candidates = sessions
       .filter((saved) => saved.archivedAt === undefined && saved.turns.length > keep)
       .sort((left, right) => (sessionActivityAt(left) ?? 0) - (sessionActivityAt(right) ?? 0));
     for (const saved of candidates) this.windows.set(saved.id, keep);
   }
 
-  private evictionCandidates(): SavedSession[] {
-    const protectedIds = protections(this.data, this.liveSessions());
-    return this.data.sessions
+  private evictionCandidates(state: StateData): SavedSession[] {
+    const protectedIds = protections(state, this.liveSessions());
+    return state.sessions
       .filter((saved) => saved.archivedAt !== undefined && !protectedIds.has(saved.id))
       .sort(
         (left, right) =>
@@ -702,8 +436,8 @@ export class StateStore {
     }
   }
 
-  private protectedError(): Error {
-    const summary = [...protections(this.data, this.liveSessions()).entries()]
+  private protectedError(state: StateData): Error {
+    const summary = [...protections(state, this.liveSessions()).entries()]
       .slice(0, 6)
       .map(([id, reasons]) => `${id.slice(0, 8)} (${protectionSummary(reasons)})`)
       .join(', ');
@@ -712,61 +446,133 @@ export class StateStore {
     );
   }
 
-  private async budgetSnapshot(): Promise<{ snapshot: string; bytes: number }> {
+  private async budgetSnapshot(state: StateData): Promise<StateSnapshot> {
     const soft = this.maximumBytes * retentionPolicy.stateSoftWatermark;
-    let result = await this.stateSnapshot();
-    for (const keep of [16, 8]) {
+    let result = await this.stateSnapshot(state);
+    for (const keep of spillWindows) {
       if (result.bytes <= soft) break;
-      this.spillLive(keep);
-      result = await this.stateSnapshot();
+      this.spillLive(keep, state.sessions);
+      result = await this.stateSnapshot(state);
     }
     return result;
   }
 
   private async evictForBudget(
-    initial: { snapshot: string; bytes: number },
+    initial: StateSnapshot,
     evicted: SavedSession[],
-  ): Promise<{ snapshot: string; bytes: number }> {
-    const queue = this.evictionCandidates();
+    state: StateData,
+  ): Promise<StateSnapshot> {
+    const queue = this.evictionCandidates(state);
     const target = this.maximumBytes * retentionPolicy.stateEvictionTarget;
     let result = initial;
     while (result.bytes > this.maximumBytes && queue.length) {
       const victim = queue.shift()!;
       evicted.push(victim);
       this.windows.delete(victim.id);
+      state.sessions = state.sessions.filter((saved) => saved.id !== victim.id);
+      if (state.activeSessionId === victim.id) state.activeSessionId = undefined;
       this.data.sessions = this.data.sessions.filter((saved) => saved.id !== victim.id);
       if (this.data.activeSessionId === victim.id) this.data.activeSessionId = undefined;
-      result = await this.stateSnapshot();
+      result = await this.stateSnapshot(state);
       if (result.bytes <= target) break;
     }
     return result;
   }
 
+  private sessionMetadata(sessions: readonly SavedSession[]): SessionMetadata[] {
+    return sessions.map((saved) => ({
+      saved,
+      transcript: saved.transcript ? { ...saved.transcript } : undefined,
+      hasTranscript: saved.transcript !== undefined,
+      turnCount: saved.turnCount,
+      hasTurnCount: saved.turnCount !== undefined,
+      lastActivityAt: saved.lastActivityAt,
+      hasLastActivity: saved.lastActivityAt !== undefined,
+    }));
+  }
+
+  private restoreSessionMetadata(metadata: readonly SessionMetadata[]): void {
+    for (const entry of metadata) {
+      if (entry.hasTranscript) entry.saved.transcript = entry.transcript!;
+      else delete entry.saved.transcript;
+      if (entry.hasTurnCount) entry.saved.turnCount = entry.turnCount;
+      else delete entry.saved.turnCount;
+      if (entry.hasLastActivity) entry.saved.lastActivityAt = entry.lastActivityAt;
+      else delete entry.saved.lastActivityAt;
+    }
+  }
+
+  private restoreMap<Key, Value>(target: Map<Key, Value>, snapshot: ReadonlyMap<Key, Value>): void {
+    target.clear();
+    for (const [key, value] of snapshot) target.set(key, value);
+  }
+
+  private budgetAllows(size: number): boolean {
+    const baseline = Math.max(this.persistedBytes, this.overBudgetBytes ?? 0);
+    if (size <= this.maximumBytes || size <= baseline) return true;
+    this.overBudgetBytes = size;
+    return false;
+  }
+
+  private async commitSnapshot(result: StateSnapshot): Promise<void> {
+    const temporary = path.join(this.directory, `state-${randomUUID()}.tmp`);
+    try {
+      await writeFile(temporary, result.snapshot, { mode: 0o600, flag: 'wx' });
+      await rename(temporary, path.join(this.directory, 'state.json'));
+      this.persistedBytes = result.bytes;
+      this.overBudgetBytes = result.bytes > this.maximumBytes ? result.bytes : undefined;
+    } finally {
+      await rm(temporary, { force: true });
+    }
+  }
+
+  private async finishCommit(
+    result: StateSnapshot,
+    evicted: readonly SavedSession[],
+    state: StateData,
+  ): Promise<void> {
+    const referenced = new Set<string>();
+    for (const saved of state.sessions) if (saved.transcript) referenced.add(saved.transcript.file);
+    const obsolete = [...this.transcriptRemovals, ...this.transcriptWrites].filter(
+      (file) => !referenced.has(file),
+    );
+    await Promise.allSettled([
+      ...obsolete.map((file) =>
+        rm(path.join(this.transcripts, file), { force: true }).catch(() => {}),
+      ),
+      this.cleanupEvicted(evicted),
+      this.payloads.prune(result.payloadIds),
+    ]);
+  }
+
   private async persist(): Promise<void> {
     const started = performance.now();
     let bytes = 0;
-    const previousSessions = this.data.sessions;
-    const previousActive = this.data.activeSessionId;
+    const previous = { ...this.data };
+    const snapshotState: StateData = {
+      ...this.data,
+      sessions: this.data.sessions.slice(),
+      changes: this.data.changes.slice(),
+    };
+    const metadata = this.sessionMetadata(snapshotState.sessions);
+    const signatures = new Map(this.transcriptSignatures);
+    const windows = new Map(this.windows);
+    this.transcriptRemovals.clear();
+    this.transcriptWrites.clear();
     const evicted: SavedSession[] = [];
     try {
-      let result = await this.budgetSnapshot();
+      let result = await this.budgetSnapshot(snapshotState);
       bytes = result.bytes;
-      result = await this.evictForBudget(result, evicted);
+      result = await this.evictForBudget(result, evicted, snapshotState);
       bytes = result.bytes;
-      if (result.bytes > this.maximumBytes && result.bytes > this.persistedBytes)
-        throw this.protectedError();
-      const temporary = path.join(this.directory, `state-${randomUUID()}.tmp`);
-      try {
-        await writeFile(temporary, result.snapshot, { mode: 0o600, flag: 'wx' });
-        await rename(temporary, path.join(this.directory, 'state.json'));
-        this.persistedBytes = result.bytes;
-      } finally {
-        await rm(temporary, { force: true });
-      }
-      await this.cleanupEvicted(evicted);
+      if (!this.budgetAllows(result.bytes)) throw this.protectedError(snapshotState);
+      await this.commitSnapshot(result);
+      await this.finishCommit(result, evicted, snapshotState);
     } catch (error) {
-      this.data.sessions = previousSessions;
-      this.data.activeSessionId = previousActive;
+      this.restoreSessionMetadata(metadata);
+      this.restoreMap(this.transcriptSignatures, signatures);
+      this.restoreMap(this.windows, windows);
+      Object.assign(this.data, previous);
       throw error;
     } finally {
       this.onPersist?.(performance.now() - started, bytes);

@@ -1,7 +1,8 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import test from 'node:test';
 import { setup } from './extension-setup.js';
 import { fileFaults } from './fs-fault-fixture.js';
 import { transport } from './acp-fixture.js';
@@ -163,3 +164,49 @@ for (const code of ['ENOSPC', 'EIO', 'EACCES']) {
     assert.equal(host.status()!.turns.at(-1)!.status, 'completed');
   });
 }
+
+test('failed state write preserves a hydrated transcript pointer and file for retry', async (context) => {
+  const host = await setup(context);
+  const directory = path.join(host.storage, 'transcript-rollback');
+  const store = new StateStore(directory);
+  await store.load();
+  const turns = Array.from({ length: 16 }, (_, index) => ({
+    id: `turn-${index}`,
+    prompt: `prompt ${index}`,
+    status: 'completed' as const,
+    startedAt: index,
+    endedAt: index + 1,
+    blocks: [{ id: `block-${index}`, kind: 'text' as const, text: 'answer' }],
+  }));
+  const file = `${createHash('sha256').update('paged').digest('hex').slice(0, 32)}.json`;
+  await mkdir(path.join(directory, 'transcripts'), { recursive: true });
+  const source = JSON.stringify(turns);
+  await writeFile(path.join(directory, 'transcripts', file), source, { mode: 0o600 });
+  store.data.sessions.push({
+    id: 'paged',
+    root: '',
+    label: 'Paged',
+    turns: turns.slice(0, 8),
+    turnCount: 16,
+    transcript: { file, turns: 16, bytes: Buffer.byteLength(source) },
+  });
+  await store.save();
+  const before = await readFile(path.join(directory, 'state.json'), 'utf8');
+  const reopened = new StateStore(directory);
+  await reopened.load();
+  const session = reopened.data.sessions[0]!;
+  await reopened.hydrate(session);
+  assert.equal(session.turns.length, 16);
+  fileFaults.push({ method: 'rename', code: 'EIO', path: '.tmp', partial: true });
+  await assert.rejects(reopened.save(), { code: 'EIO' });
+  assert.equal(await readFile(path.join(directory, 'state.json'), 'utf8'), before);
+  assert.equal(session.transcript?.file, file);
+  assert.equal(
+    JSON.parse(await readFile(path.join(directory, 'transcripts', file), 'utf8')).length,
+    16,
+  );
+  await reopened.save();
+  const rewritten = JSON.parse(await readFile(path.join(directory, 'state.json'), 'utf8'));
+  assert.equal(rewritten.sessions[0].transcript, undefined);
+  await assert.rejects(readFile(path.join(directory, 'transcripts', file)), { code: 'ENOENT' });
+});
