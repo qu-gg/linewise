@@ -295,6 +295,27 @@ test('storage fallback and a replacement host cannot reuse a stale inventory doc
   assert.equal(JSON.parse(original.getText()).sessionCount, 0);
 });
 
+test('state index budget setting applies to persistence and retention inspection', async (context) => {
+  const host = await setup(context);
+  await fixture.commands.get('omp.inspectStorage')!();
+  assert.equal(
+    JSON.parse(fixture.documents.at(-1)!.getText()).retentionPlan.limits.maximumStateBytes,
+    128 * 1024 * 1024,
+  );
+  fixture.configuration.set('omp.storage.maximumStateMiB', 96);
+  const { initializeStorage } = await import('../storage-view.js');
+  const directory = path.join(host.storage, 'configured-state-budget');
+  const store = await initializeStorage({
+    ...host.extensionContext,
+    storageUri: Uri.file(directory),
+    globalStorageUri: Uri.file(directory),
+  } as unknown as import('vscode').ExtensionContext);
+  assert.equal((store as unknown as { maximumBytes: number }).maximumBytes, 96 * 1024 * 1024);
+  await fixture.commands.get('omp.inspectStorage')!();
+  const report = JSON.parse(fixture.documents.at(-1)!.getText());
+  assert.equal(report.retentionPlan.limits.maximumStateBytes, 96 * 1024 * 1024);
+});
+
 test('inspection retains protected session metadata after missing native history refuses resume', async (context) => {
   const host = await setup(context);
   await host.request({ type: 'connect' });

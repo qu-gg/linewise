@@ -15,7 +15,7 @@ toast, and cleanup-settings screens are superseded and are not part of this plan
   thing sacrificed when storage is tight.
 - The user is never blocked by a storage error while an unpinned archived session exists.
 - Two budgets are enforced independently:
-  - state index: `state.json`, 64 MiB; pressure is resolved losslessly by paging payload to disk;
+  - state index: `state.json`, 128 MiB default (`omp.storage.maximumStateMiB`, range 32–1024); pressure is resolved losslessly by paging payload to disk;
   - total footprint: `state.json` + transcripts + attachment artifacts + native OMP session files,
     256 MiB; pressure removes the oldest unpinned archived session.
 - Archived sessions default to removal after 7 days. `Keep` pins a session out of both TTL and
@@ -41,16 +41,16 @@ toast, and cleanup-settings screens are superseded and are not part of this plan
 
 Extend `src/storage-policy.ts`:
 
-| Constant                  | Value   | Meaning                                           |
-| ------------------------- | ------- | ------------------------------------------------- |
-| `maximumStateBytes`       | 64 MiB  | Existing state index cap                          |
-| `maximumStorageBytes`     | 256 MiB | New total on-disk cap                             |
-| `stateSoftWatermark`      | 0.90    | Start spilling live turns above this              |
-| `stateEvictionTarget`     | 0.80    | Stop index eviction once below this               |
-| `totalEvictionTarget`     | 0.90    | Floor after a total-budget eviction               |
-| `archivedRetentionDays`   | 7       | Default archive TTL; `0` disables automatic TTL   |
-| `archivePolicyGraceMs`    | 24 h    | No TTL/capacity deletion during the first upgrade |
-| `maximumStorageScanFiles` | 4096    | Bound for transcript/artifact/native scans        |
+| Constant                  | Value           | Meaning                                           |
+| ------------------------- | --------------- | ------------------------------------------------- |
+| `maximumStateBytes`       | 128 MiB default | State index cap (`omp.storage.maximumStateMiB`)   |
+| `maximumStorageBytes`     | 256 MiB         | New total on-disk cap                             |
+| `stateSoftWatermark`      | 0.90            | Start spilling live turns above this              |
+| `stateEvictionTarget`     | 0.80            | Stop index eviction once below this               |
+| `totalEvictionTarget`     | 0.90            | Floor after a total-budget eviction               |
+| `archivedRetentionDays`   | 7               | Default archive TTL; `0` disables automatic TTL   |
+| `archivePolicyGraceMs`    | 24 h            | No TTL/capacity deletion during the first upgrade |
+| `maximumStorageScanFiles` | 4096            | Bound for transcript/artifact/native scans        |
 
 Extend `SavedSession` in `src/state.ts`:
 
@@ -189,8 +189,8 @@ Settings (native VS Code, no custom UI):
 - `omp.storage.archivedRetentionDays` default 7, range 0–90.
 - `omp.storage.maximumTotalMiB` default 256, range 128–1024.
 - `omp.storage.autoEvictArchived` default true.
-- `initializeStorage()` reads these and passes them to `StateStore`/`StorageMaintenance`. State remains
-  fixed at 64 MiB unless a separate advanced setting is later justified.
+- `omp.storage.maximumStateMiB` default 128, range 32–1024.
+- `initializeStorage()` reads these and passes the state and total budgets to `StateStore` / `StorageMaintenance`.
 
 Tests:
 
@@ -333,7 +333,7 @@ Each slice is independently reviewable and shippable:
 - **Settings:** adding native configuration keys is cheap but expands the supported surface. If the
   team wants zero new settings, ship the constants above and add settings later.
 - **Payload offload:** implemented through private `state-payloads/` artifacts for review bodies and
-  block images. The 64 MiB index cap now covers metadata and protection bookkeeping, not inline
+  block images. The 128 MiB default index cap now covers metadata and protection bookkeeping, not inline
   payloads. Older builds cannot parse the artifact references and refuse non-destructively.
 
 ## Definition Of Done

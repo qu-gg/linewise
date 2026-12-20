@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { StateStore } from './state.js';
 import { reconcileActiveSession } from './sessions.js';
 import { planSessionRemoval } from './storage.js';
-import { StorageMaintenance, defaultStoragePolicy, retentionCandidates } from './retention.js';
-import { retentionPolicy } from './storage-policy.js';
+import { StorageMaintenance, defaultStoragePolicy } from './retention.js';
+import { DEFAULT_STATE_BUDGET_MIB, retentionPolicy } from './storage-policy.js';
 import { DEFAULT_NATIVE_SESSION_MIB, nativeSessionBudgetBytes } from './native-session-budget.js';
 import { hostLabel, identifyHost } from './host-identity.js';
 import { assertHostStorage, hostStorageDirectory } from './host-storage.js';
@@ -74,10 +74,7 @@ async function removeSessions(service: StorageMaintenance, retention: boolean) {
   const live = service.liveSessionIds();
   const picked = retention ? undefined : await chooseSession(service.store, true, live);
   const ids = retention
-    ? retentionCandidates(service.store, Date.now(), live).candidates.slice(
-        0,
-        retentionPolicy.maximumRemovalFiles,
-      )
+    ? service.retentionPlan().candidates.slice(0, retentionPolicy.maximumRemovalFiles)
     : picked
       ? [picked.id]
       : [];
@@ -125,9 +122,15 @@ export async function initializeStorage(
   await assertHostStorage(directory, identity);
   const config = vscode.workspace.getConfiguration('omp.storage');
   const totalMiB = Math.max(128, Math.min(1024, config.get<number>('maximumTotalMiB', 256)));
+  const stateMiB = Math.max(
+    32,
+    Math.min(1024, config.get<number>('maximumStateMiB', DEFAULT_STATE_BUDGET_MIB)),
+  );
+  const stateBytes = Math.round(stateMiB * 1024 * 1024);
   const retentionDays = Math.max(0, Math.min(90, config.get<number>('archivedRetentionDays', 7)));
   const policy = {
     ...defaultStoragePolicy,
+    maximumStateBytes: stateBytes,
     maximumStorageBytes: Math.round(totalMiB * 1024 * 1024),
     archivedRetentionDays: retentionDays,
     autoEvictArchived: config.get<boolean>('autoEvictArchived', true),
@@ -139,7 +142,7 @@ export async function initializeStorage(
   let lastReconcile = 0;
   const store = new StateStore(
     directory,
-    retentionPolicy.maximumStateBytes,
+    stateBytes,
     (ms, bytes) => {
       onPersist?.(ms, bytes);
       if (!service || Date.now() - lastReconcile < 60_000) return;

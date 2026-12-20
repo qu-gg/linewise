@@ -15,6 +15,7 @@ import {
 import { statePayloadDirectory, type SavedSession, type StateStore } from './state.js';
 
 export interface StoragePolicy {
+  maximumStateBytes: number;
   maximumStorageBytes: number;
   archivedRetentionDays: number;
   autoEvictArchived: boolean;
@@ -23,6 +24,7 @@ export interface StoragePolicy {
 }
 
 export const defaultStoragePolicy: StoragePolicy = {
+  maximumStateBytes: retentionPolicy.maximumStateBytes,
   maximumStorageBytes: retentionPolicy.maximumStorageBytes,
   archivedRetentionDays: retentionPolicy.archivedRetentionDays,
   autoEvictArchived: true,
@@ -45,6 +47,7 @@ export function retentionCandidates(
   store: StateStore,
   now = Date.now(),
   liveIds: readonly string[] = [],
+  policy: StoragePolicy = defaultStoragePolicy,
 ) {
   const inventory = inspectStorage(store.data, liveIds);
   let retainedBytes = inventory.serializedStateBytes;
@@ -57,7 +60,7 @@ export function retentionCandidates(
     const expired = now - saved.lastActivityAt! >= retentionPolicy.inactiveDays * 86400000;
     if (
       expired ||
-      retainedBytes > retentionPolicy.maximumStateBytes ||
+      retainedBytes > policy.maximumStateBytes ||
       turns > retentionPolicy.maximumSessionTurns ||
       saved.transcriptBytes > retentionPolicy.maximumTranscriptBytes
     ) {
@@ -65,7 +68,11 @@ export function retentionCandidates(
       retainedBytes -= saved.serializedBytes;
     }
   }
-  return { candidates, retainedBytes, limits: retentionPolicy };
+  return {
+    candidates,
+    retainedBytes,
+    limits: { ...retentionPolicy, maximumStateBytes: policy.maximumStateBytes },
+  };
 }
 
 function revision(store: StateStore): string {
@@ -83,6 +90,10 @@ export class StorageMaintenance {
 
   liveSessionIds(): readonly string[] {
     return this.live();
+  }
+
+  retentionPlan(now = Date.now()) {
+    return retentionCandidates(this.store, now, this.live(), this.policy);
   }
 
   async footprint() {
@@ -115,7 +126,7 @@ export class StorageMaintenance {
       nativeArtifactSizes: 'regular-jsonl-only',
       nativeArtifactBytes: artifacts.reduce((sum, file) => sum + file.size, 0),
       artifacts,
-      retentionPlan: retentionCandidates(this.store, Date.now(), live),
+      retentionPlan: this.retentionPlan(),
     };
   }
 
