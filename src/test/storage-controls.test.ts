@@ -190,6 +190,20 @@ test('native budget failure never reaches the provider or loses operation owners
   assert.equal((await stat(file)).size, 128 * 1024 * 1024);
 });
 
+test('cancel during native budget preflight cancels before the provider', async (context) => {
+  const host = await setup(context);
+  await host.request({ type: 'new' });
+  let sent = 0;
+  transport.onPrompt = async () => {
+    sent++;
+  };
+  const pending = host.request({ type: 'prompt', text: 'cancel before budget check' });
+  await host.request({ type: 'cancel' });
+  await pending;
+  assert.equal(sent, 0);
+  assert.equal(host.status()!.turns.at(-1)!.status, 'cancelled');
+});
+
 test('retired host maintenance cannot borrow replacement-host ownership', async (context) => {
   const old = await sessions(context);
   const command = fixture.commands.get('omp.deleteSession')!;

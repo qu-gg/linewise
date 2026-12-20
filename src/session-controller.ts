@@ -539,12 +539,12 @@ export class SessionController extends HostOperations {
     const session = this.session();
     if (!session) throw new Error('No active session.');
     const operation = this.beginOperation('prompt');
+    const abort = new AbortController();
+    this.turnAbort = abort;
     let current: Turn | undefined;
     try {
       if (enforceNativeBudget)
         await this.enforceNativeBudget(session, text, attached, attachmentOwner);
-      const abort = new AbortController();
-      this.turnAbort = abort;
       const turn = startTurn(session, text, attached);
       current = turn;
       this.currentTurn = turn;
@@ -562,16 +562,16 @@ export class SessionController extends HostOperations {
         cwd: vscode.Uri.parse(session.root).fsPath,
         valid: () => this.turnValid(client, turn),
         release: () => {
-          if (this.currentTurn === turn) {
-            this.currentTurn = undefined;
-            this.turnAbort = undefined;
-          }
+          this.turnAbort = undefined;
+          this.currentTurn = undefined;
         },
         finishTools: () => this.finishTools(tools),
         log: (message) => this.host.output.appendLine(message),
         sendLive: (message) => this.host.view.chat.post(message),
       });
     } finally {
+      this.turnAbort = undefined;
+      this.currentTurn = undefined;
       this.endOperation(operation, current?.status);
     }
   }
