@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.6
+
+Feature release adding a configurable native-session storage budget and a context handoff path that starts a fresh session when the current OMP session reaches its budget. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#239](https://github.com/qu-gg/linewise/pull/239) — feat(storage): configurable native session budget and context handoff
+
+### Changes
+
+- Raise the native OMP session budget default from 32 MiB to 128 MiB and expose `omp.storage.maximumNativeSessionMiB` (32–1024 MiB, read live). Native export limits follow the configured cap.
+- Refuse prompts that would grow a session already at its budget before creating a turn, while preserving the prompt and attachments. Session maintenance commands such as `/handoff` and `/compact` remain available at the cap.
+- Replace the budget dialog's Compact dead end with **Continue in New Session**: OMP generates a handoff summary, a fresh session is seeded with hidden model-facing context, and the refused prompt and attachments return as an unsent draft. The original session and pending review remain intact, and failed handoff or seeding rolls back the new session.
+- Preserve cancellation during the asynchronous native-budget preflight so Stop still produces a cancelled turn without sending to the provider.
+
 ## 0.3.5
 
 Patch release adding opt-in dictation auto-send and making the dictation shortcut work across the VS Code window. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
