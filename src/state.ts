@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -8,9 +8,9 @@ import { recordChunkMetrics } from './stream-metrics.js';
 import { usageSchema, type Usage } from './usage-schema.js';
 import { protections, protectionSummary } from './session-protection.js';
 import { StatePayloads, type StateSnapshot } from './state-payloads.js';
+import { readTranscriptFile, writeTranscriptFile } from './state-transcripts.js';
 import {
   turn,
-  transcriptName,
   type ChatBlock,
   type SavedSession,
   type StateData,
@@ -47,10 +47,6 @@ export function sessionActivityAt(saved: SavedSession): number | undefined {
     if (latest === undefined || at > latest) latest = at;
   }
   return latest;
-}
-
-function transcriptNameFor(id: string): string {
-  return `${createHash('sha256').update(id).digest('hex').slice(0, 32)}.json`;
 }
 
 export function bindTurnHistory(
@@ -204,9 +200,12 @@ export function appendChunk(
 
 export class StateStore {
   data: StateData = { version: 1, sessions: [], changes: [] };
+  get persistedStateBytes(): number {
+    return this.persistedBytes;
+  }
+
   private queue: Promise<void> = Promise.resolve();
   private persistedBytes = 0;
-  private overBudgetBytes: number | undefined;
   private readonly transcripts: string;
   private readonly payloads: StatePayloads;
   private readonly transcriptSignatures = new Map<string, string>();
@@ -227,12 +226,22 @@ export class StateStore {
 
   async load(): Promise<void> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
+    let source: string;
     try {
-      const source = await readFile(path.join(this.directory, 'state.json'), 'utf8');
+      source = await readFile(path.join(this.directory, 'state.json'), 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+        throw new Error(
+          'OMP state could not be loaded. Existing review snapshots have not been overwritten.',
+          { cause: error },
+        );
+      this.data.archivePolicyStartedAt ??= Date.now();
+      return;
+    }
+    try {
       this.data = await this.payloads.load(source);
       this.data.archivePolicyStartedAt ??= Date.now();
       this.persistedBytes = Buffer.byteLength(source);
-      this.overBudgetBytes = undefined;
       this.hydratedSessions.clear();
       const active = this.data.sessions.find((saved) => saved.id === this.data.activeSessionId);
       await this.hydrate(active);
@@ -241,12 +250,10 @@ export class StateStore {
           if (current.status === 'running') current.status = 'cancelled';
       }
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-        throw new Error(
-          'OMP state could not be loaded. Existing review snapshots have not been overwritten.',
-          { cause: error },
-        );
-      this.data.archivePolicyStartedAt ??= Date.now();
+      throw new Error(
+        'OMP state could not be loaded. Existing review snapshots have not been overwritten.',
+        { cause: error },
+      );
     }
   }
   /** Load the full transcript for a session whose older turns are paged to disk. */
@@ -255,22 +262,14 @@ export class StateStore {
     const expected = Math.max(saved.transcript.turns, saved.turnCount ?? 0);
     if (saved.turns.length >= expected) return;
     const pointer = saved.transcript;
-    if (!transcriptName.test(pointer.file))
-      throw new Error('OMP state contains an invalid transcript reference.');
-    let source: string;
-    try {
-      source = await readFile(path.join(this.transcripts, pointer.file), 'utf8');
-    } catch (error) {
-      throw new Error(
-        'OMP session transcript is unavailable. Existing review snapshots have not been overwritten.',
-        { cause: error },
-      );
-    }
-    if (Buffer.byteLength(source) > Math.max(this.maximumBytes, pointer.bytes))
-      throw new Error('OMP session transcript exceeds its storage budget.');
+    const buffer = await readTranscriptFile(
+      this.transcripts,
+      pointer.file,
+      Math.max(this.maximumBytes, pointer.bytes),
+    );
     let turns: SavedSession['turns'];
     try {
-      turns = z.array(turn).parse(JSON.parse(source));
+      turns = z.array(turn).parse(JSON.parse(buffer.toString('utf8')));
     } catch (error) {
       throw new Error(
         'OMP session transcript is invalid. Existing review snapshots have not been overwritten.',
@@ -283,6 +282,7 @@ export class StateStore {
     saved.turnCount = turns.length;
     saved.lastActivityAt = sessionActivityAt(saved);
     this.hydratedSessions.add(saved.id);
+    this.transcriptSignatures.set(saved.id, transcriptSignature(turns));
   }
 
   save(): Promise<void> {
@@ -311,19 +311,6 @@ export class StateStore {
     const next = this.queue.then(action);
     this.queue = next.catch(() => {});
     return next;
-  }
-  private async writeTranscript(file: string, turns: SavedSession['turns']): Promise<number> {
-    await mkdir(this.transcripts, { recursive: true, mode: 0o700 });
-    const source = JSON.stringify(turns);
-    const temporary = path.join(this.transcripts, `${file}.${randomUUID()}.tmp`);
-    try {
-      await writeFile(temporary, source, { mode: 0o600, flag: 'wx' });
-      await rename(temporary, path.join(this.transcripts, file));
-      this.transcriptWrites.add(file);
-    } finally {
-      await rm(temporary, { force: true });
-    }
-    return Buffer.byteLength(source);
   }
 
   private keepWindow(saved: SavedSession): number {
@@ -356,12 +343,17 @@ export class StateStore {
     saved: SavedSession,
     pointer: SavedSession['transcript'],
   ): Promise<void> {
-    const file = transcriptNameFor(saved.id);
     const signature = transcriptSignature(saved.turns);
-    const cached = pointer?.file === file ? pointer.bytes : 0;
-    const stale = this.transcriptSignatures.get(saved.id) !== signature || pointer?.file !== file;
-    const bytes = stale ? await this.writeTranscript(file, saved.turns) : cached;
-    if (stale) this.transcriptSignatures.set(saved.id, signature);
+    const stale = !pointer || this.transcriptSignatures.get(saved.id) !== signature;
+    let file = pointer?.file ?? '';
+    let bytes = pointer?.bytes ?? 0;
+    if (stale) {
+      const written = await writeTranscriptFile(this.transcripts, saved.turns);
+      file = written.file;
+      bytes = written.bytes;
+      this.transcriptWrites.add(file);
+      this.transcriptSignatures.set(saved.id, signature);
+    }
     if (pointer && pointer.file !== file) this.transcriptRemovals.add(pointer.file);
     this.transcriptRemovals.delete(file);
     saved.transcript = { file, turns: saved.turns.length, bytes };
@@ -382,9 +374,13 @@ export class StateStore {
       saved.lastActivityAt = sessionActivityAt(saved);
   }
 
-  private async stateSnapshot(state: StateData): Promise<StateSnapshot> {
+  private async stateSnapshot(state: StateData, inlineTextBytes?: number): Promise<StateSnapshot> {
     const sessions = await this.persistedSessions(state.sessions);
-    return this.payloads.snapshot(state, sessions);
+    return this.payloads.snapshot(
+      state,
+      sessions,
+      inlineTextBytes === undefined ? undefined : { inlineTextBytes },
+    );
   }
 
   private spillLive(keep: number, sessions: readonly SavedSession[]): void {
@@ -436,13 +432,13 @@ export class StateStore {
     }
   }
 
-  private protectedError(state: StateData): Error {
+  private budgetError(state: StateData, bytes: number): Error {
     const summary = [...protections(state, this.liveSessions()).entries()]
       .slice(0, 6)
       .map(([id, reasons]) => `${id.slice(0, 8)} (${protectionSummary(reasons)})`)
       .join(', ');
     return new Error(
-      `OMP state exceeds its storage budget and every remaining session is protected${summary ? `: ${summary}` : ''}. Export or delete a session to continue.`,
+      `OMP state (${bytes} bytes) exceeds its storage budget even after paging history and review payloads${summary ? `; protected sessions: ${summary}` : ''}. Resolve or discard pending review changes, stop active work, archive and remove an unpinned session, export first if needed, or raise omp.storage.maximumStateMiB.`,
     );
   }
 
@@ -461,6 +457,7 @@ export class StateStore {
     initial: StateSnapshot,
     evicted: SavedSession[],
     state: StateData,
+    inlineTextBytes?: number,
   ): Promise<StateSnapshot> {
     const queue = this.evictionCandidates(state);
     const target = this.maximumBytes * retentionPolicy.stateEvictionTarget;
@@ -473,7 +470,7 @@ export class StateStore {
       if (state.activeSessionId === victim.id) state.activeSessionId = undefined;
       this.data.sessions = this.data.sessions.filter((saved) => saved.id !== victim.id);
       if (this.data.activeSessionId === victim.id) this.data.activeSessionId = undefined;
-      result = await this.stateSnapshot(state);
+      result = await this.stateSnapshot(state, inlineTextBytes);
       if (result.bytes <= target) break;
     }
     return result;
@@ -508,10 +505,8 @@ export class StateStore {
   }
 
   private budgetAllows(size: number): boolean {
-    const baseline = Math.max(this.persistedBytes, this.overBudgetBytes ?? 0);
-    if (size <= this.maximumBytes || size <= baseline) return true;
-    this.overBudgetBytes = size;
-    return false;
+    if (size <= this.maximumBytes) return true;
+    return this.persistedBytes > this.maximumBytes && size <= this.persistedBytes;
   }
 
   private async commitSnapshot(result: StateSnapshot): Promise<void> {
@@ -520,7 +515,6 @@ export class StateStore {
       await writeFile(temporary, result.snapshot, { mode: 0o600, flag: 'wx' });
       await rename(temporary, path.join(this.directory, 'state.json'));
       this.persistedBytes = result.bytes;
-      this.overBudgetBytes = result.bytes > this.maximumBytes ? result.bytes : undefined;
     } finally {
       await rm(temporary, { force: true });
     }
@@ -562,10 +556,12 @@ export class StateStore {
     const evicted: SavedSession[] = [];
     try {
       let result = await this.budgetSnapshot(snapshotState);
+      const inlineTextBytes = result.bytes > this.maximumBytes ? 0 : undefined;
+      if (inlineTextBytes === 0) result = await this.stateSnapshot(snapshotState, 0);
       bytes = result.bytes;
-      result = await this.evictForBudget(result, evicted, snapshotState);
+      result = await this.evictForBudget(result, evicted, snapshotState, inlineTextBytes);
       bytes = result.bytes;
-      if (!this.budgetAllows(result.bytes)) throw this.protectedError(snapshotState);
+      if (!this.budgetAllows(result.bytes)) throw this.budgetError(snapshotState, result.bytes);
       await this.commitSnapshot(result);
       await this.finishCommit(result, evicted, snapshotState);
     } catch (error) {
@@ -573,6 +569,17 @@ export class StateStore {
       this.restoreMap(this.transcriptSignatures, signatures);
       this.restoreMap(this.windows, windows);
       Object.assign(this.data, previous);
+      const referenced = new Set<string>();
+      for (const saved of this.data.sessions)
+        if (saved.transcript) referenced.add(saved.transcript.file);
+      await Promise.allSettled([
+        ...[...this.transcriptWrites]
+          .filter((file) => !referenced.has(file))
+          .map((file) => rm(path.join(this.transcripts, file), { force: true })),
+        this.payloads.discardUncommitted(),
+      ]);
+      this.transcriptWrites.clear();
+      this.transcriptRemovals.clear();
       throw error;
     } finally {
       this.onPersist?.(performance.now() - started, bytes);

@@ -159,6 +159,7 @@ test('size pressure proposes known-age sessions but never evicts protected or un
   const now = Date.now();
   service.store.data.sessions[1]!.turns[0]!.startedAt = now;
   service.store.data.sessions[2]!.label = 'x'.repeat(4096);
+  await service.store.save();
   const limit = 1024;
   const plan = retentionCandidates(service.store, now, [], {
     ...defaultStoragePolicy,
@@ -168,6 +169,31 @@ test('size pressure proposes known-age sessions but never evicts protected or un
   assert.ok(plan.retainedBytes > plan.limits.maximumStateBytes);
   assert.equal(plan.limits.maximumStateBytes, limit);
   assert.equal(service.store.data.sessions.length, 3);
+});
+
+test('retention sizing follows the persisted state index after payload offload', async (context) => {
+  const service = await setup(context);
+  const now = Date.now();
+  service.store.data.sessions[1]!.turns[0]!.startedAt = now;
+  service.store.data.changes.push({
+    id: 'large',
+    sessionId: 'active',
+    path: '/workspace/file',
+    before: 'x'.repeat(200_000),
+    after: 'y'.repeat(200_000),
+    state: 'pending',
+    updatedAt: 1,
+  });
+  await service.store.save();
+  const limit = service.store.persistedStateBytes + 64;
+  const plan = retentionCandidates(service.store, now, [], {
+    ...defaultStoragePolicy,
+    maximumStateBytes: limit,
+  });
+  assert.deepEqual(plan.candidates, []);
+  assert.equal(plan.limits.maximumStateBytes, limit);
+  const report = await service.inspect();
+  assert.equal(report.serializedStateBytes, service.store.persistedStateBytes);
 });
 
 test('retention candidates include a known-age session over the turn budget without deleting it', async (context) => {

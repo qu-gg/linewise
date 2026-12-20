@@ -50,7 +50,7 @@ export function retentionCandidates(
   policy: StoragePolicy = defaultStoragePolicy,
 ) {
   const inventory = inspectStorage(store.data, liveIds);
-  let retainedBytes = inventory.serializedStateBytes;
+  let retainedBytes = store.persistedStateBytes || inventory.serializedStateBytes;
   const candidates: string[] = [];
   const eligible = inventory.sessions
     .filter((saved) => !saved.protectedBy.length && saved.lastActivityAt !== undefined)
@@ -71,7 +71,12 @@ export function retentionCandidates(
   return {
     candidates,
     retainedBytes,
-    limits: { ...retentionPolicy, maximumStateBytes: policy.maximumStateBytes },
+    limits: {
+      ...retentionPolicy,
+      maximumStateBytes: policy.maximumStateBytes,
+      maximumStorageBytes: policy.maximumStorageBytes,
+      archivedRetentionDays: policy.archivedRetentionDays,
+    },
   };
 }
 
@@ -120,8 +125,10 @@ export class StorageMaintenance {
   async inspect() {
     const artifacts = await scanArtifacts(this.store);
     const live = this.live();
+    const storage = inspectStorage(this.store.data, live);
     return {
-      ...inspectStorage(this.store.data, live),
+      ...storage,
+      serializedStateBytes: this.store.persistedStateBytes || storage.serializedStateBytes,
       footprint: await this.footprint(),
       nativeArtifactSizes: 'regular-jsonl-only',
       nativeArtifactBytes: artifacts.reduce((sum, file) => sum + file.size, 0),

@@ -120,19 +120,23 @@ Rework `StateStore.persist()` in `src/state.ts`:
    bounded recent window, and retain the transcript pointer. The spill ladder is 16, 8, 4, 2, 1,
    0 turns; a hydrated protected session can therefore always reduce to index metadata while its
    full history stays restorable from the transcript.
-3. If bytes still exceed `maximumStateBytes`, remove the archived queue head:
+3. If bytes still exceed `maximumStateBytes`, force the remaining review text into payload
+   artifacts before any session eviction. If still over budget, remove the archived queue head:
    `archivedAt` ascending, then `lastActivityAt`, excluding pinned/protected sessions. Rebuild the
    snapshot until at or below the 80% target.
-4. If no eligible session remains, throw a specific error that names the remaining sessions and
-   protection reasons. A shrink below a previously rejected over-budget snapshot is still allowed
-   to commit, so deleting data can make progress after a failed growth write.
-5. Commit the state rename first, then unlink transcripts for evicted sessions and obsolete
-   transcript versions. A failed unlink leaves an orphan for `omp.cleanupStorage`.
+4. If no eligible session remains, throw a specific error naming protected sessions and giving
+   review/workflow/setting recovery guidance. An already-over-budget persisted state may commit
+   progressively smaller snapshots; normal states never commit growth above budget after a
+   rejected write.
+5. Write transcript versions under immutable content-hash filenames, commit the state rename first,
+   then unlink obsolete transcripts, evicted references, and unpruned payloads. A failed commit
+   removes only newly written transcript/payload files and leaves committed files untouched.
 
 Rollback:
 
 - Snapshot all top-level state fields and per-session transcript metadata before mutation; restore
   them, along with transcript signatures and spill windows, on a failed write.
+- Never overwrite a transcript referenced by committed state before the state rename succeeds.
 - Do not unlink anything until the state rename succeeds.
 - Failed `updateSessions()` calls restore `changes`, `sessions`, and `activeSessionId` together.
 
@@ -190,7 +194,7 @@ Settings (native VS Code, no custom UI):
 - `omp.storage.maximumTotalMiB` default 256, range 128–1024.
 - `omp.storage.autoEvictArchived` default true.
 - `omp.storage.maximumStateMiB` default 128, range 32–1024.
-- `initializeStorage()` reads these and passes the state and total budgets to `StateStore` / `StorageMaintenance`.
+- `initializeStorage()` reads these and passes the state and total budgets to `StateStore` / `StorageMaintenance`; the effective state budget is capped by `maximumTotalMiB`, and changes apply on next extension activation.
 
 Tests:
 
@@ -333,8 +337,10 @@ Each slice is independently reviewable and shippable:
 - **Settings:** adding native configuration keys is cheap but expands the supported surface. If the
   team wants zero new settings, ship the constants above and add settings later.
 - **Payload offload:** implemented through private `state-payloads/` artifacts for review bodies and
-  block images. The 128 MiB default index cap now covers metadata and protection bookkeeping, not inline
-  payloads. Older builds cannot parse the artifact references and refuse non-destructively.
+  block images with integrity-checked content-addressed artifacts and cumulative per-change
+  offload. The 128 MiB default index cap now covers metadata and protection bookkeeping, not inline
+  payloads. Missing or corrupt artifacts refuse load without overwriting state. Older builds
+  cannot parse the artifact references and refuse non-destructively.
 
 ## Definition Of Done
 

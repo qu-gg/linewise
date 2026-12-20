@@ -302,6 +302,10 @@ test('state index budget setting applies to persistence and retention inspection
     JSON.parse(fixture.documents.at(-1)!.getText()).retentionPlan.limits.maximumStateBytes,
     128 * 1024 * 1024,
   );
+  assert.equal(
+    JSON.parse(fixture.documents.at(-1)!.getText()).retentionPlan.limits.maximumStorageBytes,
+    256 * 1024 * 1024,
+  );
   fixture.configuration.set('omp.storage.maximumStateMiB', 96);
   const { initializeStorage } = await import('../storage-view.js');
   const directory = path.join(host.storage, 'configured-state-budget');
@@ -314,6 +318,28 @@ test('state index budget setting applies to persistence and retention inspection
   await fixture.commands.get('omp.inspectStorage')!();
   const report = JSON.parse(fixture.documents.at(-1)!.getText());
   assert.equal(report.retentionPlan.limits.maximumStateBytes, 96 * 1024 * 1024);
+  assert.equal(report.retentionPlan.limits.maximumStorageBytes, 256 * 1024 * 1024);
+});
+
+test('invalid storage settings fall back to finite safe budgets', async (context) => {
+  const host = await setup(context);
+  fixture.configuration.set('omp.storage.maximumStateMiB', 'invalid');
+  fixture.configuration.set('omp.storage.maximumTotalMiB', Number.NaN);
+  fixture.configuration.set('omp.storage.archivedRetentionDays', 'invalid');
+  fixture.configuration.set('omp.storage.autoEvictArchived', 'invalid');
+  const { initializeStorage } = await import('../storage-view.js');
+  const directory = path.join(host.storage, 'invalid-storage-settings');
+  const store = await initializeStorage({
+    ...host.extensionContext,
+    storageUri: Uri.file(directory),
+    globalStorageUri: Uri.file(directory),
+  } as unknown as import('vscode').ExtensionContext);
+  assert.equal((store as unknown as { maximumBytes: number }).maximumBytes, 128 * 1024 * 1024);
+  await fixture.commands.get('omp.inspectStorage')!();
+  const report = JSON.parse(fixture.documents.at(-1)!.getText());
+  assert.equal(report.retentionPlan.limits.maximumStateBytes, 128 * 1024 * 1024);
+  assert.equal(report.retentionPlan.limits.maximumStorageBytes, 256 * 1024 * 1024);
+  assert.equal(report.retentionPlan.limits.archivedRetentionDays, 7);
 });
 
 test('inspection retains protected session metadata after missing native history refuses resume', async (context) => {

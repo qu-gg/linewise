@@ -210,3 +210,43 @@ test('failed state write preserves a hydrated transcript pointer and file for re
   assert.equal(rewritten.sessions[0].transcript, undefined);
   await assert.rejects(readFile(path.join(directory, 'transcripts', file)), { code: 'ENOENT' });
 });
+
+test('failed state commit leaves the committed transcript untouched and cleans new files', async (context) => {
+  const host = await setup(context);
+  const directory = path.join(host.storage, 'transcript-commit-fault');
+  const store = new StateStore(directory);
+  await store.load();
+  const turns = Array.from({ length: 40 }, (_, index) => ({
+    id: `turn-${index}`,
+    prompt: `prompt ${index}`,
+    status: 'completed' as const,
+    startedAt: index,
+    endedAt: index + 1,
+    blocks: [{ id: `block-${index}`, kind: 'text' as const, text: 'answer' }],
+  }));
+  store.data.sessions.push({
+    id: 'saved',
+    root: '',
+    label: 'Saved',
+    turns,
+  });
+  store.data.activeSessionId = 'saved';
+  await store.save();
+  const transcript = store.data.sessions[0]!.transcript!.file;
+  const committed = await readFile(path.join(directory, 'transcripts', transcript), 'utf8');
+  store.data.sessions[0]!.turns.push({
+    id: 'turn-40',
+    prompt: 'prompt 40',
+    status: 'completed',
+    startedAt: 40,
+    endedAt: 41,
+    blocks: [],
+  });
+  fileFaults.push({ method: 'rename', code: 'EIO', path: 'state-' });
+  await assert.rejects(store.save(), { code: 'EIO' });
+  assert.equal(await readFile(path.join(directory, 'transcripts', transcript), 'utf8'), committed);
+  assert.deepEqual(await readdir(path.join(directory, 'transcripts')), [transcript]);
+  const reopened = new StateStore(directory);
+  await reopened.load();
+  assert.equal(reopened.data.sessions[0]!.turns.length, 40);
+});

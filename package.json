@@ -447,7 +447,7 @@
           "default": 128,
           "minimum": 32,
           "maximum": 1024,
-          "description": "State index (`state.json`) budget in MiB before lossless transcript spilling and archived-session eviction. Large review changes and inline images are stored as private payload artifacts outside this index. Total storage includes this index; keep maximumTotalMiB at or above it."
+          "description": "State index (`state.json`) budget in MiB before lossless transcript spilling and archived-session eviction. Large review changes and inline images are stored as private payload artifacts outside this index. Total storage includes this index; the effective state budget is capped by maximumTotalMiB. Takes effect on next extension activation."
         },
         "omp.storage.maximumNativeSessionMiB": {
           "type": "number",

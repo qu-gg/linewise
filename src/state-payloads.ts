@@ -30,8 +30,13 @@ export interface StateSnapshot {
   payloadIds: Set<string>;
 }
 
+export interface StateSnapshotOptions {
+  inlineTextBytes?: number;
+}
+
 interface ExternalizeContext {
   payloadIds: Set<string>;
+  inlineTextBytes: number;
   textCache: Map<string, Promise<string | StoredTextRef>>;
   imageCache: WeakMap<NonNullable<ChatBlock['image']>, Promise<StoredImagePayload>>;
 }
@@ -41,6 +46,7 @@ type TextDecoderInput = string | StoredTextRef | null | undefined;
 export class StatePayloads {
   private readonly root: string;
   private readonly store: AttachmentStore;
+  private committed = new Set<string>();
 
   constructor(directory: string) {
     this.root = path.join(directory, statePayloadDirectory);
@@ -48,12 +54,19 @@ export class StatePayloads {
   }
 
   async load(source: string): Promise<StateData> {
-    return this.inflate(storedState.parse(JSON.parse(source)));
+    const stored = storedState.parse(JSON.parse(source));
+    this.committed = this.artifactIds(stored);
+    return this.inflate(stored);
   }
 
-  async snapshot(base: StateData, sessions: SavedSession[]): Promise<StateSnapshot> {
+  async snapshot(
+    base: StateData,
+    sessions: SavedSession[],
+    options: StateSnapshotOptions = {},
+  ): Promise<StateSnapshot> {
     const context: ExternalizeContext = {
       payloadIds: new Set(),
+      inlineTextBytes: Math.max(0, options.inlineTextBytes ?? INLINE_STATE_TEXT_BYTES),
       textCache: new Map(),
       imageCache: new WeakMap(),
     };
@@ -73,6 +86,7 @@ export class StatePayloads {
   }
 
   async prune(referenced: ReadonlySet<string>): Promise<void> {
+    this.committed = new Set(referenced);
     let names: string[];
     try {
       names = await readdir(this.root);
@@ -82,9 +96,47 @@ export class StatePayloads {
     if (names.length > retentionPolicy.maximumStorageScanFiles) return;
     await Promise.all(
       names
-        .filter((name) => !referenced.has(name))
+        .filter((name) => !this.committed.has(name))
         .map((name) => rm(path.join(this.root, name), { force: true }).catch(() => {})),
     );
+  }
+
+  async discardUncommitted(): Promise<void> {
+    let names: string[];
+    try {
+      names = await readdir(this.root);
+    } catch {
+      return;
+    }
+    if (names.length > retentionPolicy.maximumStorageScanFiles) return;
+    await Promise.all(
+      names
+        .filter((name) => !this.committed.has(name))
+        .map((name) => rm(path.join(this.root, name), { force: true }).catch(() => {})),
+    );
+  }
+
+  private artifactIds(stored: StoredState): Set<string> {
+    const ids = new Set<string>();
+    const addText = (value: StoredTextRef | string | null | undefined) => {
+      if (!value || typeof value === 'string') return;
+      for (const chunk of value.chunks) ids.add(chunk.id);
+    };
+    for (const saved of stored.sessions)
+      for (const current of saved.turns)
+        for (const item of current.blocks)
+          if (item.image && 'artifact' in item.image) ids.add(item.image.artifact.id);
+    for (const change of stored.changes) {
+      addText(change.before);
+      addText(change.after);
+      addText(change.applied);
+      addText(change.suggestion);
+      addText(change.intermediate);
+      addText(change.destination?.after);
+      addText(change.hunkIntent?.before);
+      addText(change.hunkIntent?.after);
+    }
+    return ids;
   }
 
   private async inflate(stored: StoredState): Promise<StateData> {
@@ -193,25 +245,44 @@ export class StatePayloads {
     current: StateData['changes'][number],
     context: ExternalizeContext,
   ): Promise<StoredChange> {
+    const fields = [
+      current.before,
+      current.after,
+      current.applied,
+      current.suggestion,
+      current.intermediate,
+      current.destination?.after,
+      current.hunkIntent?.before,
+      current.hunkIntent?.after,
+    ];
+    const total = fields.reduce<number>(
+      (sum, value) => sum + (typeof value === 'string' ? Buffer.byteLength(value, 'utf8') : 0),
+      0,
+    );
+    const inlineTextBytes = total > context.inlineTextBytes ? 0 : context.inlineTextBytes;
     const result: Record<string, unknown> = { ...current };
-    result.before = await this.saveNullableText(current.before, context);
-    result.after = await this.saveNullableText(current.after, context);
+    result.before = await this.saveNullableText(current.before, context, inlineTextBytes);
+    result.after = await this.saveNullableText(current.after, context, inlineTextBytes);
     if (current.applied !== undefined)
-      result.applied = await this.saveNullableText(current.applied, context);
+      result.applied = await this.saveNullableText(current.applied, context, inlineTextBytes);
     if (current.suggestion !== undefined)
-      result.suggestion = await this.saveNullableText(current.suggestion, context);
+      result.suggestion = await this.saveNullableText(current.suggestion, context, inlineTextBytes);
     if (current.intermediate !== undefined)
-      result.intermediate = await this.saveNullableText(current.intermediate, context);
+      result.intermediate = await this.saveNullableText(
+        current.intermediate,
+        context,
+        inlineTextBytes,
+      );
     if (current.destination)
       result.destination = {
         ...current.destination,
-        after: await this.saveText(current.destination.after, context),
+        after: await this.saveText(current.destination.after, context, inlineTextBytes),
       };
     if (current.hunkIntent)
       result.hunkIntent = {
         ...current.hunkIntent,
-        before: await this.saveText(current.hunkIntent.before, context),
-        after: await this.saveText(current.hunkIntent.after, context),
+        before: await this.saveText(current.hunkIntent.before, context, inlineTextBytes),
+        after: await this.saveText(current.hunkIntent.after, context, inlineTextBytes),
       };
     return result as StoredChange;
   }
@@ -219,13 +290,18 @@ export class StatePayloads {
   private saveNullableText(
     value: string | null | undefined,
     context: ExternalizeContext,
+    inlineTextBytes: number,
   ): Promise<string | StoredTextRef | null | undefined> {
     if (value === null || value === undefined) return Promise.resolve(value);
-    return this.saveText(value, context);
+    return this.saveText(value, context, inlineTextBytes);
   }
 
-  private saveText(value: string, context: ExternalizeContext): Promise<string | StoredTextRef> {
-    if (Buffer.byteLength(value, 'utf8') <= INLINE_STATE_TEXT_BYTES) return Promise.resolve(value);
+  private saveText(
+    value: string,
+    context: ExternalizeContext,
+    inlineTextBytes: number,
+  ): Promise<string | StoredTextRef> {
+    if (Buffer.byteLength(value, 'utf8') <= inlineTextBytes) return Promise.resolve(value);
     let pending = context.textCache.get(value);
     if (!pending) {
       pending = this.saveTextPayload(value, context);
