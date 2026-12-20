@@ -3,13 +3,46 @@ import { randomUUID } from 'node:crypto';
 import { StateStore } from './state.js';
 import { reconcileActiveSession } from './sessions.js';
 import { planSessionRemoval } from './storage.js';
-import { StorageMaintenance, defaultStoragePolicy, retentionCandidates } from './retention.js';
-import { retentionPolicy } from './storage-policy.js';
-import { DEFAULT_NATIVE_SESSION_MIB, nativeSessionBudgetBytes } from './native-session-budget.js';
+import { StorageMaintenance, defaultStoragePolicy } from './retention.js';
+import { DEFAULT_STATE_BUDGET_MIB, retentionPolicy } from './storage-policy.js';
+import { nativeSessionBudgetBytes } from './native-session-budget.js';
 import { hostLabel, identifyHost } from './host-identity.js';
 import { assertHostStorage, hostStorageDirectory } from './host-storage.js';
 
 type StorageRunner = (action: () => Promise<void>) => Promise<void>;
+
+function configuredNumber(
+  value: unknown,
+  fallback: number,
+  minimum: number,
+  maximum: number,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+function storageSettings(config: vscode.WorkspaceConfiguration) {
+  const totalMiB = configuredNumber(config.get<unknown>('maximumTotalMiB'), 256, 128, 1024);
+  const stateMiB = configuredNumber(
+    config.get<unknown>('maximumStateMiB'),
+    DEFAULT_STATE_BUDGET_MIB,
+    32,
+    1024,
+  );
+  const totalBytes = Math.round(totalMiB * 1024 * 1024);
+  const stateBytes = Math.min(totalBytes, Math.round(stateMiB * 1024 * 1024));
+  const retentionDays = configuredNumber(config.get<unknown>('archivedRetentionDays'), 7, 0, 90);
+  const autoEvictArchived = config.get<unknown>('autoEvictArchived');
+  const policy = {
+    ...defaultStoragePolicy,
+    maximumStateBytes: stateBytes,
+    maximumStorageBytes: totalBytes,
+    archivedRetentionDays: retentionDays,
+    autoEvictArchived: typeof autoEvictArchived === 'boolean' ? autoEvictArchived : true,
+    nativeSessionBytes: nativeSessionBudgetBytes(config.get<unknown>('maximumNativeSessionMiB')),
+  };
+  return { stateBytes, policy };
+}
 
 export function workspaceHost(context: vscode.ExtensionContext) {
   return identifyHost({
@@ -74,10 +107,7 @@ async function removeSessions(service: StorageMaintenance, retention: boolean) {
   const live = service.liveSessionIds();
   const picked = retention ? undefined : await chooseSession(service.store, true, live);
   const ids = retention
-    ? retentionCandidates(service.store, Date.now(), live).candidates.slice(
-        0,
-        retentionPolicy.maximumRemovalFiles,
-      )
+    ? service.retentionPlan().candidates.slice(0, retentionPolicy.maximumRemovalFiles)
     : picked
       ? [picked.id]
       : [];
@@ -123,23 +153,12 @@ export async function initializeStorage(
   const identity = workspaceHost(context);
   const directory = hostStorageDirectory(identity, context.storageUri, context.globalStorageUri);
   await assertHostStorage(directory, identity);
-  const config = vscode.workspace.getConfiguration('omp.storage');
-  const totalMiB = Math.max(128, Math.min(1024, config.get<number>('maximumTotalMiB', 256)));
-  const retentionDays = Math.max(0, Math.min(90, config.get<number>('archivedRetentionDays', 7)));
-  const policy = {
-    ...defaultStoragePolicy,
-    maximumStorageBytes: Math.round(totalMiB * 1024 * 1024),
-    archivedRetentionDays: retentionDays,
-    autoEvictArchived: config.get<boolean>('autoEvictArchived', true),
-    nativeSessionBytes: nativeSessionBudgetBytes(
-      config.get<number>('maximumNativeSessionMiB', DEFAULT_NATIVE_SESSION_MIB),
-    ),
-  };
+  const { stateBytes, policy } = storageSettings(vscode.workspace.getConfiguration('omp.storage'));
   let service: StorageMaintenance | undefined;
   let lastReconcile = 0;
   const store = new StateStore(
     directory,
-    retentionPolicy.maximumStateBytes,
+    stateBytes,
     (ms, bytes) => {
       onPersist?.(ms, bytes);
       if (!service || Date.now() - lastReconcile < 60_000) return;

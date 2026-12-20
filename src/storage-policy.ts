@@ -1,8 +1,10 @@
 import { DEFAULT_NATIVE_SESSION_MIB } from './native-session-budget.js';
 
+export const DEFAULT_STATE_BUDGET_MIB = 128;
+
 export const retentionPolicy = {
   inactiveDays: 30,
-  maximumStateBytes: 64 * 1024 * 1024,
+  maximumStateBytes: DEFAULT_STATE_BUDGET_MIB * 1024 * 1024,
   maximumStorageBytes: 256 * 1024 * 1024,
   stateSoftWatermark: 0.9,
   stateEvictionTarget: 0.8,

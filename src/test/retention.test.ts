@@ -7,7 +7,8 @@ import { register } from 'node:module';
 import { StateStore } from '../state.js';
 import { fileFaults } from './fs-fault-fixture.js';
 register(new URL('./vscode-loader.js', import.meta.url), import.meta.url);
-const { StorageMaintenance, retentionCandidates } = await import('../retention.js');
+const { StorageMaintenance, defaultStoragePolicy, retentionCandidates } =
+  await import('../retention.js');
 const { directoryBytes, removeArtifacts, retentionPolicy } = await import('../storage-files.js');
 
 async function setup(context: import('node:test').TestContext) {
@@ -157,11 +158,42 @@ test('size pressure proposes known-age sessions but never evicts protected or un
   const service = await setup(context);
   const now = Date.now();
   service.store.data.sessions[1]!.turns[0]!.startedAt = now;
-  service.store.data.sessions[2]!.label = 'x'.repeat(64 * 1024 * 1024);
-  const plan = retentionCandidates(service.store, now);
+  service.store.data.sessions[2]!.label = 'x'.repeat(4096);
+  await service.store.save();
+  const limit = 1024;
+  const plan = retentionCandidates(service.store, now, [], {
+    ...defaultStoragePolicy,
+    maximumStateBytes: limit,
+  });
   assert.deepEqual(plan.candidates, ['old']);
   assert.ok(plan.retainedBytes > plan.limits.maximumStateBytes);
+  assert.equal(plan.limits.maximumStateBytes, limit);
   assert.equal(service.store.data.sessions.length, 3);
+});
+
+test('retention sizing follows the persisted state index after payload offload', async (context) => {
+  const service = await setup(context);
+  const now = Date.now();
+  service.store.data.sessions[1]!.turns[0]!.startedAt = now;
+  service.store.data.changes.push({
+    id: 'large',
+    sessionId: 'active',
+    path: '/workspace/file',
+    before: 'x'.repeat(200_000),
+    after: 'y'.repeat(200_000),
+    state: 'pending',
+    updatedAt: 1,
+  });
+  await service.store.save();
+  const limit = service.store.persistedStateBytes + 64;
+  const plan = retentionCandidates(service.store, now, [], {
+    ...defaultStoragePolicy,
+    maximumStateBytes: limit,
+  });
+  assert.deepEqual(plan.candidates, []);
+  assert.equal(plan.limits.maximumStateBytes, limit);
+  const report = await service.inspect();
+  assert.equal(report.serializedStateBytes, service.store.persistedStateBytes);
 });
 
 test('retention candidates include a known-age session over the turn budget without deleting it', async (context) => {
@@ -237,6 +269,7 @@ async function archiveQueue(context: import('node:test').TestContext) {
 test('archive retention removes expired unpinned rows and keeps pinned rows', async (context) => {
   const store = await archiveQueue(context);
   const service = new StorageMaintenance(store, () => [], {
+    maximumStateBytes: retentionPolicy.maximumStateBytes,
     maximumStorageBytes: 1024 * 1024 * 1024,
     archivedRetentionDays: 7,
     autoEvictArchived: false,
@@ -252,6 +285,7 @@ test('archive retention removes expired unpinned rows and keeps pinned rows', as
 test('total footprint eviction follows the archive queue and skips pinned rows', async (context) => {
   const store = await archiveQueue(context);
   const service = new StorageMaintenance(store, () => [], {
+    maximumStateBytes: retentionPolicy.maximumStateBytes,
     maximumStorageBytes: 1,
     archivedRetentionDays: 0,
     autoEvictArchived: true,
@@ -268,6 +302,7 @@ test('the upgrade grace window defers all archive deletion', async (context) => 
   const store = await archiveQueue(context);
   store.data.archivePolicyStartedAt = Date.now();
   const service = new StorageMaintenance(store, () => [], {
+    maximumStateBytes: retentionPolicy.maximumStateBytes,
     maximumStorageBytes: 1,
     archivedRetentionDays: 7,
     autoEvictArchived: true,

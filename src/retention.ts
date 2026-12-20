@@ -12,9 +12,10 @@ import {
   scanArtifacts,
   writePrivateExport,
 } from './storage-files.js';
-import type { SavedSession, StateStore } from './state.js';
+import { statePayloadDirectory, type SavedSession, type StateStore } from './state.js';
 
 export interface StoragePolicy {
+  maximumStateBytes: number;
   maximumStorageBytes: number;
   archivedRetentionDays: number;
   autoEvictArchived: boolean;
@@ -23,6 +24,7 @@ export interface StoragePolicy {
 }
 
 export const defaultStoragePolicy: StoragePolicy = {
+  maximumStateBytes: retentionPolicy.maximumStateBytes,
   maximumStorageBytes: retentionPolicy.maximumStorageBytes,
   archivedRetentionDays: retentionPolicy.archivedRetentionDays,
   autoEvictArchived: true,
@@ -45,9 +47,10 @@ export function retentionCandidates(
   store: StateStore,
   now = Date.now(),
   liveIds: readonly string[] = [],
+  policy: StoragePolicy = defaultStoragePolicy,
 ) {
   const inventory = inspectStorage(store.data, liveIds);
-  let retainedBytes = inventory.serializedStateBytes;
+  let retainedBytes = store.persistedStateBytes || inventory.serializedStateBytes;
   const candidates: string[] = [];
   const eligible = inventory.sessions
     .filter((saved) => !saved.protectedBy.length && saved.lastActivityAt !== undefined)
@@ -57,7 +60,7 @@ export function retentionCandidates(
     const expired = now - saved.lastActivityAt! >= retentionPolicy.inactiveDays * 86400000;
     if (
       expired ||
-      retainedBytes > retentionPolicy.maximumStateBytes ||
+      retainedBytes > policy.maximumStateBytes ||
       turns > retentionPolicy.maximumSessionTurns ||
       saved.transcriptBytes > retentionPolicy.maximumTranscriptBytes
     ) {
@@ -65,7 +68,16 @@ export function retentionCandidates(
       retainedBytes -= saved.serializedBytes;
     }
   }
-  return { candidates, retainedBytes, limits: retentionPolicy };
+  return {
+    candidates,
+    retainedBytes,
+    limits: {
+      ...retentionPolicy,
+      maximumStateBytes: policy.maximumStateBytes,
+      maximumStorageBytes: policy.maximumStorageBytes,
+      archivedRetentionDays: policy.archivedRetentionDays,
+    },
+  };
 }
 
 function revision(store: StateStore): string {
@@ -85,13 +97,18 @@ export class StorageMaintenance {
     return this.live();
   }
 
+  retentionPlan(now = Date.now()) {
+    return retentionCandidates(this.store, now, this.live(), this.policy);
+  }
+
   async footprint() {
     const state = await stat(path.join(this.store.directory, 'state.json'))
       .then((info) => info.size)
       .catch(() => 0);
-    const [transcripts, attachments, artifacts] = await Promise.all([
+    const [transcripts, attachments, payloads, artifacts] = await Promise.all([
       directoryBytes(path.join(this.store.directory, 'transcripts')),
       directoryBytes(path.join(this.store.directory, 'attachments')),
+      directoryBytes(path.join(this.store.directory, statePayloadDirectory)),
       scanArtifacts(this.store),
     ]);
     const native = artifacts.reduce((sum, file) => sum + file.size, 0);
@@ -99,21 +116,24 @@ export class StorageMaintenance {
       state,
       transcripts,
       attachments,
+      payloads,
       native,
-      total: state + transcripts + attachments + native,
+      total: state + transcripts + attachments + payloads + native,
     };
   }
 
   async inspect() {
     const artifacts = await scanArtifacts(this.store);
     const live = this.live();
+    const storage = inspectStorage(this.store.data, live);
     return {
-      ...inspectStorage(this.store.data, live),
+      ...storage,
+      serializedStateBytes: this.store.persistedStateBytes || storage.serializedStateBytes,
       footprint: await this.footprint(),
       nativeArtifactSizes: 'regular-jsonl-only',
       nativeArtifactBytes: artifacts.reduce((sum, file) => sum + file.size, 0),
       artifacts,
-      retentionPlan: retentionCandidates(this.store, Date.now(), live),
+      retentionPlan: this.retentionPlan(),
     };
   }
 

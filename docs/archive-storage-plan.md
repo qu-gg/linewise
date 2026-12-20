@@ -1,8 +1,8 @@
 # Archive And Storage Implementation Plan
 
-Status: implemented. The archive spill, state-budget eviction, pinned protection, total-footprint
-queue, settings and UI below are in the working tree. [TODO.md](../TODO.md) remains the task ledger;
-this plan does not create or claim an issue.
+Status: implemented. The archive spill, state-budget eviction, pinned protection, payload offload,
+total-footprint queue, settings and UI below are in the working tree. [TODO.md](../TODO.md) remains
+the task ledger; this plan does not create or claim an issue.
 
 The approved UI is the sidebar mock in `reports/ux-mock/archive-inline/`: one always-visible archive
 group under the last active session, a chevron, and one-line archived rows with hover-revealed
@@ -15,7 +15,7 @@ toast, and cleanup-settings screens are superseded and are not part of this plan
   thing sacrificed when storage is tight.
 - The user is never blocked by a storage error while an unpinned archived session exists.
 - Two budgets are enforced independently:
-  - state index: `state.json`, 64 MiB; pressure is resolved losslessly by paging payload to disk;
+  - state index: `state.json`, 128 MiB default (`omp.storage.maximumStateMiB`, range 32–1024); pressure is resolved losslessly by paging payload to disk;
   - total footprint: `state.json` + transcripts + attachment artifacts + native OMP session files,
     256 MiB; pressure removes the oldest unpinned archived session.
 - Archived sessions default to removal after 7 days. `Keep` pins a session out of both TTL and
@@ -41,16 +41,16 @@ toast, and cleanup-settings screens are superseded and are not part of this plan
 
 Extend `src/storage-policy.ts`:
 
-| Constant                  | Value   | Meaning                                           |
-| ------------------------- | ------- | ------------------------------------------------- |
-| `maximumStateBytes`       | 64 MiB  | Existing state index cap                          |
-| `maximumStorageBytes`     | 256 MiB | New total on-disk cap                             |
-| `stateSoftWatermark`      | 0.90    | Start spilling live turns above this              |
-| `stateEvictionTarget`     | 0.80    | Stop index eviction once below this               |
-| `totalEvictionTarget`     | 0.90    | Floor after a total-budget eviction               |
-| `archivedRetentionDays`   | 7       | Default archive TTL; `0` disables automatic TTL   |
-| `archivePolicyGraceMs`    | 24 h    | No TTL/capacity deletion during the first upgrade |
-| `maximumStorageScanFiles` | 4096    | Bound for transcript/artifact/native scans        |
+| Constant                  | Value           | Meaning                                           |
+| ------------------------- | --------------- | ------------------------------------------------- |
+| `maximumStateBytes`       | 128 MiB default | State index cap (`omp.storage.maximumStateMiB`)   |
+| `maximumStorageBytes`     | 256 MiB         | New total on-disk cap                             |
+| `stateSoftWatermark`      | 0.90            | Start spilling live turns above this              |
+| `stateEvictionTarget`     | 0.80            | Stop index eviction once below this               |
+| `totalEvictionTarget`     | 0.90            | Floor after a total-budget eviction               |
+| `archivedRetentionDays`   | 7               | Default archive TTL; `0` disables automatic TTL   |
+| `archivePolicyGraceMs`    | 24 h            | No TTL/capacity deletion during the first upgrade |
+| `maximumStorageScanFiles` | 4096            | Bound for transcript/artifact/native scans        |
 
 Extend `SavedSession` in `src/state.ts`:
 
@@ -117,20 +117,28 @@ Rework `StateStore.persist()` in `src/state.ts`:
 1. Build the normal snapshot (archived sessions spilled by Phase 1).
 2. If bytes exceed 90% of `maximumStateBytes`, spill older turns from the oldest unprotected live
    sessions until below the soft watermark. Spill is lossless: write the full transcript, keep a
-   bounded recent window (start at 16 turns, then 8 if needed), and retain the transcript pointer.
-3. If bytes still exceed `maximumStateBytes`, remove the archived queue head:
+   bounded recent window, and retain the transcript pointer. The spill ladder is 16, 8, 4, 2, 1,
+   0 turns; a hydrated protected session can therefore always reduce to index metadata while its
+   full history stays restorable from the transcript.
+3. If bytes still exceed `maximumStateBytes`, force the remaining review text into payload
+   artifacts before any session eviction. If still over budget, remove the archived queue head:
    `archivedAt` ascending, then `lastActivityAt`, excluding pinned/protected sessions. Rebuild the
    snapshot until at or below the 80% target.
-4. If no eligible session remains, throw a specific error that names the remaining sessions and
-   protection reasons. This is the only blocking case.
-5. Commit the state rename first, then unlink transcripts for evicted sessions. A failed unlink leaves
-   an orphan for `omp.cleanupStorage`.
+4. If no eligible session remains, throw a specific error naming protected sessions and giving
+   review/workflow/setting recovery guidance. An already-over-budget persisted state may commit
+   progressively smaller snapshots; normal states never commit growth above budget after a
+   rejected write.
+5. Write transcript versions under immutable content-hash filenames, commit the state rename first,
+   then unlink obsolete transcripts, evicted references, and unpruned payloads. A failed commit
+   removes only newly written transcript/payload files and leaves committed files untouched.
 
 Rollback:
 
-- Snapshot `sessions` and `activeSessionId` before mutation; restore them on a failed write.
+- Snapshot all top-level state fields and per-session transcript metadata before mutation; restore
+  them, along with transcript signatures and spill windows, on a failed write.
+- Never overwrite a transcript referenced by committed state before the state rename succeeds.
 - Do not unlink anything until the state rename succeeds.
-- `updateSessions()` keeps its current rollback behavior.
+- Failed `updateSessions()` calls restore `changes`, `sessions`, and `activeSessionId` together.
 
 Eviction order and protection must be a shared, testable function. Do not duplicate the protection
 rules in state and retention code.
@@ -185,8 +193,8 @@ Settings (native VS Code, no custom UI):
 - `omp.storage.archivedRetentionDays` default 7, range 0–90.
 - `omp.storage.maximumTotalMiB` default 256, range 128–1024.
 - `omp.storage.autoEvictArchived` default true.
-- `initializeStorage()` reads these and passes them to `StateStore`/`StorageMaintenance`. State remains
-  fixed at 64 MiB unless a separate advanced setting is later justified.
+- `omp.storage.maximumStateMiB` default 128, range 32–1024.
+- `initializeStorage()` reads these and passes the state and total budgets to `StateStore` / `StorageMaintenance`; the effective state budget is capped by `maximumTotalMiB`, and changes apply on next extension activation.
 
 Tests:
 
@@ -247,25 +255,28 @@ keep/remove authorization and stale ids.
 
 ## Phase 5: Payload Offload (Index Completion)
 
-This phase makes the 64 MiB state cap meaningful for long live sessions. It is separable from Phases
-1–4 and should not block the inline archive release.
+Implemented. `state.json` remains an index even when protected sessions or review items carry
+multi-megabyte payloads:
 
-- Inline block images (`block.image`, max 512 KiB each, unbounded count) move to the existing
-  content-addressed `AttachmentStore`. Keep `{ mimeType, artifact }` in state; hydrate bytes back to
-  the webview when publishing.
-- Review snapshot bodies (`changes.before/after/applied/intermediate`) move to the artifact store;
-  the journal keeps hashes and byte counts. Review reads become async.
-- Deduplicate identical screenshots and review bodies by content hash; both are already keyed by
-  SHA-256 in `AttachmentStore`.
-- Add a migration pass on first persist: extract inline payloads, write artifacts, replace with
-  references, and only then delete the old state bytes.
+- Inline block images (`block.image`) whose decoded bytes exceed 32 KiB persist as content-addressed
+  image references in `state-payloads/`; state keeps `{ mimeType, artifact }` and `StateStore.load()`
+  inflates the runtime payload back to `{ mimeType, data }`.
+- Review change strings (`before`, `after`, `applied`, `suggestion`, `intermediate`,
+  `destination.after`, and `hunkIntent.before/after`) above 32 KiB persist as chunked content-addressed
+  text references (chunks at most 2 MiB UTF-8). Load inflates them back to strings so review code and
+  exports keep their existing synchronous value types.
+- `state-payloads/` is separate from context `attachments/`, counted in the storage footprint, and
+  pruned after every successful commit against the payload references in the newly written state.
+- Existing inline state remains readable; the first successful save migrates large payloads to
+  artifacts without changing the in-memory objects.
 
 Acceptance:
 
 - A session with many screenshots keeps `state.json` under the soft watermark regardless of image
   count.
 - Restoring a review hunk or opening a screenshot resolves the same bytes.
-- Orphan cleanup removes unreferenced artifacts.
+- Orphaned payload artifacts disappear after the next successful state commit; failed commits leave
+  the previous state and its references intact.
 
 ## Migration And Rollback
 
@@ -274,11 +285,14 @@ Acceptance:
   - set `archivePolicyStartedAt`;
   - spill archived sessions on the first persist;
   - do not TTL-delete or capacity-delete pre-existing sessions during the grace window.
+- Existing inline state remains readable. Large payloads move into `state-payloads/` refs on the
+  first successful save; missing or corrupt payload artifacts refuse load without overwriting the
+  existing state or review snapshots.
 - Existing transcripts remain valid. New transcripts use the existing `transcripts/<32 hex>.json`
   naming and `{ file, turns, bytes }` pointer.
-- Downgrade caveat: an older build does not understand that archived `turns: []` is intentional. It may
-  show a restored session as empty until re-upgrading; the transcript file is not deleted. Document
-  this in the release notes rather than adding a migration shim.
+- Downgrade caveat: an older build does not understand that archived `turns: []` is intentional or
+  the payload artifact references. It refuses the state non-destructively; transcript and native
+  files are not deleted. Document this in the release notes rather than adding a migration shim.
 
 ## Test Matrix
 
@@ -322,8 +336,11 @@ Each slice is independently reviewable and shippable:
   group is deferred until requested.
 - **Settings:** adding native configuration keys is cheap but expands the supported surface. If the
   team wants zero new settings, ship the constants above and add settings later.
-- **Payload offload:** Phase 5 is the only way to guarantee the state cap for image-heavy live
-  sessions. Phases 1–4 fix the reported archived-session blow-up without it.
+- **Payload offload:** implemented through private `state-payloads/` artifacts for review bodies and
+  block images with integrity-checked content-addressed artifacts and cumulative per-change
+  offload. The 128 MiB default index cap now covers metadata and protection bookkeeping, not inline
+  payloads. Missing or corrupt artifacts refuse load without overwriting state. Older builds
+  cannot parse the artifact references and refuse non-destructively.
 
 ## Definition Of Done
 

@@ -86,11 +86,9 @@
       }
     },
     "src/state.ts": {
-      "reason": "PERF-01-4 split per-session transcript persistence, bounded recent windows, lazy hydration, proactive budget metadata and merged HAR-11 session state remain one file; transcript signatures now exclude in-flight per-chunk revisions so streaming does not rewrite the transcript. Archive spill, state-budget eviction, pinned protection and the total-footprint queue add bounded storage policy beside the existing state index. MEM-03 adds the memories action to the bounded webview request union. SES-03 admits an optional explicit session target on prompt, queue and session-scoped actions. Local dictation admits the dictationToggle webview action to the same validated message union. Native handoff metadata records source lineage and summary size on the persisted session schema.",
+      "reason": "PERF-01-4 keeps the state index, transcript paging, budget metadata and merge boundaries together after extracting the persisted schemas, payload artifacts and webview message union into focused modules.",
       "max": {
-        "fileLines": 781,
-        "halsteadVolume": 44156.687,
-        "halsteadEffort": 5210489.125
+        "fileLines": 781
       }
     },
     "src/host-view.ts": {
@@ -188,12 +186,6 @@
       "reason": "Tool updates validate call identity and content shape before creating or patching a block.",
       "max": {
         "cyclomatic": 18
-      }
-    },
-    "src/state.ts::StateStore.persistedSessions#1": {
-      "reason": "PERF-01-4 decides per session whether older turns page to a transcript file, stay as a bounded window, or are cleared after hydration without deleting unreadable data.",
-      "max": {
-        "cyclomatic": 15
       }
     },
     "src/acp.ts": {
