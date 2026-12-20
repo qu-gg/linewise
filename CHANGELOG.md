@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.7
+
+Patch release fixing storage-budget deadlocks and persistence integrity hazards, with a configurable state index budget and lossless review/image payload offload. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#241](https://github.com/qu-gg/linewise/pull/241) — fix(storage): recover from state budget halts and bound the state index
+
+### Changes
+
+- Raise the default state index budget from 64 MiB to 128 MiB and expose `omp.storage.maximumStateMiB` (32–1024 MiB, capped by `maximumTotalMiB`; applies on next extension activation). Large review bodies and inline images offload to integrity-checked private `state-payloads/` artifacts, including cumulative per-change and pre-eviction offload.
+- Make persistence transactional and crash-tolerant: snapshots capture consistent state, failed writes roll back sessions/changes/metadata, immutable content-hash transcript versions commit before deletion, and failed commits clean newly written artifacts. Already-over-budget legacy state can shrink progressively without allowing budget ratchet.
+- Losslessly spill live and protected sessions down to zero indexed turns while retaining restorable transcript pointers; missing or corrupted payload artifacts refuse load without overwriting state, and inspection/retention sizing uses the persisted index instead of inflated in-memory payloads.
+- Replace the misleading protected-session storage error with actionable recovery guidance naming protected sessions and directing users to resolve or discard reviews, stop active work, archive/remove an unpinned session, or raise `omp.storage.maximumStateMiB`. Invalid storage settings fall back to finite safe defaults.
+
 ## 0.3.6
 
 Feature release adding a configurable native-session storage budget and a context handoff path that starts a fresh session when the current OMP session reaches its budget. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
