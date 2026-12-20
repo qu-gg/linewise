@@ -19,6 +19,7 @@ export interface StoragePolicy {
   archivedRetentionDays: number;
   autoEvictArchived: boolean;
   graceMs: number;
+  nativeSessionBytes?: number;
 }
 
 export const defaultStoragePolicy: StoragePolicy = {
@@ -26,7 +27,19 @@ export const defaultStoragePolicy: StoragePolicy = {
   archivedRetentionDays: retentionPolicy.archivedRetentionDays,
   autoEvictArchived: true,
   graceMs: retentionPolicy.archivePolicyGraceMs,
+  nativeSessionBytes: retentionPolicy.maximumArtifactBytes,
 };
+
+function nativeSessionBytes(policy: StoragePolicy): number {
+  return policy.nativeSessionBytes ?? retentionPolicy.maximumArtifactBytes;
+}
+
+function exportLimitBytes(policy: StoragePolicy): number {
+  return Math.max(
+    retentionPolicy.maximumExportBytes,
+    nativeSessionBytes(policy) + 64 * 1024 * 1024,
+  );
+}
 
 export function retentionCandidates(
   store: StateStore,
@@ -253,15 +266,19 @@ export class StorageMaintenance {
     const before = revision(this.store);
     const files = (await scanArtifacts(this.store)).filter((file) => file.owners.includes(id));
     const review = this.store.data.changes.filter((change) => change.sessionId === id);
+    const limit = exportLimitBytes(this.policy);
+    const nativeLimit = nativeSessionBytes(this.policy);
     let bytes = Buffer.byteLength(JSON.stringify({ session: selected, review })) + 1024;
-    if (files.reduce((sum, file) => sum + file.size, bytes) > retentionPolicy.maximumExportBytes)
+    if (files.reduce((sum, file) => sum + file.size, bytes) > limit)
       throw new Error('Session exceeds the bounded export budget.');
     const artifacts = [];
     for (const file of files) {
-      const artifact = { name: file.name, contents: await readArtifact(this.store, file) };
+      const artifact = {
+        name: file.name,
+        contents: await readArtifact(this.store, file, nativeLimit),
+      };
       bytes += Buffer.byteLength(JSON.stringify(artifact)) + 1;
-      if (bytes > retentionPolicy.maximumExportBytes)
-        throw new Error('Session exceeds the bounded export budget.');
+      if (bytes > limit) throw new Error('Session exceeds the bounded export budget.');
       artifacts.push(artifact);
     }
     if (before !== revision(this.store))
@@ -274,6 +291,6 @@ export class StorageMaintenance {
       review,
       artifacts,
     });
-    await writePrivateExport(destination, contents);
+    await writePrivateExport(destination, contents, limit);
   }
 }

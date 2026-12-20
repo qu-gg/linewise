@@ -3,6 +3,7 @@ import { lstat, open, readdir, realpath, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { StateStore } from './state.js';
 import { retentionPolicy } from './storage-policy.js';
+import { nativeSessionBudgetErrorText } from './native-session-budget.js';
 export { retentionPolicy } from './storage-policy.js';
 
 export interface StoredArtifact {
@@ -99,16 +100,16 @@ export class NativeBudgetError extends Error {
   }
 }
 
-export async function assertNativeBudget(store: StateStore, id: string): Promise<void> {
+export async function assertNativeBudget(
+  store: StateStore,
+  id: string,
+  limitBytes = retentionPolicy.maximumArtifactBytes,
+): Promise<void> {
+  if (!Number.isSafeInteger(limitBytes) || limitBytes <= 0)
+    throw new Error('Native session budget is invalid.');
   const files = await scanArtifacts(store);
-  if (
-    files.some(
-      (file) => file.owners.includes(id) && file.size >= retentionPolicy.maximumArtifactBytes,
-    )
-  )
-    throw new NativeBudgetError(
-      'Native session reached its 32 MB storage budget. Compact the conversation, start a new session, or export this session; existing history is retained.',
-    );
+  if (files.some((file) => file.owners.includes(id) && file.size >= limitBytes))
+    throw new NativeBudgetError(nativeSessionBudgetErrorText(limitBytes));
 }
 
 function unchanged(
@@ -124,13 +125,21 @@ function unchanged(
     throw new Error('A native artifact changed; inspect storage again.');
 }
 
-export async function readArtifact(store: StateStore, file: StoredArtifact): Promise<string> {
-  if (
-    !/^[\w.-]+\.jsonl$/.test(file.name) ||
-    !Number.isSafeInteger(file.size) ||
-    file.size < 0 ||
-    file.size > retentionPolicy.maximumArtifactBytes
-  )
+function artifactSizeSupported(file: StoredArtifact, limitBytes: number): boolean {
+  if (!Number.isSafeInteger(limitBytes)) return false;
+  if (limitBytes <= 0) return false;
+  if (!Number.isSafeInteger(file.size)) return false;
+  if (file.size < 0) return false;
+  if (file.size > limitBytes) return false;
+  return /^[\w.-]+\.jsonl$/.test(file.name);
+}
+
+export async function readArtifact(
+  store: StateStore,
+  file: StoredArtifact,
+  limitBytes = retentionPolicy.maximumArtifactBytes,
+): Promise<string> {
+  if (!artifactSizeSupported(file, limitBytes))
     throw new Error('Native artifact name or size is unsupported.');
   const directory = await nativeDirectory(store.directory);
   if (!directory) throw new Error('Native storage disappeared.');
@@ -181,8 +190,14 @@ export async function removeArtifacts(
   return removed;
 }
 
-export async function writePrivateExport(file: string, contents: string): Promise<void> {
-  if (Buffer.byteLength(contents) > retentionPolicy.maximumExportBytes)
+export async function writePrivateExport(
+  file: string,
+  contents: string,
+  maximumBytes = retentionPolicy.maximumExportBytes,
+): Promise<void> {
+  if (!Number.isSafeInteger(maximumBytes) || maximumBytes <= 0)
+    throw new Error('Export size limit is invalid.');
+  if (Buffer.byteLength(contents) > maximumBytes)
     throw new Error('Export exceeds the private export size limit.');
   const handle = await open(file, 'wx', 0o600);
   try {

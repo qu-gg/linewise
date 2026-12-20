@@ -108,7 +108,16 @@ test('artifact export rejects invalid UTF-8, unsupported sizes and a replacement
   const original = (await scanArtifacts(store))[0]!;
   await assert.rejects(readArtifact(store, original), /encoded data/);
   await assert.rejects(readArtifact(store, { ...original, size: -1 }), /unsupported/);
-  await assert.rejects(readArtifact(store, { ...original, size: 33 * 1024 * 1024 }), /unsupported/);
+  await assert.rejects(
+    readArtifact(store, { ...original, size: 129 * 1024 * 1024 }),
+    /unsupported/,
+  );
+  await assert.rejects(readArtifact(store, original, Number.NaN), /unsupported/);
+  await assert.rejects(readArtifact(store, original, 0), /unsupported/);
+  await assert.rejects(
+    readArtifact(store, { ...original, size: Number.POSITIVE_INFINITY }),
+    /unsupported/,
+  );
   await rm(file);
   const manager = new TerminalManager({
     sessionId: 'fifo-fixture',
@@ -155,10 +164,15 @@ test('native admission budget retains oversized history and refuses growth at it
     turns: [],
     sessionFile: 'large.jsonl',
   });
-  await truncate(file, 32 * 1024 * 1024);
-  await assert.rejects(assertNativeBudget(store, 'large'), /storage budget/);
-  assert.equal((await stat(file)).size, 32 * 1024 * 1024);
+  await truncate(file, 128 * 1024 * 1024);
+  await assert.rejects(assertNativeBudget(store, 'large'), /128 MB.*storage budget/);
+  assert.equal((await stat(file)).size, 128 * 1024 * 1024);
   await assertNativeBudget(store, 'unrelated');
-  await truncate(file, 32 * 1024 * 1024 - 1);
+  await truncate(file, 128 * 1024 * 1024 - 1);
   await assertNativeBudget(store, 'large');
+  await assert.rejects(
+    assertNativeBudget(store, 'large', 64 * 1024 * 1024),
+    /64 MB.*storage budget/,
+  );
+  await assertNativeBudget(store, 'large', 256 * 1024 * 1024);
 });

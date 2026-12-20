@@ -4,6 +4,9 @@ import path from 'node:path';
 import { z } from 'zod';
 
 export const historyCommand = 'vs-omp-history';
+export const MAX_HANDOFF_SUMMARY_BYTES = 512 * 1024;
+const MAX_HISTORY_REQUEST_BYTES = 2 * 1024 * 1024;
+
 export function assertPromptAllowed(text: string): void {
   if (
     text.trim().startsWith(`/${historyCommand}`) ||
@@ -42,6 +45,25 @@ export const historySnapshotSchema = z
   })
   .strict();
 export type HistorySnapshot = z.infer<typeof historySnapshotSchema>;
+
+export const handoffSummarySchema = z
+  .object({
+    entryId,
+    method: z.string().max(64).optional(),
+    summary: z.string().min(1).max(MAX_HANDOFF_SUMMARY_BYTES),
+  })
+  .strict();
+export type HandoffSummary = z.infer<typeof handoffSummarySchema>;
+
+const handoffSeedDetailsSchema = z
+  .object({
+    fromSessionId: z.string().min(1).max(128),
+    fromLabel: z.string().max(200),
+    createdAt: z.number().finite().nonnegative(),
+  })
+  .strict();
+export type HandoffSeedDetails = z.infer<typeof handoffSeedDetailsSchema>;
+
 export const historyRequestSchema = z.discriminatedUnion('action', [
   z.object({ id: z.uuid(), action: z.literal('inspect') }).strict(),
   z
@@ -63,15 +85,54 @@ export const historyRequestSchema = z.discriminatedUnion('action', [
       entryId,
     })
     .strict(),
+  z.object({ id: z.uuid(), action: z.literal('handoffSummary') }).strict(),
+  z
+    .object({
+      id: z.uuid(),
+      action: z.literal('seedHandoff'),
+      customType: z.string().regex(/^[\w.-]{1,64}$/),
+      content: z.string().min(1).max(MAX_HANDOFF_SUMMARY_BYTES),
+      details: handoffSeedDetailsSchema,
+    })
+    .strict(),
 ]);
 export type HistoryOperation =
   | { action: 'inspect' }
   | { action: 'resume'; fileName: string }
   | Omit<Extract<z.infer<typeof historyRequestSchema>, { action: 'navigate' }>, 'id'>;
-export const historyResponseSchema = z.discriminatedUnion('ok', [
-  z.object({ id: z.uuid(), ok: z.literal(true), snapshot: historySnapshotSchema }).strict(),
-  z.object({ id: z.uuid(), ok: z.literal(false), error: z.string() }).strict(),
+export type HandoffSeedOperation = Omit<
+  Extract<z.infer<typeof historyRequestSchema>, { action: 'seedHandoff' }>,
+  'id'
+>;
+
+const historySnapshotResponseSchema = z
+  .object({ id: z.uuid(), ok: z.literal(true), snapshot: historySnapshotSchema })
+  .strict();
+const handoffSummaryResponseSchema = z
+  .object({ id: z.uuid(), ok: z.literal(true), handoff: handoffSummarySchema })
+  .strict();
+const historyErrorResponseSchema = z
+  .object({ id: z.uuid(), ok: z.literal(false), error: z.string() })
+  .strict();
+export const historyResponseSchema = z.union([
+  historySnapshotResponseSchema,
+  handoffSummaryResponseSchema,
+  historyErrorResponseSchema,
 ]);
+
+interface HistoryEntry {
+  id: string;
+  parentId: string | null;
+  type: string;
+  message?: { role: string };
+  method?: string;
+  tokensBefore?: number;
+  tokensAfter?: number;
+  summary?: string;
+  customType?: string;
+  content?: unknown;
+  details?: unknown;
+}
 
 interface HistoryContext {
   isIdle(): boolean;
@@ -82,15 +143,7 @@ interface HistoryContext {
     getSessionId(): string;
     getSessionFile?(): string | undefined;
     getLeafId(): string | null;
-    getBranch(): {
-      id: string;
-      parentId: string | null;
-      type: string;
-      message?: { role: string };
-      method?: string;
-      tokensBefore?: number;
-      tokensAfter?: number;
-    }[];
+    getBranch(): HistoryEntry[];
   };
 }
 
@@ -100,13 +153,24 @@ export interface HistoryApi {
     command: { description: string; handler(args: string, context: HistoryContext): Promise<void> },
   ): void;
   appendEntry(customType: string, data: unknown): void;
+  sendMessage?(
+    message: {
+      customType?: string;
+      content: string | { type: 'text'; text: string }[];
+      display?: boolean;
+      details?: unknown;
+      attribution?: string;
+    },
+    options?: { triggerTurn?: boolean; deliverAs?: 'steer' | 'followUp' | 'nextTurn' | 'aside' },
+  ): void;
 }
 
-export async function exchangeHistory(
+async function exchangeOperation<Result>(
   directory: string,
   send: (text: string) => Promise<unknown>,
-  operation: HistoryOperation,
-): Promise<HistorySnapshot> {
+  operation: Record<string, unknown>,
+  extract: (result: z.infer<typeof historyResponseSchema>) => Result,
+): Promise<Result> {
   const id = randomUUID();
   const request = path.join(directory, `request-${id}.json`);
   const response = path.join(directory, `response-${id}.json`);
@@ -122,12 +186,48 @@ export async function exchangeHistory(
     const result = historyResponseSchema.parse(JSON.parse(await readFile(response, 'utf8')));
     if (result.id !== id) throw new Error('History response identity mismatch.');
     if (!result.ok) throw new Error(result.error);
-    return result.snapshot;
+    return extract(result);
   } finally {
     await Promise.all(
       [request, response, `${response}.tmp`].map((file) => rm(file, { force: true })),
     );
   }
+}
+
+function snapshotResult(result: z.infer<typeof historyResponseSchema>): HistorySnapshot {
+  if (!('snapshot' in result)) throw new Error('History response was not a snapshot.');
+  return result.snapshot;
+}
+
+export async function exchangeHistory(
+  directory: string,
+  send: (text: string) => Promise<unknown>,
+  operation: HistoryOperation,
+): Promise<HistorySnapshot> {
+  return exchangeOperation(directory, send, operation, snapshotResult);
+}
+
+export async function exchangeHandoffSummary(
+  directory: string,
+  send: (text: string) => Promise<unknown>,
+): Promise<HandoffSummary> {
+  return exchangeOperation(directory, send, { action: 'handoffSummary' }, (result) => {
+    if (!('handoff' in result)) throw new Error('History response was not a handoff summary.');
+    return result.handoff;
+  });
+}
+
+export async function exchangeHandoffSeed(
+  directory: string,
+  send: (text: string) => Promise<unknown>,
+  operation: Omit<HandoffSeedOperation, 'action'>,
+): Promise<HistorySnapshot> {
+  return exchangeOperation(
+    directory,
+    send,
+    { action: 'seedHandoff', ...operation },
+    snapshotResult,
+  );
 }
 
 function nativeContextUsage(context: HistoryContext) {
@@ -197,6 +297,52 @@ async function navigateHistory(
   api.appendEntry('vs-omp.history', { requestId: request.id });
 }
 
+function latestHandoffSummary(context: HistoryContext): HandoffSummary {
+  const branch = context.sessionManager.getBranch();
+  for (let index = branch.length - 1; index >= 0; index -= 1) {
+    const entry = branch[index]!;
+    if (entry.type !== 'compaction' || typeof entry.summary !== 'string') continue;
+    if (!entry.summary.trim()) continue;
+    if (Buffer.byteLength(entry.summary, 'utf8') > MAX_HANDOFF_SUMMARY_BYTES)
+      throw new Error('Handoff summary exceeds the supported size.');
+    return {
+      entryId: entry.id,
+      ...(entry.method === undefined ? {} : { method: entry.method }),
+      summary: entry.summary,
+    };
+  }
+  throw new Error('No handoff summary is available on the active branch.');
+}
+
+async function seedHandoff(
+  api: HistoryApi,
+  request: Extract<z.infer<typeof historyRequestSchema>, { action: 'seedHandoff' }>,
+  context: HistoryContext,
+): Promise<void> {
+  if (typeof api.sendMessage !== 'function')
+    throw new Error('Handoff context seeding is unavailable.');
+  api.sendMessage(
+    {
+      customType: request.customType,
+      content: [{ type: 'text', text: request.content }],
+      display: false,
+      details: request.details,
+    },
+    { triggerTurn: false },
+  );
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    if (
+      context.sessionManager
+        .getBranch()
+        .some((entry) => entry.type === 'custom_message' && entry.customType === request.customType)
+    )
+      return;
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('OMP did not retain the handoff context.');
+}
+
 export default function installHistory(api: HistoryApi): void {
   const directory = process.env.VS_OMP_HISTORY_DIR;
   if (!directory) return;
@@ -207,14 +353,18 @@ export default function installHistory(api: HistoryApi): void {
       let response: z.infer<typeof historyResponseSchema>;
       try {
         const requestFile = path.join(directory, `request-${id}.json`);
-        if ((await stat(requestFile)).size > 4096)
+        if ((await stat(requestFile)).size > MAX_HISTORY_REQUEST_BYTES)
           throw new Error('History request exceeds the supported size.');
         const request = historyRequestSchema.parse(JSON.parse(await readFile(requestFile, 'utf8')));
         if (request.id !== id || !context.isIdle())
           throw new Error('History inspection requires an idle session.');
         if (request.action === 'resume') await resumePrivateSession(request.fileName, context);
         if (request.action === 'navigate') await navigateHistory(api, request, context);
-        response = { id, ok: true, snapshot: snapshot(context) };
+        if (request.action === 'seedHandoff') await seedHandoff(api, request, context);
+        response =
+          request.action === 'handoffSummary'
+            ? { id, ok: true, handoff: latestHandoffSummary(context) }
+            : { id, ok: true, snapshot: snapshot(context) };
       } catch (error) {
         response = {
           id,

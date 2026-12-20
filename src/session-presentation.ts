@@ -158,10 +158,16 @@ export function promptRecents(
   return uniqueRecent(candidates);
 }
 
+function sessionName(session: SavedSession | undefined): string {
+  if (session?.title !== undefined) return session.title;
+  if (session && (session.turns.length > 0 || session.handoff)) return session.label;
+  return 'New Session';
+}
+
 export function sessionPresentation(session: SavedSession | undefined) {
   return {
     sessionId: session?.id,
-    session: session?.title ?? (session?.turns.length ? session.label : 'New Session'),
+    session: sessionName(session),
     turns: session?.turns ?? [],
     turnCount: sessionTurnCount(session),
     context: session?.usage,

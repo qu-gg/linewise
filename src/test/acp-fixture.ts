@@ -1,6 +1,11 @@
 import type { ContentBlock, SessionConfigOption } from '@agentclientprotocol/sdk';
 import type { ClientHandlers, OmpClient as ActualClient } from '../acp.js';
-import type { HistoryOperation, HistorySnapshot } from '../history.js';
+import type {
+  HandoffSeedDetails,
+  HandoffSummary,
+  HistoryOperation,
+  HistorySnapshot,
+} from '../history.js';
 import type { MemoryOperation } from '../memory-client.js';
 import type { MemoryFile, MemoryItem, MemorySuccess } from '../memory-protocol.js';
 import { OMP_TESTED_VERSION } from '../omp-version.js';
@@ -28,6 +33,13 @@ export const transport = {
   nextSessionId: undefined as string | undefined,
   configOptions: undefined as SessionConfigOption[] | undefined,
   memoryStatus: { searchable: true, active: true },
+  handoffSummary: undefined as (() => Promise<HandoffSummary>) | undefined,
+  seedHandoff: undefined as
+    ((summary: string, details: HandoffSeedDetails) => Promise<void>) | undefined,
+  historyAvailable: undefined as boolean | undefined,
+  history: undefined as
+    | ((operation: HistoryOperation, sessionId: string | undefined) => Promise<HistorySnapshot>)
+    | undefined,
 };
 
 export const execFile = Object.assign(
@@ -108,6 +120,8 @@ export class OmpClient {
       args: ['acp', ...options.args],
     });
     this.connected = true;
+    if (transport.historyAvailable !== undefined)
+      this.historyAvailable = transport.historyAvailable;
   }
   async stop() {
     this.connected = false;
@@ -139,10 +153,20 @@ export class OmpClient {
   }
   async clearMemory() {}
   async history(
-    _operation: HistoryOperation = { action: 'inspect' },
-    _sessionId = this.sessionId,
+    operation: HistoryOperation = { action: 'inspect' },
+    sessionId = this.sessionId,
   ): Promise<HistorySnapshot> {
-    throw new Error('No native history fixture installed.');
+    if (!transport.history) throw new Error('No native history fixture installed.');
+    return transport.history(operation, sessionId);
+  }
+  async handoffSummary(): Promise<HandoffSummary> {
+    if (!transport.handoffSummary) throw new Error('No native handoff summary fixture installed.');
+    return transport.handoffSummary();
+  }
+  async seedHandoff(summary: string, details: HandoffSeedDetails): Promise<HistorySnapshot> {
+    if (!transport.seedHandoff) throw new Error('No native handoff seed fixture installed.');
+    await transport.seedHandoff(summary, details);
+    return { sessionId: this.sessionId ?? 'native-session', leafId: null, entries: [] };
   }
   async fork(): Promise<{ sessionId: string }> {
     throw new Error('No native history fixture installed.');

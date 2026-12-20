@@ -89,6 +89,15 @@ const session = z.object({
     .string()
     .regex(/^[\w.-]+\.jsonl$/)
     .optional(),
+  handoff: z
+    .object({
+      fromSessionId: z.string().min(1).max(128),
+      fromLabel: z.string().max(200),
+      at: z.number().finite().nonnegative(),
+      summaryBytes: z.number().int().nonnegative(),
+    })
+    .strict()
+    .optional(),
   historyTransition: z
     .object({
       before: historySnapshotSchema,
@@ -150,6 +159,8 @@ export function sessionTurnCount(saved: SavedSession | undefined): number {
 
 export function sessionActivityAt(saved: SavedSession): number | undefined {
   let latest = saved.lastActivityAt;
+  if (saved.handoff && (latest === undefined || saved.handoff.at > latest))
+    latest = saved.handoff.at;
   for (const current of saved.turns) {
     const at = current.endedAt ?? current.startedAt;
     if (latest === undefined || at > latest) latest = at;
