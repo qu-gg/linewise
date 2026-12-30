@@ -1,5 +1,5 @@
-export const OMP_TESTED_VERSION = '19.2.1';
-export const OMP_MINIMUM_VERSION = '19.2.1';
+export const OMP_TESTED_VERSION = '19.9.0';
+export const OMP_MINIMUM_VERSION = '19.9.0';
 export const OMP_MAJOR = 19;
 export const VSCODE_TESTED_VERSION = '1.147.0';
 

@@ -119,6 +119,7 @@ async function isolatedExtension(directory) {
     'package.json',
     'dist/extension.cjs',
     'dist/omp-guard.js',
+    'dist/omp-agents',
     'dist/review.js',
     'dist/speech-worker.cjs',
     'dist/sherpa',

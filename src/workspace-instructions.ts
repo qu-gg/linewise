@@ -1,7 +1,7 @@
 import { realpath, rm, stat, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { AGENT_INSTRUCTIONS } from './agent-instructions.js';
+import { escapeInstructionImports } from './instruction-imports.js';
 
 export function instructionArguments(instructions?: string): string[] {
   return [
@@ -50,11 +50,12 @@ export async function withInstructionSnapshot<Result>(
   text: string,
   start: (file: string) => Promise<Result>,
 ): Promise<Result> {
-  const file = path.join(directory, `instructions-${randomUUID()}.txt`);
-  await writeFile(file, text, { mode: 0o600, flag: 'wx' });
+  const file = path.join(directory, 'instructions.txt');
+  await writeFile(file, escapeInstructionImports(text), { mode: 0o600, flag: 'w' });
   try {
     return await start(file);
-  } finally {
-    await rm(file);
+  } catch (error) {
+    await rm(file, { force: true });
+    throw error;
   }
 }

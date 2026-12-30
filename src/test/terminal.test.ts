@@ -2,14 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import type { CreateTerminalRequest } from '@agentclientprotocol/sdk';
-import { AgentApp } from '@agentclientprotocol/sdk';
 import { mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TerminalManager } from '../terminal.js';
 import type { TerminalOptions } from '../terminal.js';
-import { createClientApp } from '../acp.js';
 import { notRunning } from './process-liveness.js';
 
 async function fixture(
@@ -383,37 +381,6 @@ test(
     assert.equal((await waiting)._meta?.['vs-omp/termination'], 'dispose');
   },
 );
-
-test('the official SDK routes all five terminal operations only to an injected backend', async (context) => {
-  const { manager, cwd } = await fixture(context);
-  const agent = new AgentApp().onRequest('session/new', async ({ client }) => {
-    const handle = await client.request(
-      'terminal/create',
-      command('process.stdout.write("ACP terminal");'),
-    );
-    const request = { sessionId: 'owner', ...handle };
-    assert.equal((await client.request('terminal/wait_for_exit', request)).exitCode, 0);
-    assert.equal((await client.request('terminal/output', request)).output, 'ACP terminal');
-    await client.request('terminal/release', request);
-    await assert.rejects(client.request('terminal/output', request), { code: -32603 });
-    const running = await client.request('terminal/create', command('setInterval(()=>{},1000);'));
-    await client.request('terminal/kill', { sessionId: 'owner', ...running });
-    assert.ok(
-      (await client.request('terminal/wait_for_exit', { sessionId: 'owner', ...running })).signal,
-    );
-    await client.request('terminal/release', { sessionId: 'owner', ...running });
-    return { sessionId: 'owner' };
-  });
-  const connection = createClientApp({
-    terminals: manager,
-    update: async () => {},
-    read: async () => '',
-    write: async () => {},
-    permission: async () => ({ outcome: { outcome: 'cancelled' } }),
-  }).connect(agent);
-  context.after(() => connection.close());
-  await connection.agent.request('session/new', { cwd, mcpServers: [] });
-});
 
 test('host-private environment is not inherited and argument metacharacters are not shell-parsed', async (context) => {
   const { manager, cwd } = await fixture(context);

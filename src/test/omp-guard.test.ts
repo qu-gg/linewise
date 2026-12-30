@@ -52,7 +52,7 @@ test('bash guard names rejected fields and accepts bounded start waits', () => {
 type ToolGuard = (
   event: GuardEvent,
   context: { cwd: string; agent?: { kind: 'main' | 'sub' } },
-) => Promise<{ block: true; reason: string } | undefined>;
+) => Promise<{ block?: true; reason?: string; input?: Record<string, unknown> } | undefined>;
 
 type ChildStart = (
   event?: unknown,
@@ -201,6 +201,20 @@ async function delegatedGuardChecks(options: {
     'ask',
   ])
     assert.equal((await child(toolName, 'normal.txt'))?.block, true, toolName);
+  const delegated = (input: Record<string, unknown>) =>
+    guard({ toolName: 'task', input }, { cwd: directory });
+  assert.deepEqual(await delegated({ task: 'task', solutionSpace: 'space' }), {
+    input: { task: 'task', solutionSpace: 'space', agent: 'linewise-delegate' },
+  });
+  assert.deepEqual(
+    await delegated({ context: 'ctx', tasks: [{ task: 'task', solutionSpace: 'space' }] }),
+    {
+      input: {
+        context: 'ctx',
+        tasks: [{ task: 'task', solutionSpace: 'space', agent: 'linewise-delegate' }],
+      },
+    },
+  );
 }
 
 async function childLifecycleChecks(
@@ -332,7 +346,7 @@ async function scopedShell(directory: string, guard: ToolGuard) {
       await rm(path.join(directory, 'outside'));
       await symlink(directory, path.join(directory, 'outside'));
     };
-    assert.match((await invoke('outside'))!.reason, /changed after approval/);
+    assert.match((await invoke('outside'))!.reason ?? '', /changed after approval/);
     redirect = undefined;
     assert.equal(await guard(call, { cwd: directory }), undefined);
     assert.equal(await broker.permit(call.toolCallId, JSON.stringify(call.input)), true);
@@ -370,7 +384,7 @@ async function memoryWrites(directory: string, guard: ToolGuard, memory: MemoryB
   memory.allow = false;
   const denied = await guard({ ...retain, toolCallId: 'memory-call-2' }, { cwd: directory });
   assert.equal(denied?.block, true);
-  assert.match(denied!.reason, /not approved/);
+  assert.match(denied!.reason ?? '', /not approved/);
   assert.equal(
     (
       await guard(

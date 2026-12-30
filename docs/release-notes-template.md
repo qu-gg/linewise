@@ -5,7 +5,7 @@ Use the matching `CHANGELOG.md` version section as the GitHub release body. Keep
 ```md
 ## <version>
 
-<one-sentence release summary>. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.
+<one-sentence release summary>. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.9.0; Remote-SSH remains unvalidated.
 
 ### Included PRs
 

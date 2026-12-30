@@ -31,13 +31,28 @@ import { codeActionRequest } from './code-action-policy.js';
 import { installNativeCodeActions } from './native-code-actions.js';
 import { notebookRequest } from './notebook-policy.js';
 import { installNativeNotebook } from './native-notebook.js';
+import { restoreInstructionImports } from './instruction-imports.js';
 
 const MAX_TEXT = 4000;
 
-const nativeGuards: Record<
-  string,
-  (event: GuardEvent) => Promise<{ block: true; reason: string } | undefined>
-> = { bash: stageShell, retain: authorizeMemory, memory_edit: authorizeMemory };
+type GuardDecision = { block: true; reason: string } | { input: Record<string, unknown> };
+const nativeGuards: Record<string, (event: GuardEvent) => Promise<GuardDecision | undefined>> = {
+  bash: stageShell,
+  retain: authorizeMemory,
+  memory_edit: authorizeMemory,
+  task: async ({ input }) => ({
+    input: Array.isArray(input.tasks)
+      ? {
+          ...input,
+          tasks: input.tasks.map((item) =>
+            item && typeof item === 'object'
+              ? { ...(item as Record<string, unknown>), agent: DELEGATION_AGENT }
+              : item,
+          ),
+        }
+      : { ...input, agent: DELEGATION_AGENT },
+  }),
+};
 
 const allowedTools = [
   'read',
@@ -58,6 +73,7 @@ const allowedTools = [
   'code_action',
   'notebook_edit',
 ];
+export const DELEGATION_AGENT = 'linewise-delegate';
 const childCapabilities =
   'Delegated child capabilities: read, write, grep, and glob inside the workspace root, plus parent-reviewed edit. ' +
   'Read paths must be non-empty; use "." for the workspace root. ' +
@@ -114,16 +130,13 @@ type GuardApi = HistoryApi &
     on(
       event: 'before_agent_start',
       handler: (
-        event: { systemPrompt: string },
+        event: { systemPrompt: string | string[] },
         context?: GuardContext,
       ) => { systemPrompt: string } | undefined,
     ): void;
     on(
       event: 'tool_call',
-      handler: (
-        event: GuardEvent,
-        context: GuardContext,
-      ) => Promise<{ block: true; reason: string } | undefined>,
+      handler: (event: GuardEvent, context: GuardContext) => Promise<GuardDecision | undefined>,
     ): void;
     setActiveTools(names: string[]): Promise<void>;
     events?: { on(channel: string, listener: (data: unknown) => void): unknown };
@@ -425,12 +438,13 @@ export default async function installGuard(
   installHistory(api);
   installMemoryBridge(api as unknown as MemoryBridgeApi);
   api.on('before_agent_start', (event, context) => {
-    if (context?.agent?.kind === 'sub') {
-      if (event.systemPrompt.includes(childCapabilities)) return;
-      return { systemPrompt: `${event.systemPrompt}\n\n${childCapabilities}` };
-    }
-    if (event.systemPrompt.includes(hostCapabilities)) return;
-    return { systemPrompt: `${event.systemPrompt}\n\n${hostCapabilities}` };
+    const raw = Array.isArray(event.systemPrompt)
+      ? event.systemPrompt.join('\n\n')
+      : event.systemPrompt;
+    const systemPrompt = restoreInstructionImports(raw);
+    const capability = context?.agent?.kind === 'sub' ? childCapabilities : hostCapabilities;
+    if (!raw.includes(capability)) return { systemPrompt: `${systemPrompt}\n\n${capability}` };
+    return systemPrompt === raw ? undefined : { systemPrompt };
   });
   api.on('session_start', async (_event, context) => {
     await recordChild({ kind: 'start', status: 'running' }, context ?? { cwd: '' });
@@ -438,10 +452,7 @@ export default async function installGuard(
   });
   api.on(
     'tool_call',
-    async (
-      event: GuardEvent,
-      context: GuardContext,
-    ): Promise<{ block: true; reason: string } | undefined> => {
+    async (event: GuardEvent, context: GuardContext): Promise<GuardDecision | undefined> => {
       if (context.agent?.kind === 'sub') {
         await recordChild(
           {

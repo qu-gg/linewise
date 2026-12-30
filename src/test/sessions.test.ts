@@ -30,7 +30,7 @@ test('workspace instructions use bounded canonical sources and private immutable
   assert.match(await workspaceInstructions(root, read), /Linewise agent guide/);
   assert.match(await workspaceInstructions(root, read), /read tool rejects/);
   assert.deepEqual(instructionArguments(), ['--no-context-files', '--no-rules', '--no-skills']);
-  await writeFile(path.join(root, 'AGENTS.md'), 'ROOT @../outside.md');
+  await writeFile(path.join(root, 'AGENTS.md'), 'ROOT');
   const initial = await workspaceInstructions(root, read);
   assert.match(initial, /Linewise agent guide[\s\S]*ROOT/);
   await mkdir(path.join(root, '.github'));
@@ -55,7 +55,7 @@ test('workspace instructions use bounded canonical sources and private immutable
     await writeFile(path.join(root, 'AGENTS.md'), 'CHANGED');
     assert.equal(await readFile(file, 'utf8'), initial);
   });
-  await assert.rejects(stat(capture), { code: 'ENOENT' });
+  assert.equal(await readFile(capture, 'utf8'), initial);
   await assert.rejects(
     withInstructionSnapshot(directory, '', async (file) => {
       capture = file;

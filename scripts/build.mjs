@@ -1,5 +1,5 @@
 import { build as bundle } from 'esbuild';
-import { copyFile, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { copyBrowserRuntime } from './browser-runtime.mjs';
 import { copyPtyRuntime } from './pty-runtime.mjs';
@@ -75,6 +75,11 @@ await build({
   format: 'esm',
   external: ['@oh-my-pi/pi-natives'],
 });
+await mkdir('dist/omp-agents/agents', { recursive: true });
+await copyFile(
+  'src/omp-agents/agents/linewise-delegate.md',
+  'dist/omp-agents/agents/linewise-delegate.md',
+);
 await build({
   entryPoints: [
     'media/main.js',

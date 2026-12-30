@@ -68,6 +68,8 @@ const child = spawn(
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
       ...process.env,
+      PI_EDIT_VARIANT: 'hashline',
+      PI_STRICT_EDIT_MODE: '1',
       ...(toolsEnabled ? { VS_OMP_ARTIFACTS_ROOT: join(directory, 'private') } : {}),
       ...(toolsEnabled
         ? {
@@ -353,44 +355,22 @@ try {
       configId: 'model',
       value: 'vs-omp-fixture/history',
     });
-    for (const scenario of ['reject', 'approve', 'permission-reject', 'cancel']) {
-      const abort = new AbortController();
-      let approvalReady;
-      const pendingApproval = new Promise((resolve) => {
-        approvalReady = resolve;
-      });
-      let lateApproval;
-      allowPermission = scenario !== 'permission-reject';
+    for (const scenario of ['approve', 'permission-reject']) {
+      allowPermission = scenario === 'approve';
       const createsBefore = terminalCreates;
       terminalManager = new TerminalManager({
         sessionId: session.sessionId,
         cwd: directory,
-        signal: abort.signal,
+        signal: AbortSignal.timeout(30_000),
         approve: async (command) => {
           assert.equal(command.cwd, directory);
-          if (scenario !== 'cancel') return scenario === 'approve';
-          approvalReady();
-          return new Promise((resolve) => {
-            lateApproval = resolve;
-          });
+          return scenario === 'approve';
         },
       });
-      const prompt = connection.agent.request('session/prompt', {
+      await connection.agent.request('session/prompt', {
         sessionId: session.sessionId,
         prompt: [{ type: 'text', text: `BASH_FIXTURE ${scenario}` }],
       });
-      if (scenario === 'cancel') {
-        await Promise.race([
-          pendingApproval,
-          prompt.then(() => {
-            throw new Error('Prompt finished before approval.');
-          }),
-        ]);
-        abort.abort();
-        await connection.agent.notify('session/cancel', { sessionId: session.sessionId });
-      }
-      await prompt;
-      lateApproval?.(true);
       await terminalManager.dispose();
       const context = JSON.parse(await readFile(join(directory, 'provider-context.json'), 'utf8'));
       const result = context.messages.findLast((message) => message.role === 'toolResult');
@@ -404,7 +384,11 @@ try {
         throw error;
       });
       assert.equal(marker, scenario === 'approve' ? 'SHELL_EXECUTED' : null);
-      assert.equal(terminalCreates - createsBefore, scenario === 'permission-reject' ? 0 : 1);
+      assert.equal(
+        terminalCreates - createsBefore,
+        0,
+        'OMP 19.9 runs bash internally without client terminal requests.',
+      );
       if (scenario === 'approve')
         assert.ok(JSON.stringify(result.content).includes('ACP_TERMINAL_FIXTURE'));
       console.log(

@@ -61,13 +61,13 @@ test('host refuses untrusted, missing and unsupported workspace roots without re
   assert.equal(host.status()!.busy, false);
   const generated = await readFile(path.join(host.storage, 'session-config.json'), 'utf8');
   const configuration = JSON.parse(generated);
+  assert.deepEqual(configuration.dev, { autoqa: false });
   assert.deepEqual(configuration.tools, {
     xdev: false,
     approvalMode: 'write',
     approval: { task: 'allow' },
   });
-  assert.deepEqual(configuration.bash, { direnv: 'off', autoBackground: { enabled: false } });
-  assert.deepEqual(configuration.async, { enabled: false });
+  assert.deepEqual(configuration.bash, { direnv: 'off' });
   assert.deepEqual(configuration.launch, { enabled: false });
   assert.equal(EXTENSION_HANDLER_TIMEOUT_MS, 2_147_483_647);
   assert.deepEqual(configuration.extensionHandlers, {

@@ -38,13 +38,17 @@ interface MemoryRow {
   session_id?: unknown;
 }
 
+type MaybePromise<Result> = Result | Promise<Result>;
+
 export interface MemoryState {
-  getScopedMemory(id: string): { row: MemoryRow; bank: string; store?: string } | null | undefined;
+  getScopedMemory(
+    id: string,
+  ): MaybePromise<{ row: MemoryRow; bank: string; store?: string } | null | undefined>;
   editScopedMemory(
     op: 'forget' | 'invalidate',
     id: string,
     options: { replacementId?: string },
-  ): { status: string; bank?: string; store?: string };
+  ): MaybePromise<{ status: string; bank?: string; store?: string }>;
 }
 
 export interface MemoryContext {
@@ -197,7 +201,7 @@ async function inspectAction(
   host: MemoryHost,
 ): Promise<MemorySuccess> {
   if (request.action !== 'inspect') throw new Error('Unexpected memory action.');
-  const found = (await state(context, host)).getScopedMemory(request.memoryId);
+  const found = await (await state(context, host)).getScopedMemory(request.memoryId);
   if (!found)
     throw new Error(`Memory ${request.memoryId} is not in the active session's scoped banks.`);
   return { id: request.id, ok: true, kind: 'inspect', item: rowItem(found) };
@@ -210,7 +214,9 @@ async function mutationAction(
 ): Promise<MemorySuccess> {
   if (request.action !== 'forget' && request.action !== 'invalidate')
     throw new Error('Unexpected memory action.');
-  const result = (await state(context, host)).editScopedMemory(request.action, request.memoryId, {
+  const result = await (
+    await state(context, host)
+  ).editScopedMemory(request.action, request.memoryId, {
     ...(request.action === 'invalidate' && request.replacementId
       ? { replacementId: request.replacementId }
       : {}),

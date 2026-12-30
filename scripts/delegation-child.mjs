@@ -22,8 +22,8 @@ await writeFile(
       llmMode: 'none',
       scoping: 'per-project',
     },
+    dev: { autoqa: false },
     tools: { xdev: false, approvalMode: 'write', approval: { task: 'allow' } },
-    async: { enabled: false },
     launch: { enabled: false },
   }),
   { mode: 0o600 },
@@ -39,6 +39,8 @@ const child = spawn(
     '--no-title',
     '--extension',
     fileURLToPath(new URL('../dist/omp-guard.js', import.meta.url)),
+    '--extension',
+    fileURLToPath(new URL('../dist/omp-agents', import.meta.url)),
     '--extension',
     fileURLToPath(new URL('./delegation-fixture.mjs', import.meta.url)),
     '--session-dir',
@@ -164,7 +166,9 @@ try {
       records.some((record) =>
         record.activeTools?.some(
           (entry) =>
-            entry.child && ['read', 'grep', 'glob'].every((tool) => entry.tools.includes(tool)),
+            entry.child &&
+            ['read', 'grep', 'glob'].every((tool) => entry.tools.includes(tool)) &&
+            !entry.tools.includes('report_issue'),
         ),
       ),
       summary,

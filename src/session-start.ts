@@ -203,6 +203,8 @@ export function startupArguments(
     '--no-extensions',
     '--extension',
     guard,
+    '--extension',
+    path.join(path.dirname(guard), 'omp-agents'),
     ...(fixture ? ['--extension', fixture] : []),
     '--tools',
     `read,write,todo${memoryAvailable ? ',retain,recall,memory_edit' : ''},edit,bash,task,grep,glob`,
@@ -233,7 +235,7 @@ export async function startSessionClient(
   const instructions = await workspaceInstructions(start.cwd, async (target) =>
     read(await checkedReadPath(target, start.cwd, storage)),
   );
-  await withInstructionSnapshot(storage, instructions, (snapshot) =>
+  await withInstructionSnapshot(path.dirname(config), instructions, (snapshot) =>
     client.start({
       ...start,
       storage,
