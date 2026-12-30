@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Show every OpenRouter endpoint variant in the new-chat Route picker instead of collapsing a provider to one best endpoint, and pin the selected endpoint slug through OMP (`model@endpoint`). Labels include the endpoint provider/variant, 30-minute p50 output throughput, output price, and quantization; unavailable endpoints are listed disabled.
+- Read per-endpoint 30-minute p50 throughput from OpenRouter's public endpoint statistics so the picker shows tok/s estimates without an API key. Missing metrics remain omitted and Optimal stays disabled unless an endpoint reports both throughput and completion price.
+
 ## 0.3.7
 
 Patch release fixing storage-budget deadlocks and persistence integrity hazards, with a configurable state index budget and lossless review/image payload offload. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.2.1; Remote-SSH remains unvalidated.

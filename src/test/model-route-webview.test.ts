@@ -17,8 +17,9 @@ const routes = [
     name: 'Optimal',
     description: 'BaseTen · 60.0 tok/s · $2.00/M output',
   },
-  { value: 'baseten', name: 'BaseTen', description: 'baseten, baseten/fast' },
-  { value: 'nebius', name: 'Nebius', description: 'nebius/fp4' },
+  { value: 'baseten', name: 'BaseTen', description: 'baseten' },
+  { value: 'baseten/fast', name: 'BaseTen (fast)', description: 'baseten/fast' },
+  { value: 'nebius/fp4', name: 'Nebius (fp4)', description: 'nebius/fp4' },
 ];
 
 test('new-chat route picker renders providers and sends the selected pin', () => {
@@ -37,7 +38,7 @@ test('new-chat route picker renders providers and sends the selected pin', () =>
   assert.equal(select.value, 'auto');
   assert.deepEqual(
     [...select.options].map((option) => option.value),
-    ['auto', 'optimal', 'baseten', 'nebius'],
+    ['auto', 'optimal', 'baseten', 'baseten/fast', 'nebius/fp4'],
   );
   assert.match(select.title, /OpenRouter default routing/);
   assert.equal(select.getAttribute('aria-describedby'), null);
@@ -45,21 +46,21 @@ test('new-chat route picker renders providers and sends the selected pin', () =>
   select.value = 'optimal';
   select.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   assert.deepEqual(messages.at(-1), { v: 1, type: 'modelRoute', value: 'optimal' });
-  select.value = 'baseten';
+  select.value = 'baseten/fast';
   select.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  assert.deepEqual(messages.at(-1), { v: 1, type: 'modelRoute', value: 'baseten' });
+  assert.deepEqual(messages.at(-1), { v: 1, type: 'modelRoute', value: 'baseten/fast' });
 
   update({
     modelRoute: {
       visible: true,
-      value: 'baseten',
+      value: 'baseten/fast',
       options: routes,
       loading: false,
       error: '',
     },
   });
-  assert.match(element('#model-picker').textContent!, /via BaseTen/);
-  assert.equal(element('#model-route').getAttribute('title'), 'baseten, baseten/fast');
+  assert.match(element('#model-picker').textContent!, /via BaseTen \(fast\)/);
+  assert.equal(element('#model-route').getAttribute('title'), 'baseten/fast');
 });
 
 test('provider options show compact metrics while the selected route keeps provider identity', () => {
@@ -67,17 +68,18 @@ test('provider options show compact metrics while the selected route keeps provi
     routes[0],
     routes[1],
     {
-      value: 'baseten',
-      name: 'BaseTen',
-      label: 'BaseTen · 60.0 tok/s · $2.00/M output · fp8',
+      value: 'baseten/fast',
+      name: 'BaseTen (fast)',
+      label: 'BaseTen (fast) · 60.0 tok/s · $2.00/M output · fp8',
       description:
-        '30m p50 output throughput: 60.0 tok/s · completion price: $2.00/M output · quantization: fp8 · best endpoint: baseten/fast · variants: baseten/fast (fp8)',
+        '30m p50 output throughput: 60.0 tok/s · completion price: $2.00/M output · quantization: fp8 · endpoint: baseten/fast',
     },
     {
-      value: 'nebius',
-      name: 'Nebius',
-      label: 'Nebius · $0.55/M output · fp4',
-      description: '30m p50 output throughput: not reported · completion price: $0.55/M output',
+      value: 'nebius/fp4',
+      name: 'Nebius (fp4)',
+      label: 'Nebius (fp4) · $0.55/M output',
+      description:
+        '30m p50 output throughput: not reported · completion price: $0.55/M output · endpoint: nebius/fp4',
     },
   ];
   update({
@@ -85,22 +87,28 @@ test('provider options show compact metrics while the selected route keeps provi
     modelRoute: { visible: true, value: 'auto', options: labeled, loading: false, error: '' },
   });
   const select = element<HTMLSelectElement>('#model-route');
-  const baseten = [...select.options].find((option) => option.value === 'baseten');
+  const baseten = [...select.options].find((option) => option.value === 'baseten/fast');
   assert.ok(baseten);
-  assert.equal(baseten.textContent, 'BaseTen · 60.0 tok/s · $2.00/M output · fp8');
+  assert.equal(baseten.textContent, 'BaseTen (fast) · 60.0 tok/s · $2.00/M output · fp8');
   assert.match(baseten.title, /30m p50 output throughput: 60\.0 tok\/s/);
-  assert.match(baseten.title, /best endpoint: baseten\/fast/);
+  assert.match(baseten.title, /endpoint: baseten\/fast/);
   assert.equal(
-    [...select.options].find((option) => option.value === 'nebius')?.textContent,
-    'Nebius · $0.55/M output · fp4',
+    [...select.options].find((option) => option.value === 'nebius/fp4')?.textContent,
+    'Nebius (fp4) · $0.55/M output',
   );
 
   update({
-    modelRoute: { visible: true, value: 'baseten', options: labeled, loading: false, error: '' },
+    modelRoute: {
+      visible: true,
+      value: 'baseten/fast',
+      options: labeled,
+      loading: false,
+      error: '',
+    },
   });
-  assert.match(element('#model-picker').textContent!, /via BaseTen/);
+  assert.match(element('#model-picker').textContent!, /via BaseTen \(fast\)/);
   assert.doesNotMatch(element('#model-picker').textContent!, /tok\/s|\/M output|fp8/);
-  assert.match(element('#model-route').getAttribute('title')!, /variants: baseten\/fast \(fp8\)/);
+  assert.match(element('#model-route').getAttribute('title')!, /endpoint: baseten\/fast/);
 });
 
 test('provider labels and titles escape reported text', () => {
@@ -143,7 +151,7 @@ test('Optimal is disabled when no provider metrics are available', () => {
         {
           value: 'optimal',
           name: 'Optimal',
-          description: 'No provider reports both 30-minute throughput and completion price.',
+          description: 'No endpoint reports both 30-minute throughput and completion price.',
           disabled: true,
         },
         routes[2],
@@ -156,7 +164,7 @@ test('Optimal is disabled when no provider metrics are available', () => {
   const optimal = [...select.options].find((option) => option.value === 'optimal');
   assert.ok(optimal);
   assert.equal(optimal.disabled, true);
-  assert.match(optimal.title, /No provider reports both/);
+  assert.match(optimal.title, /No endpoint reports both/);
   assert.equal(select.value, 'auto');
   assert.equal(select.getAttribute('aria-describedby'), null);
   assert.equal(dom.window.document.querySelector('#model-route-notice'), null);
@@ -173,7 +181,7 @@ test('a refresh reset notice keeps Auto selected and reports the reset once', ()
         {
           value: 'optimal',
           name: 'Optimal',
-          description: 'No provider reports both 30-minute throughput and completion price.',
+          description: 'No endpoint reports both 30-minute throughput and completion price.',
           disabled: true,
         },
         routes[2],

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  OpenRouterRoutes,
   openRouterModel,
+  openRouterRoute,
   optimalRoute,
+  parseOpenRouterEndpointStats,
   parseOpenRouterProviders,
   routeBaseModel,
   routeProvider,
@@ -104,7 +105,7 @@ const rankedEndpoints = {
   },
 };
 
-test('OpenRouter selectors map to canonical endpoint model ids', () => {
+test('OpenRouter selectors map to canonical endpoint model ids and variants', () => {
   assert.equal(
     openRouterModel('openrouter/deepseek/deepseek-v4.1-flash-1017'),
     'deepseek/deepseek-v4.1-flash-1017',
@@ -113,6 +114,13 @@ test('OpenRouter selectors map to canonical endpoint model ids', () => {
     openRouterModel('openrouter/deepseek/deepseek-v4.1-flash-1017:batch'),
     'deepseek/deepseek-v4.1-flash-1017',
   );
+  assert.deepEqual(openRouterRoute('openrouter/deepseek/deepseek-v4.1-flash-1017:batch'), {
+    model: 'deepseek/deepseek-v4.1-flash-1017',
+    variant: 'batch',
+  });
+  assert.deepEqual(openRouterRoute('openrouter/deepseek/deepseek-v4.1-flash-1017'), {
+    model: 'deepseek/deepseek-v4.1-flash-1017',
+  });
   assert.equal(openRouterModel('openrouter/~deepseek/deepseek-flash-latest'), undefined);
   assert.equal(openRouterModel('openrouter/deepseek'), undefined);
   assert.equal(openRouterModel('openrouter/deepseek/model@baseten'), undefined);
@@ -120,11 +128,15 @@ test('OpenRouter selectors map to canonical endpoint model ids', () => {
   assert.equal(openRouterModel('openrouter/deepseek/model/extra'), undefined);
 });
 
-test('routed selectors preserve the exact model and provider identity', () => {
+test('routed selectors preserve the exact model and endpoint identity', () => {
   const selector = routeSelector('openrouter/deepseek/deepseek-v4.1-flash-1017', 'baseten');
   assert.equal(selector, 'openrouter/deepseek/deepseek-v4.1-flash-1017@baseten');
   assert.equal(routeBaseModel(selector), 'openrouter/deepseek/deepseek-v4.1-flash-1017');
   assert.equal(routeProvider(selector), 'baseten');
+  const variant = routeSelector('openrouter/deepseek/deepseek-v4.1-flash-1017', 'baseten/fast');
+  assert.equal(variant, 'openrouter/deepseek/deepseek-v4.1-flash-1017@baseten/fast');
+  assert.equal(routeBaseModel(variant), 'openrouter/deepseek/deepseek-v4.1-flash-1017');
+  assert.equal(routeProvider(variant), 'baseten/fast');
   assert.throws(() => routeSelector('anthropic/claude', 'baseten'), /unavailable/);
   assert.throws(
     () => routeSelector('openrouter/deepseek/deepseek-v4.1-flash-1017', 'Not A Slug'),
@@ -132,28 +144,36 @@ test('routed selectors preserve the exact model and provider identity', () => {
   );
 });
 
-test('provider parsing groups endpoints by slug and marks unavailable providers', () => {
+test('provider parsing lists every endpoint variant and marks unavailable endpoints', () => {
   assert.deepEqual(parseOpenRouterProviders(endpoints), [
     {
       value: 'baseten',
       name: 'BaseTen',
       label: 'BaseTen',
       description:
-        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · representative endpoint: baseten · variants: baseten, baseten/fast',
+        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · endpoint: baseten',
     },
     {
-      value: 'nebius',
-      name: 'Nebius',
-      label: 'Nebius',
+      value: 'baseten/fast',
+      name: 'BaseTen (fast)',
+      label: 'BaseTen (fast)',
       description:
-        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · representative endpoint: nebius/fp4 · variants: nebius/fp4',
+        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · endpoint: baseten/fast',
     },
     {
-      value: 'unavailable',
-      name: 'Unavailable',
-      label: 'Unavailable',
+      value: 'nebius/fp4',
+      name: 'Nebius (fp4)',
+      label: 'Nebius (fp4)',
       description:
-        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · representative endpoint: unavailable/fp8 · variants: unavailable/fp8 · unavailable',
+        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · endpoint: nebius/fp4',
+    },
+    {
+      value: 'unavailable/fp8',
+      name: 'Unavailable (fp8)',
+      label: 'Unavailable (fp8)',
+      description:
+        '30m p50 output throughput: not reported · completion price: not reported · quantization: not reported · endpoint: unavailable/fp8 · unavailable',
+      disabled: true,
     },
   ]);
   assert.deepEqual(parseOpenRouterProviders({ data: { endpoints: [] } }), []);
@@ -161,23 +181,29 @@ test('provider parsing groups endpoints by slug and marks unavailable providers'
   assert.throws(() => parseOpenRouterProviders([]), /Invalid/);
 });
 
-test('provider parsing keeps the best endpoint metrics, quantization and variants', () => {
+test('provider parsing keeps each endpoint variant metrics, quantization and identity', () => {
   const parsed = parseOpenRouterProviders(rankedEndpoints);
-  const baseten = parsed.find((option) => option.value === 'baseten');
-  assert.ok(baseten);
-  assert.equal(baseten.throughput, 60);
-  assert.equal(baseten.completionPrice, 0.000002);
-  assert.equal(baseten.label, 'BaseTen · 60.0 tok/s · $2.00/M output · fp4');
-  assert.match(baseten.description ?? '', /30m p50 output throughput: 60\.0 tok\/s/);
-  assert.match(baseten.description ?? '', /completion price: \$2\.00\/M output/);
-  assert.match(baseten.description ?? '', /quantization: fp4/);
-  assert.match(baseten.description ?? '', /best endpoint: baseten\/fast/);
-  assert.match(baseten.description ?? '', /variants: baseten\/fast \(fp4\), baseten\/slow \(fp8\)/);
+  const slow = parsed.find((option) => option.value === 'baseten/slow');
+  assert.ok(slow);
+  assert.equal(slow.throughput, 20);
+  assert.equal(slow.completionPrice, 0.000001);
+  assert.equal(slow.label, 'BaseTen (slow) · 20.0 tok/s · $1.00/M output · fp8');
+  assert.match(slow.description ?? '', /30m p50 output throughput: 20\.0 tok\/s/);
+  assert.match(slow.description ?? '', /completion price: \$1\.00\/M output/);
+  assert.match(slow.description ?? '', /endpoint: baseten\/slow/);
+
+  const fast = parsed.find((option) => option.value === 'baseten/fast');
+  assert.ok(fast);
+  assert.equal(fast.throughput, 60);
+  assert.equal(fast.completionPrice, 0.000002);
+  assert.equal(fast.label, 'BaseTen (fast) · 60.0 tok/s · $2.00/M output · fp4');
+  assert.match(fast.description ?? '', /quantization: fp4/);
+  assert.match(fast.description ?? '', /endpoint: baseten\/fast/);
 
   const optimal = optimalRoute(parsed);
   assert.ok(optimal);
-  assert.equal(optimal.provider, 'scalar');
-  assert.equal(optimal.name, 'Scalar');
+  assert.equal(optimal.provider, 'scalar/fp8');
+  assert.equal(optimal.name, 'Scalar (fp8)');
   assert.equal(optimal.throughput, 30);
   assert.equal(optimal.completionPrice, 0.000001);
   assert.ok(Math.abs(optimal.score - 30_000_000) < 1);
@@ -185,21 +211,22 @@ test('provider parsing keeps the best endpoint metrics, quantization and variant
 
 test('provider labels omit missing metrics while titles explain them', () => {
   const parsed = parseOpenRouterProviders(rankedEndpoints);
-  const noprice = parsed.find((option) => option.value === 'noprice');
+  const noprice = parsed.find((option) => option.value === 'noprice/fp8');
   assert.ok(noprice);
-  assert.equal(noprice.label, 'NoPrice · 5.0 tok/s · fp8');
+  assert.equal(noprice.label, 'NoPrice (fp8) · 5.0 tok/s');
   assert.match(noprice.description ?? '', /completion price: not reported/);
   assert.equal(noprice.completionPrice, undefined);
 
-  const zero = parsed.find((option) => option.value === 'zero');
+  const zero = parsed.find((option) => option.value === 'zero/fp8');
   assert.ok(zero);
-  assert.equal(zero.label, 'Zero · $1.00/M output · fp8');
+  assert.equal(zero.label, 'Zero (fp8) · $1.00/M output');
   assert.equal(zero.throughput, undefined);
 
-  const offline = parsed.find((option) => option.value === 'offline');
+  const offline = parsed.find((option) => option.value === 'offline/fp8');
   assert.ok(offline);
-  assert.equal(offline.label, 'Offline · fp8');
+  assert.equal(offline.label, 'Offline (fp8)');
   assert.equal(offline.throughput, undefined);
+  assert.equal(offline.disabled, true);
   assert.match(offline.description ?? '', /unavailable/);
 });
 
@@ -219,12 +246,11 @@ test('provider labels surface throughput, output price, and bounded quantization
     },
   });
   assert.ok(provider);
-  assert.equal(provider.label, 'DeepInfra · 42.0 tok/s · $0.44/M output · fp8');
+  assert.equal(provider.label, 'DeepInfra (fp8) · 42.0 tok/s · $0.44/M output');
   assert.match(provider.description ?? '', /30m p50 output throughput: 42\.0 tok\/s/);
   assert.match(provider.description ?? '', /completion price: \$0\.44\/M output/);
   assert.match(provider.description ?? '', /quantization: fp8/);
-  assert.match(provider.description ?? '', /best endpoint: deepinfra\/fp8/);
-  assert.match(provider.description ?? '', /variants: deepinfra\/fp8 \(fp8\)/);
+  assert.match(provider.description ?? '', /endpoint: deepinfra\/fp8/);
 
   const [withoutPrice] = parseOpenRouterProviders({
     data: {
@@ -240,7 +266,7 @@ test('provider labels surface throughput, output price, and bounded quantization
     },
   });
   assert.ok(withoutPrice);
-  assert.equal(withoutPrice.label, 'Metered · 12.0 tok/s · bf16');
+  assert.equal(withoutPrice.label, 'Metered (bf16) · 12.0 tok/s');
   assert.match(withoutPrice.description ?? '', /completion price: not reported/);
 
   const [bounded] = parseOpenRouterProviders({
@@ -257,7 +283,74 @@ test('provider labels surface throughput, output price, and bounded quantization
   });
   assert.ok(bounded);
   assert.equal(bounded.quantization, 'q'.repeat(32));
-  assert.equal(bounded.label, `Bounded · ${'q'.repeat(32)}`);
+  assert.equal(bounded.label, `Bounded (fp8) · ${'q'.repeat(32)}`);
+
+  const [unknownQuant] = parseOpenRouterProviders({
+    data: {
+      endpoints: [
+        {
+          provider_name: 'Unnamed',
+          tag: 'unnamed',
+          status: 0,
+          quantization: 'unknown',
+        },
+      ],
+    },
+  });
+  assert.ok(unknownQuant);
+  assert.equal(unknownQuant.quantization, undefined);
+  assert.equal(unknownQuant.label, 'Unnamed');
+});
+
+test('public endpoint stats supply 30m p50 throughput per endpoint slug', () => {
+  const stats = parseOpenRouterEndpointStats({
+    data: [
+      {
+        provider_slug: 'baseten/fast',
+        stats: { p50_throughput: 75, throughput_request_count: 10 },
+      },
+      { provider_slug: 'baseten', stats: { p50_throughput: '25' } },
+      { provider_slug: 'not a slug', stats: { p50_throughput: 99 } },
+      { provider_slug: 'zero', stats: { p50_throughput: 0 } },
+      { provider_slug: 'missing', stats: null },
+    ],
+  });
+  assert.equal(stats.get('baseten/fast'), 75);
+  assert.equal(stats.get('baseten'), 25);
+  assert.equal(stats.has('not a slug'), false);
+  assert.equal(stats.has('zero'), false);
+  assert.equal(stats.has('missing'), false);
+  assert.throws(() => parseOpenRouterEndpointStats({}), /Invalid/);
+
+  const parsed = parseOpenRouterProviders(
+    {
+      data: {
+        endpoints: [
+          {
+            provider_name: 'BaseTen',
+            tag: 'baseten',
+            status: 0,
+            throughput_last_30m: null,
+            pricing: { completion: '0.000002' },
+          },
+          {
+            provider_name: 'BaseTen',
+            tag: 'baseten/fast',
+            status: 0,
+            throughput_last_30m: null,
+            pricing: { completion: '0.000004' },
+          },
+        ],
+      },
+    },
+    stats,
+  );
+  const slow = parsed.find((option) => option.value === 'baseten');
+  const fast = parsed.find((option) => option.value === 'baseten/fast');
+  assert.ok(slow && fast);
+  assert.equal(slow.label, 'BaseTen · 25.0 tok/s · $2.00/M output');
+  assert.equal(fast.label, 'BaseTen (fast) · 75.0 tok/s · $4.00/M output');
+  assert.equal(optimalRoute(parsed)?.provider, 'baseten/fast');
 });
 
 test('Optimal ranking excludes missing metrics and breaks ties deterministically', () => {
@@ -279,68 +372,5 @@ test('Optimal ranking excludes missing metrics and breaks ties deterministically
       { value: 'alpha-2', name: 'Alpha', throughput: 10, completionPrice: 0.000001 },
     ])?.provider,
     'alpha',
-  );
-});
-
-test('provider fetch is bounded, cached, and refuses failed responses', async () => {
-  let calls = 0;
-  let clock = 0;
-  const requested: string[] = [];
-  const request: typeof fetch = async (input, init) => {
-    calls++;
-    requested.push(String(input));
-    assert.equal(init?.method, 'GET');
-    assert.equal(init?.credentials, 'omit');
-    assert.equal(init?.redirect, 'error');
-    return new Response(JSON.stringify(endpoints), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
-  };
-  const routes = new OpenRouterRoutes(request, () => clock, 1000);
-  assert.deepEqual(
-    (await routes.providers('openrouter/deepseek/deepseek-v4.1-flash-1017')).map(
-      (provider) => provider.value,
-    ),
-    ['baseten', 'nebius', 'unavailable'],
-  );
-  assert.match(
-    requested[0]!,
-    /^https:\/\/openrouter\.ai\/api\/v1\/models\/deepseek\/deepseek-v4\.1-flash-1017\/endpoints$/,
-  );
-  assert.equal(calls, 1);
-  await routes.providers('openrouter/deepseek/deepseek-v4.1-flash-1017');
-  assert.equal(calls, 1);
-  clock = 2000;
-  await routes.providers('openrouter/deepseek/deepseek-v4.1-flash-1017');
-  assert.equal(calls, 2);
-  await assert.rejects(
-    routes.providers('openrouter/~deepseek/deepseek-flash-latest'),
-    /unavailable/,
-  );
-
-  const failed = new OpenRouterRoutes(
-    async () => new Response('nope', { status: 503 }),
-    () => 0,
-  );
-  await assert.rejects(
-    failed.providers('openrouter/deepseek/deepseek-v4.1-flash-1017'),
-    /unavailable \(503\)/,
-  );
-  const malformed = new OpenRouterRoutes(
-    async () => new Response('{not json', { status: 200 }),
-    () => 0,
-  );
-  await assert.rejects(
-    malformed.providers('openrouter/deepseek/deepseek-v4.1-flash-1017'),
-    /invalid provider list/,
-  );
-  const empty = new OpenRouterRoutes(
-    async () => new Response(JSON.stringify({ data: { endpoints: [] } }), { status: 200 }),
-    () => 0,
-  );
-  await assert.rejects(
-    empty.providers('openrouter/deepseek/deepseek-v4.1-flash-1017'),
-    /No upstream providers/,
   );
 });

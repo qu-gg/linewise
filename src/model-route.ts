@@ -48,7 +48,7 @@ type ModelClient = Pick<OmpClient, 'configOptions'>;
 
 const AUTO_ROUTE = 'auto';
 const OPTIMAL_ROUTE = 'optimal';
-const NO_OPTIMAL = 'No provider reports both 30-minute throughput and completion price.';
+const NO_OPTIMAL = 'No endpoint reports both 30-minute throughput and completion price.';
 const OPTIMAL_RESET_NOTICE = 'Optimal became unavailable; switched to Auto.';
 const AUTO_OPTION: RouteOption = {
   value: AUTO_ROUTE,
@@ -168,7 +168,7 @@ export class ModelRoutes {
     if (value === OPTIMAL_ROUTE) {
       if (!this.optimal())
         throw new Error(
-          'Optimal routing is unavailable: OpenRouter returned no throughput and completion price.',
+          'Optimal routing is unavailable: OpenRouter returned no endpoint throughput and completion price.',
         );
       this.pendingRoute = { model, provider: OPTIMAL_ROUTE, label: 'Optimal' };
       this.catalog.notice = '';
@@ -178,7 +178,8 @@ export class ModelRoutes {
       this.catalog.model === model
         ? this.catalog.options.find((candidate) => candidate.value === value)
         : undefined;
-    if (!option) throw new Error('Choose a provider from the current route list.');
+    if (!option || option.disabled)
+      throw new Error('Choose an available provider from the current route list.');
     this.pendingRoute = { model, provider: option.value, label: option.name };
     this.catalog.notice = '';
   }

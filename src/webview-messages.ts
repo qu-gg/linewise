@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { imageInputSchema } from './image-policy.js';
 import { questionAnswers } from './questions.js';
 import { sessionTitle } from './state-schema.js';
+import { OPENROUTER_ENDPOINT_SLUG } from './model-routes.js';
 import { approvalGrants, permissionMode } from './terminal-policy.js';
 
 export const webviewMessage = z.discriminatedUnion('type', [
@@ -151,7 +152,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
     .object({
       v: z.literal(1),
       type: z.literal('modelRoute'),
-      value: z.union([z.literal('auto'), z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)]),
+      value: z.union([z.literal('auto'), z.string().regex(OPENROUTER_ENDPOINT_SLUG)]),
     })
     .strict(),
   z

@@ -20,8 +20,8 @@ const providers: RouteOption[] = [
     completionPrice: 0.000002,
   },
   {
-    value: 'nebius',
-    name: 'Nebius',
+    value: 'nebius/fp4',
+    name: 'Nebius (fp4)',
     description: 'nebius/fp4',
     throughput: 100,
     completionPrice: 0.000005,
@@ -96,7 +96,7 @@ test('route presentation defaults to Auto and exposes loaded providers', () => {
   assert.equal(presentation.value, 'auto');
   assert.deepEqual(
     presentation.options.map((option) => option.value),
-    ['auto', 'optimal', 'baseten', 'nebius'],
+    ['auto', 'optimal', 'baseten', 'nebius/fp4'],
   );
   const optimal = presentation.options[1];
   assert.ok(optimal);
@@ -128,12 +128,12 @@ test('Optimal is disabled when no provider reports both metrics', () => {
   assert.equal(presentation.visible, true);
   assert.deepEqual(
     presentation.options.map((option) => option.value),
-    ['auto', 'optimal', 'baseten', 'nebius'],
+    ['auto', 'optimal', 'baseten', 'nebius/fp4'],
   );
   const optimal = presentation.options[1];
   assert.ok(optimal);
   assert.equal(optimal.disabled, true);
-  assert.match(optimal.description ?? '', /No provider reports both/);
+  assert.match(optimal.description ?? '', /No endpoint reports both/);
   assert.equal(presentation.value, 'auto');
 });
 
@@ -142,7 +142,7 @@ test('controller loads, selects, verifies, and clears a pending route', async ()
   await routes.refresh();
   assert.deepEqual(
     routes.catalog.options.map((option) => option.value),
-    ['baseten', 'nebius'],
+    ['baseten', 'nebius/fp4'],
   );
   assert.equal(routes.presentation().visible, true);
   assert.ok(published() >= 2);
@@ -162,6 +162,13 @@ test('controller loads, selects, verifies, and clears a pending route', async ()
   );
   routes.clearPending();
   assert.equal(routes.pendingLaunch(), undefined);
+  routes.select('nebius/fp4');
+  const variant = routes.pendingLaunch();
+  assert.ok(variant);
+  assert.equal(variant.selector, `${model}@nebius/fp4`);
+  assert.equal(variant.provider, 'nebius/fp4');
+  assert.equal(variant.label, 'Nebius (fp4)');
+  routes.clearPending();
 
   routes.select('auto');
   assert.equal(routes.presentation().value, 'auto');
@@ -236,7 +243,7 @@ test('controller keeps known providers on refresh failure and clears on generati
   assert.equal(routes.catalog.error, '');
   assert.deepEqual(
     routes.catalog.options.map((option) => option.value),
-    ['baseten', 'nebius'],
+    ['baseten', 'nebius/fp4'],
   );
 
   const failed = controller(async () => {
@@ -253,4 +260,12 @@ test('controller keeps known providers on refresh failure and clears on generati
   deferred.resolve(providers);
   await loading;
   assert.deepEqual(pending.routes.catalog.options, []);
+});
+
+test('controller refuses unavailable endpoints', async () => {
+  const { routes } = controller(async () => [
+    { value: 'offline/fp8', name: 'Offline (fp8)', disabled: true },
+  ]);
+  await routes.refresh();
+  assert.throws(() => routes.select('offline/fp8'), /available provider/);
 });
