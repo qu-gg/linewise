@@ -18,7 +18,11 @@ import type {
 import { sessionRoots, type SessionRoots, type SessionSlot } from './session-roots.js';
 import { branchSession, type BranchHost, type BranchOutcome } from './conversation.js';
 import { runPrompt, startTurn } from './session-prompt.js';
-import { applyNativeToolInput, applyNotification } from './session-presentation.js';
+import {
+  applyNativeToolInput,
+  applyNotification,
+  applyRetryNotification,
+} from './session-presentation.js';
 import { hostSnapshot } from './host-snapshot.js';
 import type { HostView, SessionStatus } from './host-view.js';
 import { HostOperations, type Operation } from './host-operations.js';
@@ -378,6 +382,7 @@ export class SessionController extends HostOperations {
       toolInput: (turnId, toolCallId, input) =>
         applyNativeToolInput(this.currentTurn, turnId, toolCallId, input) && this.publish(),
       update: (notification) => this.update(notification),
+      retry: (event) => applyRetryNotification(this.currentTurn, event) && this.publish(),
       closed: (closed, owned) => this.clientClosed(closed, owned),
       setClient: (client, tools) => {
         this.client = client;
@@ -685,7 +690,7 @@ export class SessionController extends HostOperations {
     return this.tools?.pickTerminal(this.host.view.chat.focusTerminals);
   }
 
-  async configure(id: 'model' | 'thinking', value: string): Promise<void> {
+  async configure(id: 'model' | 'thinking' | 'mode', value: string): Promise<void> {
     await this.idleOperation('config', async () => {
       await configureSession(this.client, this.host.store, id, value);
       if (id === 'model') {

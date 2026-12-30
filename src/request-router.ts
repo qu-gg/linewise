@@ -16,7 +16,7 @@ export interface RequestHandlers {
   permissions(mode: PermissionMode, confirmed: boolean): Promise<void>;
   permissionSettings(): Promise<void>;
   terminals(): Promise<void> | undefined;
-  config(id: 'model' | 'thinking', value: string): Promise<void>;
+  config(id: 'model' | 'thinking' | 'mode', value: string): Promise<void>;
   contextLimit(tokens: number): Promise<void>;
   showBrowser(): Promise<void>;
   memories(): Promise<void> | undefined;

@@ -136,7 +136,7 @@ export const webviewMessage = z.discriminatedUnion('type', [
   z.object({
     v: z.literal(1),
     type: z.literal('config'),
-    id: z.enum(['model', 'thinking']),
+    id: z.enum(['model', 'thinking', 'mode']),
     value: z.string().min(1).max(300),
   }),
   z.object({ v: z.literal(1), type: z.literal('contextLimit'), tokens: z.number().int() }).strict(),

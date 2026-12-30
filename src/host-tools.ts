@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import path from 'node:path';
 import type {
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   CreateTerminalRequest,
   ReadTextFileRequest,
   RequestPermissionRequest,
@@ -43,6 +45,8 @@ import type { ToolScope } from './cleanup-recovery.js';
 import { readBridged, startChildRegistry, stopChildRegistry, writeBridged } from './host-child.js';
 import { approveMemoryWrite } from './host-memory.js';
 import { emitToolInput } from './native-tool-input.js';
+import { elicitFromHost } from './elicitation.js';
+export { toolConfiguration } from './tool-configuration.js';
 type ActiveScope = ToolScope & {
   reads: Set<string>;
   publishedToolInputs: Set<string>;
@@ -50,13 +54,6 @@ type ActiveScope = ToolScope & {
   broker?: MutationBroker;
   registry?: ChildRegistry;
   abort: AbortController;
-};
-
-export const toolConfiguration = {
-  dev: { autoqa: false },
-  tools: { xdev: false, approvalMode: 'write', approval: { task: 'allow' } },
-  bash: { direnv: 'off' },
-  launch: { enabled: false },
 };
 export class HostTools {
   private scope: ActiveScope | undefined;
@@ -204,6 +201,9 @@ export class HostTools {
         ? { outcome: 'selected', optionId: once.optionId }
         : { outcome: 'cancelled' },
     };
+  }
+  elicit(request: CreateElicitationRequest): Promise<CreateElicitationResponse> {
+    return elicitFromHost((sessionId) => this.current(sessionId), this.requestQuestions, request);
   }
   private assertCurrent(scope: ActiveScope): void {
     if (this.current(scope.sessionId) !== scope)

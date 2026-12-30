@@ -5,6 +5,7 @@
 ### Changes
 
 - Target OMP 19.9.0 and `@oh-my-pi/pi-natives` 19.9.0. Keep OMP-facing startup files alive for native fork/load, await the asynchronous Mnemopi inspection API, and pin delegated children to a blocking Linewise worker agent.
+- Support OMP 19.9 plan mode and single-value elicitation dialogs, retry lifecycle notes, displayed OMP notes, and tool intent/location metadata.
 - Show every OpenRouter endpoint variant in the new-chat Route picker instead of collapsing a provider to one best endpoint, and pin the selected endpoint slug through OMP (`model@endpoint`). Labels include the endpoint provider/variant, 30-minute p50 output throughput, output price, and quantization; unavailable endpoints are listed disabled.
 - Read per-endpoint 30-minute p50 throughput from OpenRouter's public endpoint statistics so the picker shows tok/s estimates without an API key. Missing metrics remain omitted and Optimal stays disabled unless an endpoint reports both throughput and completion price.
 - Refresh the pinned `minimatch` dependency to 11.0.31 to clear the moderate compile-time CPU DoS advisory blocking the repository quality gate.

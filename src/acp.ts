@@ -2,6 +2,8 @@ import { ClientApp, PROTOCOL_VERSION, RequestError, ndJsonStream } from '@agentc
 import type {
   ClientConnection,
   ContentBlock,
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   InitializeResponse,
   ReadTextFileRequest,
   RequestPermissionRequest,
@@ -15,6 +17,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
 import path from 'node:path';
 import { z } from 'zod';
+import type { RetryEvent } from './session-updates.js';
 import {
   exchangeHandoffSeed,
   exchangeHandoffSummary,
@@ -71,6 +74,8 @@ export interface ClientHandlers {
   read(request: ReadTextFileRequest): Promise<string>;
   write(request: WriteTextFileRequest): Promise<void>;
   permission(request: RequestPermissionRequest): Promise<RequestPermissionResponse>;
+  elicit?(request: CreateElicitationRequest): Promise<CreateElicitationResponse>;
+  retry?(event: RetryEvent): void;
   /** Direct host terminal backend for host tests; OMP 19.9 no longer requests client terminals. */
   terminals?: Pick<TerminalManager, 'create' | 'output' | 'waitForExit' | 'kill' | 'release'>;
 }
@@ -108,7 +113,10 @@ export function createClientApp(handlers: ClientHandlers): ClientApp {
     .onNotification('session/update', async ({ params }) => {
       await handlers.update(params);
     })
-    .onNotification('*', async () => {})
+    .onNotification('*', async ({ method, params }) => {
+      if (method === '_omp/retry/start' || method === '_omp/retry/end')
+        handlers.retry?.({ type: method.endsWith('/start') ? 'start' : 'end', params });
+    })
     .onRequest('fs/read_text_file', ({ params }) =>
       requestReply(async () => ({ content: await handlers.read(params) })),
     )
@@ -120,6 +128,11 @@ export function createClientApp(handlers: ClientHandlers): ClientApp {
     )
     .onRequest('session/request_permission', ({ params }) =>
       requestReply(() => handlers.permission(params)),
+    )
+    .onRequest('elicitation/create', ({ params }) =>
+      requestReply<CreateElicitationResponse>(() =>
+        handlers.elicit ? handlers.elicit(params) : Promise.resolve({ action: 'cancel' }),
+      ),
     )
     .onRequest('*', async () => {
       throw RequestError.methodNotFound('Unsupported client operation; access denied.');
@@ -291,6 +304,7 @@ export class OmpClient {
             clientInfo: { name: 'vs-omp', version: '0.0.1' },
             clientCapabilities: {
               fs: { readTextFile: true, writeTextFile: true },
+              elicitation: { form: {} },
             },
           },
           deadline,

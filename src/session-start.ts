@@ -1,4 +1,5 @@
 import { readdir } from 'node:fs/promises';
+import type { RetryEvent } from './session-updates.js';
 import path from 'node:path';
 import { selectOptions, OmpClient } from './acp.js';
 import { remoteFailure } from './remote-failure.js';
@@ -40,6 +41,7 @@ export function createConnection(
     memory?: MemoryPresentation;
     showBrowser?: () => Promise<void>;
     toolInput?: ConstructorParameters<typeof HostTools>[9];
+    retry?: (event: RetryEvent) => void;
   },
   grants?: ConstructorParameters<typeof HostTools>[5],
 ) {
@@ -64,6 +66,8 @@ export function createConnection(
       write: (request) => tools.write(request),
       terminals: tools,
       permission: (request) => tools.permission(request),
+      elicit: (request) => tools.elicit(request),
+      retry: handlers.retry,
     },
     handlers.log,
   );
@@ -278,6 +282,7 @@ export interface ConnectionHost {
   limits: ContextLimitView;
   grants: SessionGrants;
   update(notification: SessionNotification): void;
+  retry?(event: RetryEvent): void;
   closed(client: OmpClient, tools: HostTools): void;
   setClient(client: OmpClient, tools: HostTools): void;
   setMemory(memory: MemoryPresentation | undefined): void;
@@ -379,6 +384,7 @@ export async function establishConnection(host: ConnectionHost): Promise<BoundSe
       memory: startup.memory,
       showBrowser: () => host.showBrowser(),
       toolInput: host.toolInput,
+      retry: host.retry,
     },
     host.grants,
   );

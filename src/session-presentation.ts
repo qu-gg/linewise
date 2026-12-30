@@ -1,7 +1,7 @@
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 import { selectOptions, type OmpClient } from './acp.js';
 import { providerOf } from './model-picker.js';
-import { applyToolInput, updateTurn } from './session-updates.js';
+import { applyToolInput, updateRetry, updateTurn, type RetryEvent } from './session-updates.js';
 import { parseUsage, sessionTurnCount, type SavedSession, type Turn } from './state.js';
 import type { HistorySnapshot } from './history.js';
 import type { AppliedRoute } from './model-route.js';
@@ -14,6 +14,11 @@ export function applyNativeToolInput(
 ): boolean {
   if (!current || current.id !== turnId) return false;
   applyToolInput(current, toolCallId, input);
+  return true;
+}
+export function applyRetryNotification(current: Turn | undefined, event: RetryEvent): boolean {
+  if (!current) return false;
+  updateRetry(current, event);
   return true;
 }
 
@@ -30,6 +35,7 @@ export function applyNotification(
   const update = notification.update;
   if (!update || typeof update !== 'object' || typeof update.sessionUpdate !== 'string')
     return commands;
+  applyModeUpdate(client, update);
   if (update.sessionUpdate === 'config_option_update' && Array.isArray(update.configOptions))
     client.configOptions = update.configOptions;
   if (
@@ -45,6 +51,16 @@ export function applyNotification(
     updateTurn(current, update, commands, typeof model === 'string' ? model : undefined);
   }
   return commands;
+}
+
+function applyModeUpdate(client: OmpClient, update: SessionNotification['update']): void {
+  if (update.sessionUpdate !== 'current_mode_update' || typeof update.currentModeId !== 'string')
+    return;
+  client.configOptions = client.configOptions.map((option) =>
+    option.id === 'mode' && option.type === 'select'
+      ? { ...option, currentValue: update.currentModeId }
+      : option,
+  );
 }
 
 function applyUsage(
@@ -176,7 +192,7 @@ export function sessionPresentation(session: SavedSession | undefined) {
 
 export function configPresentation(client: OmpClient | undefined, route?: AppliedRoute) {
   return (client?.configOptions ?? [])
-    .filter((option) => ['model', 'thinking'].includes(option.id))
+    .filter((option) => ['model', 'thinking', 'mode'].includes(option.id))
     .map((option) => {
       const value = String(option.currentValue);
       const options = selectOptions(option);

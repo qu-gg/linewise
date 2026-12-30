@@ -10,6 +10,10 @@ function bump(current: Turn): void {
   current.revision = (current.revision ?? 0) + 1;
 }
 const IMAGE_NOTE = 'Image omitted: unsupported, invalid, or larger than 512 KiB.';
+export interface RetryEvent {
+  type: 'start' | 'end';
+  params: unknown;
+}
 
 function imageLabel(raw: string | null | undefined, fallback: string): string {
   return (
@@ -67,6 +71,9 @@ export function updateTurn(
   } else if (update.sessionUpdate === 'compaction_update') {
     pauseTextStream(current);
     updateCompaction(current, update);
+  } else if (update.sessionUpdate === 'user_message_chunk') {
+    pauseTextStream(current);
+    updateNote(current, update);
   }
 }
 
@@ -243,6 +250,7 @@ function updateTool(
     (typeof update.status === 'string' && update.status) || block.status || 'in_progress';
   block.toolKind = (typeof update.kind === 'string' && update.kind) || block.toolKind;
   toolInput(block, update.rawInput, typeof update.name === 'string' ? update.name : undefined);
+  updateToolMetadata(block, update);
   updateToolContent(current, block, update);
   bump(current);
 }
@@ -279,4 +287,136 @@ export function applyToolInput(current: Turn, toolCallId: string, input: unknown
   const block = ensureToolBlock(current, toolCallId);
   toolInput(block, input);
   bump(current);
+}
+
+function updateNote(
+  current: Turn,
+  update: Extract<SessionNotification['update'], { sessionUpdate: 'user_message_chunk' }>,
+): void {
+  const content = update.content;
+  if (!content || typeof content !== 'object' || content.type !== 'text') return;
+  if (typeof content.text !== 'string') return;
+  const text = stripVTControlCharacters(content.text).slice(0, 16_000);
+  if (!text) return;
+  const id = `note:${update.messageId ?? randomUUID()}`;
+  let block = current.blocks.find((candidate) => candidate.id === id && candidate.kind === 'note');
+  if (!block) {
+    block = { id, kind: 'note', text: '', title: 'Note' };
+    current.blocks.push(block);
+  }
+  block.text = (block.text + text).slice(0, 32_000);
+  bump(current);
+}
+
+function retryParams(event: RetryEvent): Record<string, unknown> {
+  if (!event.params || typeof event.params !== 'object') return {};
+  return event.params as Record<string, unknown>;
+}
+
+function retryBlock(current: Turn): ChatBlock | undefined {
+  return current.blocks.find((candidate) => candidate.id === 'retry');
+}
+
+function retryTarget(current: Turn, block: ChatBlock | undefined): ChatBlock {
+  if (block) return block;
+  const target: ChatBlock = { id: 'retry', kind: 'note', text: '', title: 'Retry' };
+  current.blocks.push(target);
+  return target;
+}
+
+function retryEnd(
+  current: Turn,
+  block: ChatBlock | undefined,
+  params: Record<string, unknown>,
+): void {
+  if (params.success === true) {
+    if (!block) return;
+    current.blocks = current.blocks.filter((candidate) => candidate.id !== 'retry');
+    bump(current);
+    return;
+  }
+  const target = retryTarget(current, block);
+  const error = typeof params.finalError === 'string' ? params.finalError.slice(0, 2000) : '';
+  target.title = 'Retry failed';
+  target.status = 'failed';
+  target.text = error ? `Retry failed: ${error}` : 'Retry failed.';
+  bump(current);
+}
+
+function retryStart(
+  current: Turn,
+  block: ChatBlock | undefined,
+  params: Record<string, unknown>,
+): void {
+  const target = retryTarget(current, block);
+  const attempt = typeof params.attempt === 'number' ? params.attempt : undefined;
+  const maxAttempts = typeof params.maxAttempts === 'number' ? params.maxAttempts : undefined;
+  const delay = typeof params.delayMs === 'number' ? params.delayMs : undefined;
+  const error = typeof params.errorMessage === 'string' ? params.errorMessage.slice(0, 2000) : '';
+  target.title = 'Retry';
+  target.status = 'in_progress';
+  const attemptText =
+    attempt !== undefined && maxAttempts !== undefined
+      ? ` (attempt ${attempt}/${maxAttempts})`
+      : '';
+  const delayText = delay !== undefined ? ` in ${Math.max(0, Math.round(delay / 100) / 10)}s` : '';
+  target.text = `Retrying${attemptText}${delayText}${error ? `: ${error}` : '...'}`;
+  bump(current);
+}
+
+export function updateRetry(current: Turn, event: RetryEvent): void {
+  const params = retryParams(event);
+  const block = retryBlock(current);
+  if (event.type === 'end') retryEnd(current, block, params);
+  else retryStart(current, block, params);
+}
+
+function toolIntent(meta: unknown): string | undefined {
+  if (!meta || typeof meta !== 'object') return undefined;
+  const value = (meta as Record<string, unknown>).intent;
+  if (typeof value !== 'string') return undefined;
+  const intent = value
+    .replace(/[\p{Cc}\p{Cf}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+  return intent || undefined;
+}
+
+function locationLine(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) return undefined;
+  return value;
+}
+
+function locationEntry(raw: unknown): ChatBlock['location'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const location = raw as Record<string, unknown>;
+  if (typeof location.path !== 'string' || !location.path) return undefined;
+  const line = locationLine(location.line);
+  return {
+    path: location.path.slice(0, 4096),
+    ...(line === undefined ? {} : { line }),
+  };
+}
+
+function toolLocation(locations: unknown): ChatBlock['location'] {
+  if (!Array.isArray(locations)) return undefined;
+  for (const raw of locations) {
+    const entry = locationEntry(raw);
+    if (entry) return entry;
+  }
+  return undefined;
+}
+
+function updateToolMetadata(
+  block: ChatBlock,
+  update: Extract<
+    SessionNotification['update'],
+    { sessionUpdate: 'tool_call' | 'tool_call_update' }
+  >,
+): void {
+  const intent = toolIntent(update._meta);
+  if (intent) block.intent = intent;
+  const location = toolLocation(update.locations);
+  if (location) block.location = location;
 }
