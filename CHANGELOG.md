@@ -6,6 +6,7 @@
 
 - Show every OpenRouter endpoint variant in the new-chat Route picker instead of collapsing a provider to one best endpoint, and pin the selected endpoint slug through OMP (`model@endpoint`). Labels include the endpoint provider/variant, 30-minute p50 output throughput, output price, and quantization; unavailable endpoints are listed disabled.
 - Read per-endpoint 30-minute p50 throughput from OpenRouter's public endpoint statistics so the picker shows tok/s estimates without an API key. Missing metrics remain omitted and Optimal stays disabled unless an endpoint reports both throughput and completion price.
+- Refresh the pinned `minimatch` dependency to 11.0.31 to clear the moderate compile-time CPU DoS advisory blocking the repository quality gate.
 
 ## 0.3.7
 
