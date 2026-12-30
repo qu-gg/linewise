@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+Feature release upgrading Linewise to OMP 19.9.0 with plan mode, single-value ACP elicitations, retry/note/tool-metadata protocol support, and approval hardening, plus OpenRouter endpoint selection. The acceptance profile remains Linux x64 with VS Code 1.147.0 and OMP 19.9.0; Remote-SSH remains unvalidated.
+
+### Included PRs
+
+- [#243](https://github.com/qu-gg/linewise/pull/243) — feat(route): list every OpenRouter endpoint with public throughput
+- [#244](https://github.com/qu-gg/linewise/pull/244) — Upgrade to OMP 19.9.0
+- [#245](https://github.com/qu-gg/linewise/pull/245) — Add OMP 19.9 protocol features and approval hardening
 
 ### Changes
 
