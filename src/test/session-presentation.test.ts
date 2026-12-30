@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 import type { OmpClient } from '../acp.js';
-import { applyNotification } from '../session-presentation.js';
+import {
+  applyNotification,
+  applyRetryNotification,
+  configPresentation,
+} from '../session-presentation.js';
 import type { SavedSession, Turn } from '../state.js';
 
 function modelOption(currentValue: string) {
@@ -101,4 +105,56 @@ test('the current ACP session still applies its own updates', () => {
     false,
   );
   assert.equal(current.blocks[0]!.text, 'parent answer continued');
+});
+
+test('mode updates and config presentation expose the selected ACP mode', () => {
+  const { client, session, current } = fixture();
+  client.configOptions = [
+    {
+      type: 'select',
+      id: 'mode',
+      name: 'Mode',
+      currentValue: 'default',
+      options: [
+        { value: 'default', name: 'Default' },
+        { value: 'plan', name: 'Plan' },
+      ],
+    },
+    ...client.configOptions,
+  ];
+  applyNotification(
+    client,
+    session,
+    current,
+    {
+      sessionId: 'parent',
+      update: { sessionUpdate: 'current_mode_update', currentModeId: 'plan' },
+    },
+    [],
+    false,
+  );
+  assert.equal(client.configOptions.find((option) => option.id === 'mode')?.currentValue, 'plan');
+  assert.deepEqual(
+    configPresentation(client).map((config) => config.id),
+    ['mode', 'model'],
+  );
+  applyNotification(
+    client,
+    session,
+    current,
+    {
+      sessionId: 'parent',
+      update: { sessionUpdate: 'current_mode_update', currentModeId: 42 },
+    } as never,
+    [],
+    false,
+  );
+  assert.equal(client.configOptions.find((option) => option.id === 'mode')?.currentValue, 'plan');
+});
+
+test('retry notifications apply only to an active turn', () => {
+  const { current } = fixture();
+  assert.equal(applyRetryNotification(undefined, { type: 'start', params: {} }), false);
+  assert.equal(applyRetryNotification(current, { type: 'start', params: {} }), true);
+  assert.equal(current.blocks.find((block) => block.id === 'retry')?.kind, 'note');
 });

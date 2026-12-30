@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { OmpClient } from '../acp.js';
 import { promptBlocks } from '../prompt-blocks.js';
-import { HostTools, toolConfiguration } from '../host-tools.js';
+import { HostTools } from '../host-tools.js';
+import { toolConfiguration } from '../tool-configuration.js';
 import { TerminalManager } from '../terminal.js';
 
 async function privateConfig(artifacts: string): Promise<string> {

@@ -32,10 +32,8 @@ export function blockKey(block: SnapshotBlock): string {
     block.toolName,
     typeof block.input === 'string' ? block.input.length : 0,
     typeof block.command === 'string' ? block.command.length : 0,
-    block.image && typeof block.image === 'object'
-      ? `${(block.image as { mimeType?: unknown }).mimeType}:${String((block.image as { data?: unknown }).data).length}`
-      : '',
-    block.entries ? JSON.stringify(block.entries).length : 0,
+    block.intent ?? '',
+    block.location ? JSON.stringify(block.location) : '',
   ].join('|');
 }
 

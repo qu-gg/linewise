@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { toolConfiguration } from './host-tools.js';
+import { toolConfiguration } from './tool-configuration.js';
 import { EXTENSION_HANDLER_TIMEOUT_MS } from './extension-timeout.js';
 import { compactionPolicyConfig, type CompactionPolicy } from './compaction-settings.js';
 import { resolveMemoryPolicy, type InheritedMemory, type MemorySettings } from './memory-policy.js';

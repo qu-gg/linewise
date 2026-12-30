@@ -9,7 +9,7 @@ import { usageSchema } from './usage-schema.js';
 export const transcriptName = /^[a-f0-9]{32}\.json$/;
 const block = z.object({
   id: z.string(),
-  kind: z.enum(['text', 'thought', 'tool', 'plan', 'image', 'compaction']),
+  kind: z.enum(['text', 'thought', 'tool', 'plan', 'note', 'image', 'compaction']),
   text: z.string(),
   title: z.string().optional(),
   status: z.string().optional(),
@@ -21,6 +21,10 @@ const block = z.object({
   model: z.string().optional(),
   image: imageSchema.optional(),
   note: z.string().max(300).optional(),
+  intent: z.string().max(200).optional(),
+  location: z
+    .object({ path: z.string().min(1).max(4096), line: z.number().int().positive().optional() })
+    .optional(),
   entries: z
     .array(
       z.object({

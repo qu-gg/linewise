@@ -694,7 +694,6 @@ export class HostView {
     const uri = this.files.imageSnapshots.capture(block.image);
     await vscode.commands.executeCommand('vscode.open', uri);
   }
-
   private async copyTool(id: string) {
     const block = this.active()
       ?.turns.flatMap((current) => current.blocks)

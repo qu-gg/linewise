@@ -162,18 +162,23 @@ function elapsedLabel(ms) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+function toolIntentLabel(intent, escape) {
+  return intent ? `<span class="tool-intent">${escape(intent)}</span>` : '';
+}
+
 function toolSummary(
   visual,
   status,
-  { escape, icon, controls = '', target = visual.target, placeholder = false },
+  { escape, icon, controls = '', target = visual.target, placeholder = false, intent },
 ) {
   const targetHtml =
     target || placeholder
       ? `<code class="tool-target" title="${escape(target ?? '')}">${escape(target ?? '')}</code>`
       : '';
+  const intentHtml = toolIntentLabel(intent, escape);
   const state = `<span class="tool-status ${status.key}"${status.key === 'passed' ? ' hidden' : ''}>${status.label}</span>`;
   const label = `${visual.action}${visual.target ? ` ${visual.target}` : ''}: ${status.label}`;
-  return `<summary aria-label="${escape(label)}">${icon(visual.icon)}<span class="tool-action">${escape(visual.action)}</span>${targetHtml}${controls}${state}</summary>`;
+  return `<summary aria-label="${escape(label)}">${icon(visual.icon)}<span class="tool-action">${escape(visual.action)}</span>${targetHtml}${intentHtml}${controls}${state}</summary>`;
 }
 
 function terminalCommand(block) {
@@ -208,6 +213,7 @@ function terminalActivity(block, { escape, icon, itemButton, expanded }, turn) {
     icon,
     controls: terminalControls(running, icon),
     placeholder: running,
+    intent: block.intent,
   });
   return `<details class="tool terminal-tool status-${status.key}" data-terminal-block="${escape(block.id)}" data-started="${escape(String(started))}" data-terminal-command="${block.command ? '1' : '0'}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}" ${open ? 'open' : ''}>${summary}<div class="terminal-pane" data-terminal-tool="${escape(block.id)}"><div class="terminal-heading">${icon('terminal')}<code>${command}</code>${terminalBadges(live, running, icon)}${itemButton('copyTool', 'copy', 'Copy Command Output', block.id)}</div>${meta}${failureLine(block, escape, icon)}<pre class="tool-output">${output}</pre></div></details>`; // keep terminal-pane/tool-output stable for live output
 }
@@ -224,6 +230,12 @@ function browserClock(block, status) {
   return { start, shown: { ...status, label: `Running ${elapsedLabel(Date.now() - start)}` } };
 }
 
+function toolLocation(block, { escape, icon }) {
+  if (!block.location?.path) return '';
+  const label = `${block.location.path}${block.location.line ? `:${block.location.line}` : ''}`;
+  return `<a class="tool-location" href="#file:${escape(label)}" title="${escape(label)}">${icon('go-to-file')}<span>${escape(label)}</span></a>`;
+}
+
 function toolActivity(block, { escape, icon, expanded }, turn) {
   const status = toolStatus(block, turn);
   const visual = toolVisual(block);
@@ -231,7 +243,7 @@ function toolActivity(block, { escape, icon, expanded }, turn) {
   const open = expanded[block.id] ?? status.key === 'running';
   const clock = browserClock(block, status);
   const started = clock ? ` data-tool-started="${escape(String(clock.start))}"` : '';
-  return `<details class="tool status-${status.key}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}"${started} ${open ? 'open' : ''}>${toolSummary(visual, clock?.shown ?? status, { escape, icon })}${failureLine(block, escape, icon)}${command ? `<pre class="command">${escape(command)}</pre>` : ''}${block.text ? `<pre class="tool-output">${escape(block.text)}</pre>` : ''}</details>`;
+  return `<details class="tool status-${status.key}" data-tool-icon="${visual.icon}" data-disclosure="${escape(block.id)}" data-tool-status="${status.key}"${started} ${open ? 'open' : ''}>${toolSummary(visual, clock?.shown ?? status, { escape, icon, intent: block.intent })}${failureLine(block, escape, icon)}${toolLocation(block, { escape, icon })}${command ? `<pre class="command">${escape(command)}</pre>` : ''}${block.text ? `<pre class="tool-output">${escape(block.text)}</pre>` : ''}</details>`;
 }
 
 const imageFormats = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/webp': 'WebP' };
@@ -301,8 +313,13 @@ function compactionActivity(block, { escape, icon }) {
   return `<div class="compaction-card status-${status}" role="status"><span class="compaction-icon">${icon(status === 'failed' ? 'error' : 'history')}</span><div class="compaction-body"><strong>${escape(block.title ?? 'Context compaction')}</strong><span>${escape(block.text)}</span></div></div>`;
 }
 
+function noteActivity(block, { escape }) {
+  return `<div class="note-block" role="note" aria-label="${escape(block.title ?? 'Note')}"><strong>${escape(block.title ?? 'Note')}</strong><div class="markdown">${markdown(block.text)}</div></div>`;
+}
+
 export function activity(block, current, ui) {
   if (block.kind === 'compaction') return compactionActivity(block, ui);
+  if (block.kind === 'note') return noteActivity(block, ui);
   if (block.kind === 'text') return modelOutput(block, 'progress', ui);
   if (block.kind === 'thought') return thoughtActivity(block, current, ui);
   if (block.kind === 'plan')

@@ -412,3 +412,53 @@ test('read guard accepts local filesystem targets and native line selectors', ()
   ])
     assert.ok(guardReason({ toolName: 'read', input: { path: target } }), target);
 });
+
+test('official SDK forwards elicitation forms and retry lifecycle notifications', async () => {
+  const events: unknown[] = [];
+  const agent = new AgentApp()
+    .onRequest('initialize', () => ({
+      protocolVersion: PROTOCOL_VERSION,
+      agentCapabilities: {},
+      authMethods: [],
+    }))
+    .onRequest('session/new', async ({ client }) => {
+      const result = await client.request('elicitation/create', {
+        mode: 'form',
+        sessionId: 'session',
+        message: 'Approve?',
+        requestedSchema: {
+          type: 'object',
+          properties: { value: { type: 'string', enum: ['Approve'] } },
+        },
+      } as never);
+      assert.deepEqual(result, { action: 'accept', content: { value: 'Approve' } });
+      await client.notify('_omp/retry/start', {
+        sessionId: 'session',
+        attempt: 1,
+        maxAttempts: 2,
+      } as never);
+      await client.notify('_omp/retry/end', { sessionId: 'session', success: true } as never);
+      return { sessionId: 'session' };
+    });
+  const connection = createClientApp({
+    update: async () => {},
+    read: async () => '',
+    write: async () => {},
+    permission: async () => ({ outcome: { outcome: 'cancelled' } }),
+    elicit: async () => ({ action: 'accept', content: { value: 'Approve' } }),
+    retry: (event) => events.push(event),
+  }).connect(agent);
+  try {
+    await connection.agent.request('initialize', {
+      protocolVersion: PROTOCOL_VERSION,
+      clientCapabilities: {},
+    });
+    await connection.agent.request('session/new', { cwd: '/test', mcpServers: [] });
+    assert.deepEqual(events, [
+      { type: 'start', params: { sessionId: 'session', attempt: 1, maxAttempts: 2 } },
+      { type: 'end', params: { sessionId: 'session', success: true } },
+    ]);
+  } finally {
+    connection.close();
+  }
+});
