@@ -23,6 +23,7 @@ const required = [
   'extension/LICENSE.txt',
   'extension/THIRD_PARTY_NOTICES.txt',
   'extension/docs/images/icon-building/line-decisions.png',
+  'extension/dist/omp-agents/agents/linewise-delegate.md',
   'extension/dist/extension.cjs',
   'extension/dist/omp-guard.js',
   'extension/dist/review.js',

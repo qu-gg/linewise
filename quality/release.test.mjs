@@ -31,7 +31,6 @@ import {
   validateTaskLedger,
 } from '../scripts/public-check.mjs';
 import { marked } from 'marked';
-
 const manifest = { name: 'vs-omp', publisher: 'vs-omp-local', version: '0.1.0', license: 'MIT' };
 const commit = 'a'.repeat(40);
 const candidate = {
@@ -65,6 +64,7 @@ const names = [
   'extension/LICENSE.txt',
   'extension/THIRD_PARTY_NOTICES.txt',
   'extension/docs/images/icon-building/line-decisions.png',
+  'extension/dist/omp-agents/agents/linewise-delegate.md',
   'extension/dist/extension.cjs',
   'extension/dist/omp-guard.js',
   'extension/dist/review.js',
