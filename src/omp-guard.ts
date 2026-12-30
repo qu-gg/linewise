@@ -1,13 +1,12 @@
 import path from 'node:path';
 import { appendChildEvent, appendChildEventSync } from './child-events.js';
 import { childSummary } from './child-summary.js';
-import { shellReason } from './shell-guard.js';
 import { exchangeMutations } from './mutations.js';
 import { authorizeMemory, stageShell } from './native-approval.js';
 import { PathGuard } from './path-guard.js';
 import installHistory from './history.js';
 import type { HistoryApi } from './history.js';
-import { checkedPath, checkedReadPath, pathReason, readTarget } from './file-policy.js';
+import { checkedPath, checkedReadPath } from './file-policy.js';
 import { memoryReadRequest } from './memory-read.js';
 import installMemoryBridge from './memory-bridge.js';
 import type { MemoryBridgeApi } from './memory-bridge.js';
@@ -15,45 +14,26 @@ import { installNativeEdit } from './native-edit.js';
 import type { NativeEditApi } from './native-edit.js';
 import { installNativeShell } from './native-shell.js';
 import { installNativeEditor } from './native-editor.js';
-import { editorRequest } from './editor-policy.js';
 import { installNativeQuestions } from './native-questions.js';
-import { questionRequest } from './question-policy.js';
-import { browserReason } from './browser-policy.js';
 import { installNativeBrowser } from './native-browser.js';
 import { installNativeRename } from './native-rename.js';
-import { renameRequest } from './rename-policy.js';
-import { taskRequest } from './task-policy.js';
-import { childToolNames, delegationRequestReason } from './delegation-policy.js';
+import { childToolNames } from './delegation-policy.js';
 import { installNativeTask } from './native-task.js';
-import { fetchRequest } from './fetch-policy.js';
 import { installNativeFetch } from './native-fetch.js';
-import { codeActionRequest } from './code-action-policy.js';
 import { installNativeCodeActions } from './native-code-actions.js';
-import { notebookRequest } from './notebook-policy.js';
 import { installNativeNotebook } from './native-notebook.js';
 import { restoreInstructionImports } from './instruction-imports.js';
+import { ApprovalTracker, finalApprovalReason, inputChangedReason } from './approval-guard.js';
+import {
+  editReason,
+  guardReason as guardReasonWithTools,
+  type GuardContext,
+  type GuardDecision,
+  type GuardEvent,
+} from './guard-reasons.js';
+export type { GuardEvent } from './guard-reasons.js';
 
 const MAX_TEXT = 4000;
-
-type GuardDecision = { block: true; reason: string } | { input: Record<string, unknown> };
-const nativeGuards: Record<string, (event: GuardEvent) => Promise<GuardDecision | undefined>> = {
-  bash: stageShell,
-  retain: authorizeMemory,
-  memory_edit: authorizeMemory,
-  task: async ({ input }) => ({
-    input: Array.isArray(input.tasks)
-      ? {
-          ...input,
-          tasks: input.tasks.map((item) =>
-            item && typeof item === 'object'
-              ? { ...(item as Record<string, unknown>), agent: DELEGATION_AGENT }
-              : item,
-          ),
-        }
-      : { ...input, agent: DELEGATION_AGENT },
-  }),
-};
-
 const allowedTools = [
   'read',
   'write',
@@ -73,6 +53,29 @@ const allowedTools = [
   'code_action',
   'notebook_edit',
 ];
+
+export function guardReason(event: GuardEvent): string | undefined {
+  return guardReasonWithTools(event, allowedTools);
+}
+
+const nativeGuards: Record<string, (event: GuardEvent) => Promise<GuardDecision | undefined>> = {
+  bash: stageShell,
+  retain: authorizeMemory,
+  memory_edit: authorizeMemory,
+  task: async ({ input }) => ({
+    input: Array.isArray(input.tasks)
+      ? {
+          ...input,
+          tasks: input.tasks.map((item) =>
+            item && typeof item === 'object'
+              ? { ...(item as Record<string, unknown>), agent: DELEGATION_AGENT }
+              : item,
+          ),
+        }
+      : { ...input, agent: DELEGATION_AGENT },
+  }),
+};
+
 export const DELEGATION_AGENT = 'linewise-delegate';
 const childCapabilities =
   'Delegated child capabilities: read, write, grep, and glob inside the workspace root, plus parent-reviewed edit. ' +
@@ -100,24 +103,6 @@ const hostCapabilities =
   'Inspect local screenshots with read for visual analysis. Check optional utilities before use and use grep/find if rg is absent. ' +
   'Command effects are unsandboxed and are not restored by file review or conversation history.';
 
-export interface GuardEvent {
-  toolCallId?: string;
-  toolName: string;
-  input: Record<string, unknown>;
-}
-
-type GuardContext = {
-  cwd: string;
-  agent?: {
-    kind: 'main' | 'sub';
-    id?: string;
-    name?: string;
-    parentId?: string;
-    depth?: number;
-  };
-  sessionManager?: { getSessionId(): string; getSessionFile?(): string | undefined };
-};
-
 type GuardContent =
   { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 
@@ -135,7 +120,7 @@ type GuardApi = HistoryApi &
       ) => { systemPrompt: string } | undefined,
     ): void;
     on(
-      event: 'tool_call',
+      event: 'tool_call' | 'tool_call_final',
       handler: (event: GuardEvent, context: GuardContext) => Promise<GuardDecision | undefined>,
     ): void;
     setActiveTools(names: string[]): Promise<void>;
@@ -151,66 +136,6 @@ type ToolResultApi = {
     ) => { content: GuardContent[] } | undefined,
   ): void;
 };
-
-export function guardReason(event: GuardEvent): string | undefined {
-  if (!allowedTools.includes(event.toolName))
-    return 'This tool is disabled until its mutation routes are verified.';
-  const validators: Record<string, (input: Record<string, unknown>) => string | undefined> = {
-    notebook_edit: (input) =>
-      notebookRequest.safeParse(input).success
-        ? undefined
-        : 'Invalid bounded notebook cell edit request.',
-    editor: editorReason,
-    ask: questionReason,
-    browser: browserReason,
-    bash: shellReason,
-    edit: editReason,
-    rename: (input) =>
-      renameRequest.safeParse(input).success ? undefined : 'Invalid bounded symbol rename request.',
-    task: (input) => {
-      const reason = delegationRequestReason(input);
-      return reason ? `Invalid delegated read-only task request: ${reason}` : undefined;
-    },
-    workspace_task: (input) =>
-      taskRequest.safeParse(input).success ? undefined : 'Invalid named workspace task request.',
-    fetch: (input) =>
-      fetchRequest.safeParse(input).success ? undefined : 'Invalid bounded web URL request.',
-    code_action: (input) =>
-      codeActionRequest.safeParse(input).success
-        ? undefined
-        : 'Invalid bounded code action request.',
-  };
-  const validate = validators[event.toolName];
-  if (validate) return validate(event.input);
-  if (event.toolName === 'read') return readReason(event.input.path);
-  if (event.toolName !== 'write') return;
-  const reason = pathReason(event.input.path);
-  if (reason) return reason;
-  if (typeof event.input.content !== 'string') {
-    return 'Non-text writes are disabled in this feasibility build.';
-  }
-}
-
-function editorReason(input: Record<string, unknown>): string | undefined {
-  if (!editorRequest.safeParse(input).success) return 'Invalid read-only editor request.';
-}
-
-function questionReason(input: Record<string, unknown>): string | undefined {
-  if (!questionRequest.safeParse(input).success) return 'Invalid bounded question request.';
-}
-
-function readReason(target: unknown): string | undefined {
-  try {
-    if (memoryReadRequest(target) === undefined) readTarget(target);
-  } catch (error) {
-    return (error as Error).message;
-  }
-}
-
-function editReason(input: Record<string, unknown>): string | undefined {
-  if (typeof input.input !== 'string' || !input.input.trim() || input.input.length > 128 * 1024)
-    return 'A bounded native edit input is required.';
-}
 
 async function authorizeRead(target: string, cwd: string): Promise<void> {
   if (memoryReadRequest(target)) return;
@@ -430,6 +355,78 @@ function installChildEvents(api: GuardApi): void {
   api.events?.on('task:subagent:lifecycle', recordChildStatus);
 }
 
+async function guardChildCall(
+  event: GuardEvent,
+  context: GuardContext,
+): Promise<GuardDecision | undefined> {
+  await recordChild(
+    {
+      kind: 'tool',
+      toolName: event.toolName,
+      text: childDetail(event.input),
+      status: 'running',
+    },
+    context,
+  );
+  const reason = await childToolReason(event, context.cwd);
+  return reason ? { block: true, reason } : undefined;
+}
+
+async function guardNativeCall(
+  nativeGuard: (event: GuardEvent) => Promise<GuardDecision | undefined>,
+  event: GuardEvent,
+  tracker: ApprovalTracker,
+): Promise<GuardDecision | undefined> {
+  const decision = await nativeGuard(event);
+  if (decision && 'block' in decision) return decision;
+  tracker.remember(event.toolCallId, event.toolName, decision ? decision.input : event.input);
+  return decision;
+}
+
+async function guardToolCall(
+  event: GuardEvent,
+  context: GuardContext,
+  tracker: ApprovalTracker,
+): Promise<GuardDecision | undefined> {
+  if (context.agent?.kind === 'sub') return guardChildCall(event, context);
+  const reason = guardReason(event);
+  if (reason) return { block: true, reason };
+  const nativeGuard = nativeGuards[event.toolName];
+  if (nativeGuard) return guardNativeCall(nativeGuard, event, tracker);
+  if (event.toolName !== 'read' && event.toolName !== 'write') {
+    tracker.remember(event.toolCallId, event.toolName, event.input);
+    return;
+  }
+  try {
+    if (event.toolName === 'read') await authorizeRead(event.input.path as string, context.cwd);
+    else await checkedPath(event.input.path as string, context.cwd);
+  } catch (error) {
+    return { block: true, reason: (error as Error).message };
+  }
+  tracker.remember(event.toolCallId, event.toolName, event.input);
+}
+
+function installToolCallGuard(api: GuardApi, tracker: ApprovalTracker): void {
+  api.on(
+    'tool_call',
+    async (event: GuardEvent, context: GuardContext): Promise<GuardDecision | undefined> =>
+      guardToolCall(event, context, tracker),
+  );
+}
+
+function installFinalToolGuard(api: GuardApi, tracker: ApprovalTracker): void {
+  api.on(
+    'tool_call_final',
+    async (event: GuardEvent, context: GuardContext): Promise<GuardDecision | undefined> => {
+      const remembered = tracker.take(event.toolCallId);
+      const reason = await finalApprovalReason(event, context, guardReason, childToolReason);
+      if (reason) return { block: true, reason };
+      const changed = inputChangedReason(remembered, event);
+      return changed ? { block: true, reason: changed } : undefined;
+    },
+  );
+}
+
 export default async function installGuard(
   api: GuardApi,
   initialize = initializeTools,
@@ -450,35 +447,9 @@ export default async function installGuard(
     await recordChild({ kind: 'start', status: 'running' }, context ?? { cwd: '' });
     await api.setActiveTools(context?.agent?.kind === 'sub' ? [...childToolNames] : allowedTools);
   });
-  api.on(
-    'tool_call',
-    async (event: GuardEvent, context: GuardContext): Promise<GuardDecision | undefined> => {
-      if (context.agent?.kind === 'sub') {
-        await recordChild(
-          {
-            kind: 'tool',
-            toolName: event.toolName,
-            text: childDetail(event.input),
-            status: 'running',
-          },
-          context,
-        );
-        const reason = await childToolReason(event, context.cwd);
-        return reason ? { block: true, reason } : undefined;
-      }
-      const reason = guardReason(event);
-      if (reason) return { block: true, reason };
-      const nativeGuard = nativeGuards[event.toolName];
-      if (nativeGuard) return nativeGuard(event);
-      if (event.toolName !== 'read' && event.toolName !== 'write') return;
-      try {
-        if (event.toolName === 'read') await authorizeRead(event.input.path as string, context.cwd);
-        else await checkedPath(event.input.path as string, context.cwd);
-      } catch (error) {
-        return { block: true, reason: (error as Error).message };
-      }
-    },
-  );
+  const tracker = new ApprovalTracker();
+  installToolCallGuard(api, tracker);
+  installFinalToolGuard(api, tracker);
   (api as unknown as ToolResultApi).on('tool_result', (event, context) => {
     if (context?.agent?.kind === 'sub') {
       void recordChild(
