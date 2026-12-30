@@ -153,11 +153,11 @@ These are actual native controls exercised with synthetic file-tool changes. The
 
 ## Try It
 
-The v0.3.7 acceptance profile is **Linux x64, VS Code 1.147.0, OMP 19.2.1, and a trusted single-root local filesystem workspace**. Other platforms, Remote-SSH, multi-root lifecycle, and untrusted/virtual workspaces are not certified.
+The v0.3.7 acceptance profile is **Linux x64, VS Code 1.147.0, OMP 19.9.0, and a trusted single-root local filesystem workspace**. Other platforms, Remote-SSH, multi-root lifecycle, and untrusted/virtual workspaces are not certified.
 
 The VSIX's `linux-x64` target is not just a filename: it includes a matching native terminal dependency and currently Linux-only host behavior. Other compatible Linux distributions may work, but macOS, Windows, and ARM64 are not automatically supported. Help test or port a named target through the [platform compatibility workstream](TODO.md#platform-compatibility).
 
-1. Install [Oh My Pi](https://github.com/can1357/oh-my-pi) separately. `omp --version` must report `omp/19.2.1` or a newer 19.x release. Run `omp` and use its `/login` flow if your selected provider needs authentication; Linewise does not copy VS Code's Copilot credentials.
+1. Install [Oh My Pi](https://github.com/can1357/oh-my-pi) separately. `omp --version` must report `omp/19.9.0` or a newer 19.x release. Run `omp` and use its `/login` flow if your selected provider needs authentication; Linewise does not copy VS Code's Copilot credentials.
 2. Go to [GitHub Releases](https://github.com/qu-gg/linewise/releases), download the Linux x64 VSIX from [v0.3.7](https://github.com/qu-gg/linewise/releases/tag/v0.3.7), and verify it against the accompanying `SHA256SUMS`. Alternatively, build a development VSIX with **Node 24.11+**:
 
    ```sh

@@ -251,7 +251,7 @@ async function acpProbe(owned, extra, reportFile, options) {
 }
 
 test(
-  'installed offline discovery separates Copilot precedence and conditional rules',
+  'installed offline discovery uses root AGENTS and ignores removed Copilot rules',
   nativeOnly,
   async (context) => {
     const owned = await fixture(context, {
@@ -264,11 +264,11 @@ test(
     });
     const report = await nativeProbe(owned);
     assert.deepEqual(report.markers, {
-      root: false,
-      copilot: true,
-      always: true,
+      root: true,
+      copilot: false,
+      always: false,
       conditional: false,
-      description: true,
+      description: false,
     });
   },
 );

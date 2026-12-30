@@ -357,7 +357,7 @@
           "type": "string",
           "default": "omp",
           "scope": "machine",
-          "description": "User-installed OMP 19.2.1 executable on the workspace host."
+          "description": "User-installed OMP 19.9.0 executable on the workspace host."
         },
         "omp.model": {
           "type": "string",
@@ -518,7 +518,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.7.0",
-    "@oh-my-pi/pi-natives": "19.2.1",
+    "@oh-my-pi/pi-natives": "19.9.0",
     "@vscode/codicons": "^0.0.46-24",
     "diff": "^8.0.4",
     "dompurify": "^3.5.0",

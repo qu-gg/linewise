@@ -2,6 +2,9 @@
   "omp": {
     "19.2.1": {
       "linux-x64": "e8b937f9bf023baa147bdd300ad5421af0a6ef8b1f350c47a9a93d5fca94feca"
+    },
+    "19.9.0": {
+      "linux-x64": "567e8faef49761125e8ac6e0e6c02b299c2ca38d9d696f151d130da4d577d142"
     }
   }
 }

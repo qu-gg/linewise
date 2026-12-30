@@ -176,7 +176,7 @@ function crashConcurrency(stages) {
   const configured = process.env.VS_OMP_CRASH_CONCURRENCY;
   const requested =
     configured === undefined
-      ? Math.min(3, os.availableParallelism?.() ?? os.cpus().length)
+      ? Math.min(2, os.availableParallelism?.() ?? os.cpus().length)
       : Number(configured);
   assert.ok(
     Number.isInteger(requested) && requested > 0,

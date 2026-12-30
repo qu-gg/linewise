@@ -17,7 +17,7 @@ await writeFile(
   config,
   JSON.stringify({
     tools: { xdev: false, approvalMode: 'write', approval: { task: 'allow' } },
-    bash: { direnv: 'off', autoBackground: { enabled: false } },
+    bash: { direnv: 'off' },
     memory: { backend: 'mnemopi' },
     mnemopi: {
       dbPath: join(directory, 'memory', 'mnemopi.db'),

@@ -71,6 +71,7 @@ export interface ClientHandlers {
   read(request: ReadTextFileRequest): Promise<string>;
   write(request: WriteTextFileRequest): Promise<void>;
   permission(request: RequestPermissionRequest): Promise<RequestPermissionResponse>;
+  /** Direct host terminal backend for host tests; OMP 19.9 no longer requests client terminals. */
   terminals?: Pick<TerminalManager, 'create' | 'output' | 'waitForExit' | 'kill' | 'release'>;
 }
 
@@ -91,11 +92,6 @@ export function safeError(error: unknown): string {
     /(?:Bearer\s+\S+|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|(?:access_token|api[_-]?key)\s*[:=]\s*["']?[\w.-]+)/gi,
     '[redacted]',
   );
-}
-
-function terminals(handlers: ClientHandlers) {
-  if (!handlers.terminals) throw new Error('No approved terminal backend; access denied.');
-  return handlers.terminals;
 }
 
 async function requestReply<Result>(action: () => Promise<Result> | Result): Promise<Result> {
@@ -124,21 +120,6 @@ export function createClientApp(handlers: ClientHandlers): ClientApp {
     )
     .onRequest('session/request_permission', ({ params }) =>
       requestReply(() => handlers.permission(params)),
-    )
-    .onRequest('terminal/create', ({ params }) =>
-      requestReply(() => terminals(handlers).create(params)),
-    )
-    .onRequest('terminal/output', ({ params }) =>
-      requestReply(() => terminals(handlers).output(params)),
-    )
-    .onRequest('terminal/wait_for_exit', ({ params }) =>
-      requestReply(() => terminals(handlers).waitForExit(params)),
-    )
-    .onRequest('terminal/kill', ({ params }) =>
-      requestReply(() => terminals(handlers).kill(params)),
-    )
-    .onRequest('terminal/release', ({ params }) =>
-      requestReply(() => terminals(handlers).release(params)),
     )
     .onRequest('*', async () => {
       throw RequestError.methodNotFound('Unsupported client operation; access denied.');
@@ -310,9 +291,6 @@ export class OmpClient {
             clientInfo: { name: 'vs-omp', version: '0.0.1' },
             clientCapabilities: {
               fs: { readTextFile: true, writeTextFile: true },
-              ...(this.handlers.terminals && process.platform === 'linux'
-                ? { terminal: true }
-                : {}),
             },
           },
           deadline,

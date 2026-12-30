@@ -12,17 +12,22 @@ reconciled from the runtime subagent lifecycle (`completed`, `failed`,
 separate child review.
 
 This document is the ownership contract for the enabled slice and the remaining
-enablement prerequisites. It does not treat an upstream setting such as
-`async.enabled: false` or `launch.enabled: false` as a security boundary.
+enablement prerequisites. It does not treat upstream settings such as
+`launch.enabled: false` as a security boundary.
 
 ## Pinned OMP surface
 
-The reference is OMP **19.2.1** (ACP v1), matching the installed
-`omp/19.2.1` binary and the upstream tag
-[`v19.2.1`](https://github.com/can1357/oh-my-pi/tree/v19.2.1).
+The reference is OMP **19.9.0** (ACP v1), matching the installed
+`omp/19.9.0` binary and the upstream tag
+[`v19.9.0`](https://github.com/can1357/oh-my-pi/tree/v19.9.0).
+
+Linewise supplies a blocking `linewise-delegate` agent definition from its
+extension package and rewrites native `task` calls to it. OMP 19.9 detaches
+non-blocking agents as background jobs, which cannot safely retain the
+parent-owned review scope; the blocking agent keeps child lifetimes synchronous.
 
 Upstream's native `task` tool has two wire shapes
-([`task/types.ts`](https://github.com/can1357/oh-my-pi/blob/v19.2.1/packages/coding-agent/src/task/types.ts)):
+([`task/types.ts`](https://github.com/can1357/oh-my-pi/blob/v19.9.0/packages/coding-agent/src/task/types.ts)):
 
 - batch: `{ context, tasks[] }`, where each item has at least
   `task`, `solutionSpace`, and optional `name`, `agent`, `outputSchema`,
@@ -90,7 +95,7 @@ data, not a second ACP transcript or child review.
 Upstream restricted children get the parent's already-imported extension
 factories rebound to the child runtime, but "extension tools cannot widen the
 restricted tool set or replace built-ins" ([extension loading, restricted
-children](https://github.com/can1357/oh-my-pi/blob/v19.2.1/docs/extension-loading.md#restricted-children-and-revival)).
+children](https://github.com/can1357/oh-my-pi/blob/v19.9.0/docs/extension-loading.md#restricted-children-and-revival)).
 Linewise now uses that rebinding to identify the child in the guard instead of
 letting the child inherit the parent default set:
 
@@ -115,7 +120,7 @@ mutation routes remain blocked.
 ## Approval attenuation
 
 OMP forces `tools.approvalMode: "yolo"` for ordinary headless subagents so they
-can run without a UI ([`executor.ts`](https://github.com/can1357/oh-my-pi/blob/v19.2.1/packages/coding-agent/src/task/executor.ts)).
+can run without a UI ([`executor.ts`](https://github.com/can1357/oh-my-pi/blob/v19.9.0/packages/coding-agent/src/task/executor.ts)).
 Upstream states that user `tools.approval` policies still apply, but a child is
 not in front of the Linewise approval surface.
 
@@ -168,7 +173,7 @@ Upstream returns a typed `SingleResult` with identity, status, duration,
 tokens, model/route, structured output, artifacts, and bounded output; batch
 calls also stream progress. Child progress is not a parent ACP transcript.
 
-Source inspection of OMP 19.2.1 shows ACP subscribes only to the parent
+Source inspection of OMP 19.9.0 shows ACP subscribes only to the parent
 `AgentSession`; child output is not forwarded as `session/update`. At the end of
 a parent turn ACP emits a parent `usage_update` whose cost includes the
 subagent tree. That is aggregate cost, not a child transcript, child context
@@ -228,7 +233,7 @@ For Linewise, write-capable delegation would need explicit answers for:
 
 ## Verified upstream facts
 
-"Verified" here means checked in the pinned `v19.2.1` source/docs or in the
+"Verified" here means checked in the pinned `v19.9.0` source/docs or in the
 synthetic/native Linewise fixtures. It does not mean a real-model subagent ran;
 runtime behavior still needs an explicit enabled profile and an authorized
 real-inference acceptance before any claim beyond this contract.
@@ -244,7 +249,7 @@ real-inference acceptance before any claim beyond this contract.
 | Child usage/status result data                                                                            | `TaskToolDetails.results` via the guard `tool_result` hook; [`src/child-summary.ts`](../src/child-summary.ts)              | Verified by the native child fixture and the real-model delegation live case's reported child usage                                                           |
 | Child edits merge into Linewise review                                                                    | `MutationOrigin` in `src/mutations.ts`; child provenance in `src/host-tools.ts`; native-edit unit test                     | Verified by unit tests and the real-model delegation live case: child edit enters parent review and Discard restores the file                                 |
 
-The upstream schema and extension docs are re-pinned to `v19.2.1`; older local
+The upstream schema and extension docs are re-pinned to `v19.9.0`; older local
 contract checkouts are not authoritative.
 
 ## Remaining enablement prerequisites
